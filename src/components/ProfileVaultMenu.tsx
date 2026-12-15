@@ -22,6 +22,7 @@ interface ProfileVaultMenuProps {
   onDeleteProfile: (profileId: string) => void;
   onExportVault: () => void;
   onRestoreVaultText: (jsonText: string) => { ok: boolean; message: string };
+  fullWidth?: boolean;
 }
 
 export function ProfileVaultMenu({
@@ -33,6 +34,7 @@ export function ProfileVaultMenu({
   onDeleteProfile,
   onExportVault,
   onRestoreVaultText,
+  fullWidth = false,
 }: ProfileVaultMenuProps) {
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -92,7 +94,7 @@ export function ProfileVaultMenu({
   };
 
   return (
-    <div className="relative" ref={menuRef}>
+    <div className={`relative ${fullWidth ? 'w-full' : ''}`} ref={menuRef}>
       <button
         type="button"
         onClick={() => {
@@ -102,18 +104,20 @@ export function ProfileVaultMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={`Switch taxpayer vault profile, current ${activeProfile?.name ?? 'SELF'}`}
-        className="flex h-8 sm:h-9 items-center gap-1 sm:gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 sm:px-2.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap shrink-0"
+        className={`inline-flex h-9 lg:h-10 items-center ${fullWidth ? 'w-full justify-between' : 'justify-center'} gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 text-xs font-semibold leading-none text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap shrink-0`}
       >
-        <Users className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
-        <span className="font-display text-[11px] font-bold tracking-wider max-w-[52px] sm:max-w-[140px] truncate">
-          {activeProfile?.name ?? 'SELF'}
+        <span className="inline-flex items-center gap-1.5 min-w-0">
+          <Users className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
+          <span className="font-display text-[11px] font-bold tracking-wider max-w-[110px] sm:max-w-[140px] truncate">
+            {activeProfile?.name ?? 'SELF'}
+          </span>
+          {activeProfile?.entityType === 'huf' &&
+            !activeProfile.name.toUpperCase().includes('HUF') && (
+              <span className="hidden sm:inline font-display text-[9px] font-bold tracking-widest text-[var(--accent)]">
+                HUF
+              </span>
+            )}
         </span>
-        {activeProfile?.entityType === 'huf' &&
-          !activeProfile.name.toUpperCase().includes('HUF') && (
-            <span className="hidden sm:inline font-display text-[9px] font-bold tracking-widest text-[var(--accent)]">
-              HUF
-            </span>
-          )}
         <ChevronDown className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
       </button>
 

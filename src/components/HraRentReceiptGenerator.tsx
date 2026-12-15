@@ -432,12 +432,12 @@ export function HraRentReceiptGenerator({
             </div>
 
             {/* Frequency Toggle + Print Action */}
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
-              <div className="flex flex-wrap items-center gap-3">
+            <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 border-t border-[var(--border)] pt-4">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto">
                 <div
                   role="group"
                   aria-label="Receipt frequency"
-                  className="flex items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5"
+                  className="grid w-full sm:w-auto grid-flow-col auto-cols-fr rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5"
                 >
                   {(
                     [
@@ -450,7 +450,7 @@ export function HraRentReceiptGenerator({
                       type="button"
                       onClick={() => onUpdateHra({ receiptFrequency: opt.id })}
                       aria-pressed={hra.receiptFrequency === opt.id}
-                      className={`rounded-md px-2.5 py-1 font-display text-[10px] font-bold tracking-wider transition-colors whitespace-nowrap ${
+                      className={`inline-flex min-h-[38px] items-center justify-center rounded-md px-2.5 font-display text-[10px] font-bold tracking-wider leading-none text-center transition-colors whitespace-nowrap ${
                         hra.receiptFrequency === opt.id
                           ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -469,9 +469,9 @@ export function HraRentReceiptGenerator({
                 type="button"
                 disabled={hra.annualRentPaid <= 0}
                 onClick={handlePrintReceipts}
-                className="flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 font-display text-[11px] font-bold tracking-wider uppercase text-[var(--accent-contrast)] transition-opacity hover:opacity-90 disabled:opacity-40 whitespace-nowrap"
+                className="inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 font-display text-[11px] font-bold tracking-wider leading-none uppercase text-[var(--accent-contrast)] transition-opacity hover:opacity-90 disabled:opacity-40 whitespace-nowrap shrink-0"
               >
-                <Printer className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <Printer className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                 Print {hra.receiptFrequency === 'monthly' ? '12' : '4'} Rent Receipts
               </button>
             </div>

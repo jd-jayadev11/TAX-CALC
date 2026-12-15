@@ -264,8 +264,8 @@ export function ImportHubModule({
   return (
     <div className="flex flex-col gap-6">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-4">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2.5 border-b border-[var(--border)] pb-4">
+        <div className="min-w-0">
           <div className="micro-label text-[var(--accent)]">
             UNIVERSAL ZERO-AI AUTO-SNIFFER · 100% BROWSER MEMORY
           </div>
@@ -278,7 +278,7 @@ export function ImportHubModule({
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--success)]/40 bg-[var(--success-soft)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider uppercase text-[var(--success)]">
+        <div className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-[var(--radius-control)] border border-[var(--success)]/40 bg-[var(--success-soft)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider uppercase leading-none text-[var(--success)] shrink-0">
           <ShieldCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
           <span>100% Local Parsing • No Credentials Ever Shared</span>
         </div>
@@ -419,25 +419,25 @@ export function ImportHubModule({
               onChange={handleUniversalBrokerUpload}
               className="hidden"
             />
-            <div className="flex flex-wrap gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 onClick={() => loadPreview(createSampleZerodhaPreview())}
-                className="flex-1 min-w-[68px] rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-1.5 font-display text-[9.5px] font-bold tracking-wider text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+                className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wider leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
               >
                 ZERODHA
               </button>
               <button
                 type="button"
                 onClick={async () => loadPreview(await createSampleGrowwPreview())}
-                className="flex-1 min-w-[64px] rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-1.5 font-display text-[9.5px] font-bold tracking-wider text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+                className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wider leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
               >
                 GROWW
               </button>
               <button
                 type="button"
                 onClick={async () => loadPreview(await createSampleCamsKfintechPreview())}
-                className="flex-1 min-w-[68px] rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-1.5 font-display text-[9.5px] font-bold tracking-wider text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+                className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wider leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
               >
                 CAMS MF
               </button>
@@ -485,14 +485,14 @@ export function ImportHubModule({
               <button
                 type="button"
                 onClick={() => loadPreview(createSampleAisPreview())}
-                className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-1.5 font-display text-[9.5px] font-bold tracking-wider text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors"
+                className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wider leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
               >
                 SAMPLE AIS
               </button>
               <button
                 type="button"
                 onClick={() => loadPreview(createSampleItdPrefillAndCflPreview())}
-                className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-1.5 font-display text-[9.5px] font-bold tracking-wider text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors"
+                className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wider leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
               >
                 PREFILL + CFL
               </button>
@@ -771,20 +771,20 @@ export function ImportHubModule({
             </div>
 
             {/* Replace vs Add Mode Toggle */}
-            <div className="flex flex-col items-start sm:items-end gap-1.5">
+            <div className="flex w-full sm:w-auto flex-col items-start sm:items-end gap-1.5">
               <span className="micro-label text-[9px] text-[var(--text-secondary)]">
                 Apply Mode (Multi-Employer / Broker)
               </span>
               <div
                 role="group"
                 aria-label="Import merge mode"
-                className="flex items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-0.5"
+                className="grid w-full sm:w-auto grid-flow-col auto-cols-fr rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-0.5"
               >
                 <button
                   type="button"
                   onClick={() => setMergeMode('replace')}
                   aria-pressed={mergeMode === 'replace'}
-                  className={`rounded-md px-3 py-1.5 font-display text-[10px] font-bold tracking-wider transition-colors whitespace-nowrap ${
+                  className={`inline-flex min-h-[38px] items-center justify-center rounded-md px-3 font-display text-[10px] font-bold tracking-wider leading-none text-center transition-colors whitespace-nowrap ${
                     mergeMode === 'replace'
                       ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -796,7 +796,7 @@ export function ImportHubModule({
                   type="button"
                   onClick={() => setMergeMode('add')}
                   aria-pressed={mergeMode === 'add'}
-                  className={`rounded-md px-3 py-1.5 font-display text-[10px] font-bold tracking-wider transition-colors whitespace-nowrap ${
+                  className={`inline-flex min-h-[38px] items-center justify-center rounded-md px-3 font-display text-[10px] font-bold tracking-wider leading-none text-center transition-colors whitespace-nowrap ${
                     mergeMode === 'add'
                       ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -943,7 +943,7 @@ export function ImportHubModule({
           )}
 
           {/* Footer Action Row */}
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
+          <div className="mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 border-t border-[var(--border)] pt-4">
             <span className="text-xs text-[var(--text-secondary)]">
               <strong className="tabular-nums text-[var(--text-primary)]">
                 {actionableSelectedCount}
@@ -951,11 +951,11 @@ export function ImportHubModule({
               field(s) ready to {mergeMode === 'add' ? 'add to' : 'apply to'}{' '}
               <strong className="text-[var(--text-primary)]">{activeProfileName}</strong>.
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setPreview(null)}
-                className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold leading-none text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap"
               >
                 Discard
               </button>
@@ -963,7 +963,7 @@ export function ImportHubModule({
                 type="button"
                 disabled={actionableSelectedCount === 0}
                 onClick={handleApply}
-                className="rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 font-display text-xs font-bold tracking-wider text-[var(--accent-contrast)] disabled:opacity-40 transition-opacity"
+                className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 font-display text-xs font-bold tracking-wider leading-none text-[var(--accent-contrast)] disabled:opacity-40 transition-opacity whitespace-nowrap"
               >
                 Apply Verified Data
               </button>

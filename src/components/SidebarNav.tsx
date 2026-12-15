@@ -252,7 +252,7 @@ export function MobileHorizontalNav({
       aria-label="Mobile tax modules"
       className="no-print lg:hidden border-b border-[var(--border)] bg-[var(--bg-surface)]"
     >
-      <div className="no-scrollbar flex items-center gap-1 overflow-x-auto px-3 py-2">
+      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-2 pwa-safe-x">
         {NAV_ITEMS.map((item) => {
           const active = activeTab === item.id;
           const badge = item.getBadge(ctx);
@@ -267,24 +267,82 @@ export function MobileHorizontalNav({
               type="button"
               onClick={() => onSelectTab(item.id)}
               aria-current={active ? 'page' : undefined}
-              className={`flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-control)] px-3 py-1.5 transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-3 py-1.5 leading-none transition-colors whitespace-nowrap shrink-0 ${
                 active
                   ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
                   : 'bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <span className="font-display text-[11px] font-bold tracking-wider uppercase">
+              <span className="font-display text-[11px] font-bold tracking-wider uppercase leading-none">
                 {item.shortLabel}
               </span>
               {showBadge && (
                 <span
-                  className={`text-[10px] font-semibold tabular-nums ${
+                  className={`text-[10px] font-semibold tabular-nums leading-none ${
                     active ? 'opacity-90' : 'text-[var(--accent)]'
                   }`}
                 >
                   {badge.text}
                 </span>
               )}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+const MOBILE_BOTTOM_TABS: {
+  id: NavTabId;
+  label: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+}[] = [
+  { id: 'salary', label: 'Salary', icon: Briefcase },
+  { id: 'deductions', label: 'Deduct', icon: ShieldCheck },
+  { id: 'import', label: 'Import', icon: UploadCloud },
+  { id: 'filing-copilot', label: 'Co-Pilot', icon: Send },
+  { id: 'computation', label: 'Sheet', icon: FileSpreadsheet },
+];
+
+export function MobileBottomNav({
+  activeTab,
+  onSelectTab,
+}: {
+  activeTab: NavTabId;
+  onSelectTab: (tab: NavTabId) => void;
+}) {
+  return (
+    <nav
+      aria-label="Primary mobile navigation"
+      className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border)] bg-[var(--bg-surface)]/95 backdrop-blur-md pwa-safe-bottom"
+    >
+      <div className="mx-auto grid max-w-3xl grid-cols-5 items-center justify-items-center pwa-safe-x">
+        {MOBILE_BOTTOM_TABS.map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelectTab(item.id)}
+              aria-current={active ? 'page' : undefined}
+              className={`relative flex min-h-[56px] w-full flex-col items-center justify-center gap-1 px-0.5 py-1.5 text-center transition-colors ${
+                active
+                  ? 'text-[var(--accent)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 left-1/2 h-[2px] w-7 -translate-x-1/2 rounded-b bg-[var(--accent)]"
+                />
+              )}
+              <Icon className="h-5 w-5 shrink-0" strokeWidth={1.75} />
+              <span className="max-w-full truncate font-display text-[9.5px] sm:text-[10px] font-bold uppercase leading-tight tracking-[0.02em]">
+                {item.label}
+              </span>
             </button>
           );
         })}

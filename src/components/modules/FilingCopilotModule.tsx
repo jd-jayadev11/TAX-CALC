@@ -295,12 +295,12 @@ export function FilingCopilotModule({
         <div className="space-y-4">
           {/* Progress Header */}
           <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
               <div>
                 <div className="micro-label text-[10px] text-[var(--text-secondary)]">
                   E-FILING PROGRESS TRACKER
                 </div>
-                <div className="mt-0.5 flex items-baseline gap-2.5">
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
                   <span className="font-display text-[18px] font-extrabold text-[var(--accent)] tabular-nums">
                     {progressPercent}% Filed
                   </span>
@@ -310,22 +310,22 @@ export function FilingCopilotModule({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <a
                   href="https://eportal.incometax.gov.in/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)]"
+                  className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--text-primary)] uppercase hover:border-[var(--accent)] whitespace-nowrap"
                 >
-                  <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                   OPEN ITD PORTAL
                 </a>
                 <button
                   type="button"
                   onClick={() => setCopiedIds({})}
-                  className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] uppercase hover:text-[var(--text-primary)]"
+                  className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--text-secondary)] uppercase hover:text-[var(--text-primary)] whitespace-nowrap"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                   RESET PROGRESS
                 </button>
               </div>
@@ -393,8 +393,8 @@ export function FilingCopilotModule({
                           )}
                         </div>
 
-                        <div className="flex items-center gap-3 shrink-0">
-                          <div className="text-right tabular-nums">
+                        <div className="flex w-full sm:w-auto items-center justify-between sm:justify-end gap-3 shrink-0">
+                          <div className="text-left sm:text-right tabular-nums">
                             <div className="font-display text-[14px] font-extrabold text-[var(--text-primary)]">
                               {field.displayValue}
                             </div>
@@ -408,7 +408,7 @@ export function FilingCopilotModule({
                           <button
                             type="button"
                             onClick={() => void handleCopyMirrorField(field.id, field.rawValue)}
-                            className={`inline-flex min-w-[148px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border px-3 py-2 font-display text-[10px] font-bold tracking-wider uppercase transition-colors ${
+                            className={`inline-flex min-h-[38px] min-w-[144px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border px-3 py-2 font-display text-[10px] font-bold tracking-wider leading-none uppercase whitespace-nowrap transition-colors ${
                               isDone
                                 ? 'border-[var(--success)] bg-[var(--success-soft)] text-[var(--success)]'
                                 : 'border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]'
@@ -416,12 +416,12 @@ export function FilingCopilotModule({
                           >
                             {isDone ? (
                               <>
-                                <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                                <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
                                 {justCopied ? 'COPIED!' : 'COPIED / DONE'}
                               </>
                             ) : (
                               <>
-                                <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                <Copy className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                                 {field.isNumeric ? 'COPY RAW INTEGER' : 'COPY VALUE'}
                               </>
                             )}
@@ -443,8 +443,8 @@ export function FilingCopilotModule({
       {mode === 'merger' && (
         <div className="space-y-4">
           <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
+              <div className="min-w-0">
                 <div className="micro-label text-[10px] text-[var(--accent)]">
                   SURGICAL PREFILL MERGER · PRESERVES PERSONAL, BANK &amp; TAN ARRAYS
                 </div>
@@ -458,7 +458,7 @@ export function FilingCopilotModule({
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -469,18 +469,18 @@ export function FilingCopilotModule({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90"
+                  className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider leading-none text-[var(--accent-contrast)] uppercase hover:opacity-90 whitespace-nowrap"
                 >
-                  <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <Upload className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                   LOAD PREFILL .JSON
                 </button>
                 <button
                   type="button"
                   onClick={handleLoadSamplePrefill}
-                  className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)]"
+                  className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider leading-none text-[var(--text-primary)] uppercase hover:border-[var(--accent)] whitespace-nowrap"
                 >
-                  <FileCheck2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  LOAD SAMPLE OFFICIAL PREFILL
+                  <FileCheck2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                  LOAD SAMPLE PREFILL
                 </button>
               </div>
             </div>
@@ -497,8 +497,8 @@ export function FilingCopilotModule({
             <>
               {/* Preserved vs Merged Summary + Export CTA */}
               <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
-                  <div>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 border-b border-[var(--border)] pb-4">
+                  <div className="min-w-0">
                     <div className="micro-label text-[10px] text-[var(--success)]">
                       MERGE READY · {mergeResult.targetItrForm} · {mergeResult.fileName}
                     </div>
@@ -523,9 +523,9 @@ export function FilingCopilotModule({
                         mergeResult.mergedJson,
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90"
+                    className="inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 font-display text-[10.5px] font-bold tracking-wider leading-none text-[var(--accent-contrast)] uppercase hover:opacity-90 whitespace-nowrap shrink-0"
                   >
-                    <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                     DOWNLOAD MERGED ITD JSON
                   </button>
                 </div>
@@ -567,7 +567,7 @@ export function FilingCopilotModule({
 
               {/* 25-Rule Statutory Pre-Validator Table */}
               <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="mb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                   <div>
                     <div className="micro-label text-[10px] text-[var(--text-secondary)]">
                       INCOME-TAX ACT 2025 &amp; CBDT SCHEMA AUDIT
@@ -577,7 +577,11 @@ export function FilingCopilotModule({
                     </h4>
                   </div>
 
-                  <div className="flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-0.5">
+                  <div
+                    role="group"
+                    aria-label="Validation rule filter"
+                    className="grid w-full sm:w-auto grid-flow-col auto-cols-fr rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-0.5"
+                  >
                     {(
                       [
                         { id: 'all', label: `ALL (${mergeResult.rules.length})` },
@@ -589,7 +593,7 @@ export function FilingCopilotModule({
                         key={f.id}
                         type="button"
                         onClick={() => setRuleFilter(f.id)}
-                        className={`rounded px-2.5 py-1 font-display text-[10px] font-bold tracking-wider uppercase ${
+                        className={`inline-flex min-h-[38px] items-center justify-center rounded px-2.5 font-display text-[10px] font-bold tracking-wider leading-none text-center uppercase whitespace-nowrap transition-colors ${
                           ruleFilter === f.id
                             ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
                             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -755,10 +759,10 @@ export function FilingCopilotModule({
           )}
 
           {/* Direct Launch Banner to Test Autofill Sandbox */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
+            <div className="flex items-center gap-3 min-w-0">
               <ShieldCheck className="h-5 w-5 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
-              <div>
+              <div className="min-w-0">
                 <div className="font-display text-[13px] font-bold text-[var(--text-primary)]">
                   Verify Autofill Accuracy Before Opening the Live Portal
                 </div>
@@ -771,9 +775,9 @@ export function FilingCopilotModule({
             <button
               type="button"
               onClick={() => setMode('sandbox')}
-              className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90"
+              className="inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider leading-none text-[var(--accent-contrast)] uppercase hover:opacity-90 whitespace-nowrap shrink-0"
             >
-              <FlaskConical className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <FlaskConical className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               OPEN AUTOFILL SANDBOX
             </button>
           </div>

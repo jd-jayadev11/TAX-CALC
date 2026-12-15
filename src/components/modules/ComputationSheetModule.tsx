@@ -232,7 +232,7 @@ export function ComputationSheetModule({
       </div>
 
       {/* Screen Header */}
-      <div className="no-print flex flex-col gap-4 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="no-print flex flex-col gap-2.5 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <div className="micro-label text-[var(--accent)]">SCHEDULE · TY 2026–27 · IT ACT 2025</div>
           <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
@@ -246,16 +246,16 @@ export function ComputationSheetModule({
         <button
           type="button"
           onClick={handlePrintComputation}
-          className="flex items-center gap-2 self-start sm:self-auto rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+          className="inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-2 rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold leading-none text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
         >
-          <Printer className="h-4 w-4" strokeWidth={1.75} />
+          <Printer className="h-4 w-4 shrink-0" strokeWidth={1.75} />
           Print Computation
         </button>
       </div>
 
       {/* Screen-Only Outbound Official ITD ITR JSON & Schedule 112A CSV Export Bridge */}
       <section className="no-print theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <div className="micro-label text-[10px] text-[var(--accent)]">
               OUTBOUND OFFICIAL ITD BRIDGE · 100% LOCAL EXPORT
@@ -265,22 +265,22 @@ export function ComputationSheetModule({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
             <button
               type="button"
               onClick={handleExportDraftItrJson}
-              className="flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2 font-display text-[10px] font-bold uppercase tracking-wider text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors whitespace-nowrap"
+              className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2 font-display text-[10px] font-bold uppercase tracking-wider leading-none text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors whitespace-nowrap"
             >
-              <FileJson className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <FileJson className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               Export Draft {isItr1 ? 'ITR-1' : 'ITR-2'} JSON
             </button>
 
             <button
               type="button"
               onClick={handleExport112ACsv}
-              className="flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 font-display text-[10px] font-bold uppercase tracking-wider text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors whitespace-nowrap"
+              className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 font-display text-[10px] font-bold uppercase tracking-wider leading-none text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors whitespace-nowrap"
             >
-              <FileSpreadsheet className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               Export 112A &amp; Adv Tax CSV
             </button>
           </div>

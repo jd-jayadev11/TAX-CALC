@@ -23,9 +23,9 @@ export function PWAInstallButton() {
         onClick={handleClick}
         aria-label="Install TAX CALC. offline app"
         title="Install TAX CALC. for offline use"
-        className="flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 font-display text-[10px] font-bold tracking-wider uppercase text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors whitespace-nowrap shrink-0"
+        className="inline-flex h-9 w-9 sm:w-auto lg:h-10 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] sm:px-2.5 font-display text-[10px] font-bold tracking-wider uppercase leading-none text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors whitespace-nowrap shrink-0"
       >
-        <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
+        <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
         <span className="hidden md:inline">Install App</span>
       </button>
 
@@ -101,7 +101,7 @@ export function OfflineStatusToast() {
     <div
       role="status"
       aria-live="polite"
-      className="no-print fixed bottom-20 left-4 z-40 xl:bottom-4 flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--bg-surface)] px-3.5 py-2 shadow-lg"
+      className="no-print fixed bottom-36 lg:bottom-20 xl:bottom-4 left-4 z-40 flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--bg-surface)] px-3.5 py-2 shadow-lg"
     >
       <WifiOff className="h-3.5 w-3.5 shrink-0 text-[var(--warning)]" strokeWidth={1.75} />
       <span className="font-display text-[10px] font-bold tracking-wider uppercase text-[var(--text-primary)]">

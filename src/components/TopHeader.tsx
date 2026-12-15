@@ -70,13 +70,17 @@ export function TopHeader({
   const [personaMenuOpen, setPersonaMenuOpen] = useState(false);
   const themeRef = useRef<HTMLDivElement | null>(null);
   const personaRef = useRef<HTMLDivElement | null>(null);
+  const mobilePersonaRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (themeRef.current && !themeRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (themeRef.current && !themeRef.current.contains(target)) {
         setThemeMenuOpen(false);
       }
-      if (personaRef.current && !personaRef.current.contains(e.target as Node)) {
+      const inDesktopPersona = personaRef.current && personaRef.current.contains(target);
+      const inMobilePersona = mobilePersonaRef.current && mobilePersonaRef.current.contains(target);
+      if (!inDesktopPersona && !inMobilePersona) {
         setPersonaMenuOpen(false);
       }
     };
@@ -86,14 +90,58 @@ export function TopHeader({
 
   const currentTheme = THEMES.find((t) => t.id === theme) ?? THEMES[0];
 
+  const renderPersonaMenuItems = () => (
+    <div
+      role="menu"
+      className="theme-surface absolute right-0 mt-1.5 w-72 max-w-[calc(100vw-24px)] rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-1.5 shadow-lg z-50"
+    >
+      <div className="px-2.5 py-1.5 micro-label text-[10px] text-[var(--text-secondary)]">
+        Load Sample Profile
+      </div>
+      {DEMO_PERSONAS.map((persona) => {
+        const isActive = activePersonaId === persona.id;
+        return (
+          <button
+            key={persona.id}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onLoadPersona(persona.id);
+              setPersonaMenuOpen(false);
+            }}
+            className={`w-full rounded-lg px-2.5 py-2 text-left transition-colors ${
+              isActive
+                ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                : 'hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-display text-xs font-bold tabular-nums">
+                {persona.label}
+              </span>
+              {isActive && (
+                <span className="micro-label text-[9px] text-[var(--accent)]">
+                  ACTIVE
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
+              {persona.subtitle}
+            </p>
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
-    <header className="no-print theme-surface sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
-      {/* Row 1: Primary Top Bar */}
-      <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-1.5 sm:gap-4 px-2.5 sm:px-4 lg:px-6">
-        {/* Brand Zone + Family & HUF Vault Switcher */}
-        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+    <header className="no-print theme-surface pwa-safe-top sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
+      {/* Row 1: Primary Top Bar (Desktop single-row >=1024px unchanged; Mobile/Tablet clean Brand + Utility Row) */}
+      <div className="pwa-safe-x mx-auto flex min-h-[48px] lg:h-14 max-w-[1600px] items-center justify-between gap-2 sm:gap-4 pb-2 lg:pb-0">
+        {/* Brand Zone (+ Desktop Profile Vault Switcher) */}
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <div className="flex items-baseline gap-2.5 shrink-0">
-            <span className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[var(--text-primary)] whitespace-nowrap">
+            <span className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[var(--text-primary)] whitespace-nowrap leading-none">
               TAX CALC<span className="text-[var(--accent)]">.</span>
             </span>
             <span className="hidden xl:inline-block micro-label text-[10px] text-[var(--text-secondary)] whitespace-nowrap">
@@ -101,20 +149,22 @@ export function TopHeader({
             </span>
           </div>
 
-          <ProfileVaultMenu
-            profiles={profiles}
-            activeProfileId={activeProfileId}
-            onSelectProfile={onSelectProfile}
-            onAddProfile={onAddProfile}
-            onRenameProfile={onRenameProfile}
-            onDeleteProfile={onDeleteProfile}
-            onExportVault={onExportVault}
-            onRestoreVaultText={onRestoreVaultText}
-          />
+          <div className="hidden lg:block">
+            <ProfileVaultMenu
+              profiles={profiles}
+              activeProfileId={activeProfileId}
+              onSelectProfile={onSelectProfile}
+              onAddProfile={onAddProfile}
+              onRenameProfile={onRenameProfile}
+              onDeleteProfile={onDeleteProfile}
+              onExportVault={onExportVault}
+              onRestoreVaultText={onRestoreVaultText}
+            />
+          </div>
         </div>
 
-        {/* Right Controls: Install PWA, Share/CA Link, Sample Profiles, Reset, Theme Picker, Mode Toggle */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        {/* Right Controls: Uniform h-9 mobile / h-10 desktop height */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <PWAInstallButton />
 
           {/* Zero-Server Share / CA Link Button */}
@@ -123,14 +173,14 @@ export function TopHeader({
             onClick={onOpenShareModal}
             aria-label="Create zero-server encrypted share link"
             title="Share / CA Review Link (AES-256-GCM)"
-            className="flex h-8 w-8 sm:h-9 sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] sm:px-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex h-9 w-9 sm:w-auto lg:h-10 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] sm:px-2.5 text-xs font-semibold leading-none text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors whitespace-nowrap shrink-0"
           >
-            <Share2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <Share2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
             <span className="hidden sm:inline">Share</span>
           </button>
 
-          {/* Sample Profiles Dropdown */}
-          <div className="relative" ref={personaRef}>
+          {/* Desktop Sample Profiles Dropdown (moved to balanced Row 2 on <1024px) */}
+          <div className="relative hidden lg:block" ref={personaRef}>
             <button
               type="button"
               disabled={isReadOnlySandbox}
@@ -140,57 +190,14 @@ export function TopHeader({
               }}
               aria-expanded={personaMenuOpen}
               aria-haspopup="menu"
-              className="flex h-8 sm:h-9 items-center gap-1 sm:gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 sm:px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex h-9 lg:h-10 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold leading-none text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
             >
-              <UserCheck className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
-              <span className="hidden md:inline">Sample Profiles</span>
-              <span className="hidden sm:inline md:hidden">Samples</span>
-              <ChevronDown className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.75} />
+              <UserCheck className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
+              <span>Sample Profiles</span>
+              <ChevronDown className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
             </button>
 
-            {personaMenuOpen && !isReadOnlySandbox && (
-              <div
-                role="menu"
-                className="theme-surface absolute right-0 mt-1.5 w-72 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-1.5 shadow-lg z-50"
-              >
-                <div className="px-2.5 py-1.5 micro-label text-[10px] text-[var(--text-secondary)]">
-                  Load Sample Profile
-                </div>
-                {DEMO_PERSONAS.map((persona) => {
-                  const isActive = activePersonaId === persona.id;
-                  return (
-                    <button
-                      key={persona.id}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onLoadPersona(persona.id);
-                        setPersonaMenuOpen(false);
-                      }}
-                      className={`w-full rounded-lg px-2.5 py-2 text-left transition-colors ${
-                        isActive
-                          ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                          : 'hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-display text-xs font-bold tabular-nums">
-                          {persona.label}
-                        </span>
-                        {isActive && (
-                          <span className="micro-label text-[9px] text-[var(--accent)]">
-                            ACTIVE
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
-                        {persona.subtitle}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            {personaMenuOpen && !isReadOnlySandbox && renderPersonaMenuItems()}
           </div>
 
           {/* Reset All */}
@@ -200,9 +207,9 @@ export function TopHeader({
             onClick={onResetAll}
             aria-label="Reset all tax inputs"
             title="Reset all fields"
-            className="flex h-8 w-8 sm:h-9 sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] sm:px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--danger)] hover:text-[var(--danger)] disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex h-9 w-9 sm:w-auto lg:h-10 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] sm:px-2.5 text-xs font-medium leading-none text-[var(--text-secondary)] hover:border-[var(--danger)] hover:text-[var(--danger)] disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
           >
-            <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
             <span className="hidden sm:inline">Reset</span>
           </button>
 
@@ -217,16 +224,16 @@ export function TopHeader({
               aria-expanded={themeMenuOpen}
               aria-haspopup="menu"
               aria-label={`Select color theme, current ${currentTheme.shortName}`}
-              className="flex h-8 w-8 sm:h-9 sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] sm:px-2.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex h-9 w-9 sm:w-auto lg:h-10 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] sm:px-2.5 text-xs font-medium leading-none text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap shrink-0"
             >
-              <Palette className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+              <Palette className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
               <span className="hidden lg:inline">{currentTheme.shortName}</span>
             </button>
 
             {themeMenuOpen && (
               <div
                 role="menu"
-                className="theme-surface absolute right-0 mt-1.5 w-64 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-1.5 shadow-lg z-50"
+                className="theme-surface absolute right-0 mt-1.5 w-64 max-w-[calc(100vw-24px)] rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-1.5 shadow-lg z-50"
               >
                 <div className="px-2.5 py-1.5 micro-label text-[10px] text-[var(--text-secondary)]">
                   Visual Palette
@@ -279,14 +286,53 @@ export function TopHeader({
             onClick={onToggleMode}
             aria-label={mode === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
             title={mode === 'light' ? 'Dark Mode' : 'Light Mode'}
-            className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors shrink-0"
+            className="inline-flex h-9 w-9 lg:h-10 lg:w-10 items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] leading-none text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors shrink-0"
           >
             {mode === 'light' ? (
-              <Moon className="h-4 w-4" strokeWidth={1.75} />
+              <Moon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
             ) : (
-              <Sun className="h-4 w-4" strokeWidth={1.75} />
+              <Sun className="h-4 w-4 shrink-0" strokeWidth={1.75} />
             )}
           </button>
+        </div>
+      </div>
+
+      {/* Mobile & Tablet Row 2 (<1024px): Balanced 2-Column Grid for Profile Vault + Sample Profiles */}
+      <div className="lg:hidden border-t border-[var(--border)]/80 bg-[var(--bg-canvas)]/70">
+        <div className="pwa-safe-x grid grid-cols-2 gap-2 py-2">
+          <ProfileVaultMenu
+            fullWidth
+            profiles={profiles}
+            activeProfileId={activeProfileId}
+            onSelectProfile={onSelectProfile}
+            onAddProfile={onAddProfile}
+            onRenameProfile={onRenameProfile}
+            onDeleteProfile={onDeleteProfile}
+            onExportVault={onExportVault}
+            onRestoreVaultText={onRestoreVaultText}
+          />
+
+          <div className="relative w-full" ref={mobilePersonaRef}>
+            <button
+              type="button"
+              disabled={isReadOnlySandbox}
+              onClick={() => {
+                setPersonaMenuOpen((v) => !v);
+                setThemeMenuOpen(false);
+              }}
+              aria-expanded={personaMenuOpen}
+              aria-haspopup="menu"
+              className="inline-flex h-9 w-full items-center justify-between gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 text-xs font-semibold leading-none text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
+            >
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <UserCheck className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
+                <span className="truncate">Samples</span>
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
+            </button>
+
+            {personaMenuOpen && !isReadOnlySandbox && renderPersonaMenuItems()}
+          </div>
         </div>
       </div>
 

@@ -23,8 +23,8 @@ export function HousePropertyModule({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-4">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2.5 border-b border-[var(--border)] pb-4">
+        <div className="min-w-0">
           <div className="micro-label text-[var(--accent)]">HEAD 02 · SEC 22–27 (IT ACT 2025)</div>
           <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
             Income from House Property
@@ -34,22 +34,22 @@ export function HousePropertyModule({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
           <button
             type="button"
             disabled={selfOccupiedCount >= 2}
             onClick={() => onAddProperty('self-occupied')}
-            className="flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+            className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold leading-none text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
           >
-            <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
             Self-Occupied
           </button>
           <button
             type="button"
             onClick={() => onAddProperty('let-out')}
-            className="flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap"
+            className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-2 text-xs font-semibold leading-none text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap"
           >
-            <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
             Let-Out Property
           </button>
         </div>
@@ -64,18 +64,18 @@ export function HousePropertyModule({
           <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[var(--text-secondary)]">
             Add a self-occupied home with a housing loan (for Old Regime Sec 24(b) deduction up to ₹2 Lakh) or a let-out rental property (with automatic 30% standard maintenance u/s 24(a)).
           </p>
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => onAddProperty('self-occupied')}
-              className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors"
+              className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-2 text-xs font-semibold leading-none text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap"
             >
               Add Self-Occupied Home
             </button>
             <button
               type="button"
               onClick={() => onAddProperty('let-out')}
-              className="rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] hover:opacity-90 transition-opacity"
+              className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold leading-none text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap"
             >
               Add Let-Out Property
             </button>
@@ -96,21 +96,32 @@ export function HousePropertyModule({
               key={prop.id}
               className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5"
             >
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3.5 mb-5">
-                <div className="flex items-center gap-3">
-                  <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                    Property {idx + 1}
-                  </h2>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 border-b border-[var(--border)] pb-3.5 mb-5">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                      Property {idx + 1}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveProperty(prop.id)}
+                      aria-label={`Remove Property ${idx + 1}`}
+                      className="sm:hidden inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-soft)] transition-colors"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                      Remove
+                    </button>
+                  </div>
                   <div
                     role="group"
                     aria-label={`Property ${idx + 1} occupancy type`}
-                    className="flex items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-0.5"
+                    className="grid w-full sm:w-auto grid-flow-col auto-cols-fr rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-0.5"
                   >
                     <button
                       type="button"
                       disabled={prop.type !== 'self-occupied' && selfOccupiedCount >= 2}
                       onClick={() => onUpdateProperty(prop.id, { type: 'self-occupied' })}
-                      className={`rounded px-2.5 py-1 font-display text-[10px] font-bold tracking-wider transition-colors whitespace-nowrap disabled:opacity-40 ${
+                      className={`inline-flex min-h-[38px] items-center justify-center rounded px-2.5 font-display text-[10px] font-bold tracking-wider leading-none text-center transition-colors whitespace-nowrap disabled:opacity-40 ${
                         !isLetOut
                           ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -121,7 +132,7 @@ export function HousePropertyModule({
                     <button
                       type="button"
                       onClick={() => onUpdateProperty(prop.id, { type: 'let-out' })}
-                      className={`rounded px-2.5 py-1 font-display text-[10px] font-bold tracking-wider transition-colors whitespace-nowrap ${
+                      className={`inline-flex min-h-[38px] items-center justify-center rounded px-2.5 font-display text-[10px] font-bold tracking-wider leading-none text-center transition-colors whitespace-nowrap ${
                         isLetOut
                           ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -136,9 +147,9 @@ export function HousePropertyModule({
                   type="button"
                   onClick={() => onRemoveProperty(prop.id)}
                   aria-label={`Remove Property ${idx + 1}`}
-                  className="flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-soft)] transition-colors"
+                  className="hidden sm:inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-soft)] transition-colors shrink-0"
                 >
-                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <Trash2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                   Remove
                 </button>
               </div>

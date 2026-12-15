@@ -39,7 +39,7 @@ import { decodePlainShareHash, inspectShareHash } from './utils/zeroServerShare'
 import { formatINRCompact } from './utils/formatters';
 import { TopHeader } from './components/TopHeader';
 import { OfflineStatusToast } from './components/PWAInstallButton';
-import { DesktopSidebarNav, MobileHorizontalNav } from './components/SidebarNav';
+import { DesktopSidebarNav, MobileBottomNav, MobileHorizontalNav } from './components/SidebarNav';
 import { IntelligenceDock } from './components/IntelligenceDock';
 import {
   SandboxModeBanner,
@@ -524,13 +524,13 @@ export default function App() {
         isReadOnlySandbox={isReadOnlySandbox}
       />
 
-      {/* Mobile Non-Sticky Profile Bar & Horizontal Module Strip (keeps sticky elements <= 15% of viewport) */}
-      <div className="no-print lg:hidden border-b border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Mobile Non-Sticky Profile Bar & Horizontal Module Strip */}
+      <div className="no-print lg:hidden border-b border-[var(--border)] bg-[var(--bg-canvas)] py-2.5 pwa-safe-x">
+        <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-2">
           <div
             role="group"
             aria-label="Mobile residential status"
-            className="flex items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5"
+            className="grid w-full grid-flow-col auto-cols-fr rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5"
           >
             {(
               [
@@ -542,10 +542,10 @@ export default function App() {
                 key={opt.id}
                 type="button"
                 onClick={() => handleChangeResidentialStatus(opt.id)}
-                className={`rounded px-2.5 py-1.5 font-display text-[10px] font-bold tracking-wider whitespace-nowrap ${
+                className={`inline-flex min-h-[38px] items-center justify-center rounded px-2.5 font-display text-[10px] font-bold tracking-wider leading-none text-center whitespace-nowrap transition-colors ${
                   taxState.profile.residentialStatus === opt.id
                     ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
-                    : 'text-[var(--text-secondary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {opt.label}
@@ -554,14 +554,14 @@ export default function App() {
           </div>
 
           {taxState.profile.entityType === 'huf' ? (
-            <span className="rounded border border-[var(--warning)] bg-[var(--warning-soft)] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider text-[var(--warning)]">
+            <span className="inline-flex min-h-[38px] w-full items-center justify-center rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-soft)] px-2.5 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--warning)] whitespace-nowrap">
               HUF ENTITY · &lt;60 SLAB
             </span>
           ) : (
             <div
               role="group"
               aria-label="Mobile age bracket"
-              className="flex items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5"
+              className="grid w-full grid-flow-col auto-cols-fr rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5"
             >
               {(
                 [
@@ -574,10 +574,10 @@ export default function App() {
                   key={opt.id}
                   type="button"
                   onClick={() => handleChangeAgeBracket(opt.id)}
-                  className={`rounded px-2.5 py-1.5 font-display text-[10px] font-bold tracking-wider whitespace-nowrap ${
+                  className={`inline-flex min-h-[38px] items-center justify-center rounded px-2.5 font-display text-[10px] font-bold tracking-wider leading-none text-center whitespace-nowrap transition-colors ${
                     taxState.profile.ageBracket === opt.id
                       ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
-                      : 'text-[var(--text-secondary)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {opt.label}
@@ -599,7 +599,7 @@ export default function App() {
       />
 
       {/* 3-Pane Institutional Workspace */}
-      <div className="mx-auto flex max-w-[1600px] items-start gap-6 px-4 py-6 pb-24 lg:px-6 xl:pb-10">
+      <div className="mx-auto flex max-w-[1600px] items-start gap-6 py-6 pb-36 pwa-safe-x lg:px-6 lg:pb-24 xl:pb-10">
         <DesktopSidebarNav
           activeTab={activeTab}
           onSelectTab={setActiveTab}
@@ -781,6 +781,8 @@ export default function App() {
           onSetMobileSheetOpen={setMobileSheetOpen}
         />
       </div>
+
+      <MobileBottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
 
       <ShareLinkModal
         open={shareModalOpen}

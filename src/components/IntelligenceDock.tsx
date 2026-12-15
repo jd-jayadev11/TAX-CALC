@@ -357,9 +357,9 @@ export function IntelligenceDock({
         </div>
       </aside>
 
-      {/* Mobile & Tablet Fixed Bottom Bar (strictly 56px height so header + bottom bar <= 15% of 844px viewport) */}
-      <div className="no-print xl:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 px-4">
+      {/* Mobile & Tablet Fixed Summary Bar (stacks cleanly above MobileBottomNav on <1024px; sits at bottom on 1024–1279px) */}
+      <div className="no-print xl:hidden fixed bottom-[calc(57px+max(0.625rem,env(safe-area-inset-bottom)))] lg:bottom-0 left-0 right-0 z-30 border-t border-[var(--border)] bg-[var(--bg-surface)]/95 backdrop-blur-md lg:pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 pwa-safe-x">
           <button
             type="button"
             onClick={() => onSetMobileSheetOpen(true)}
@@ -375,9 +375,9 @@ export function IntelligenceDock({
                 {formatINRCompact(oldRegime.totalTaxLiability)}
               </div>
             </div>
-            <span className="flex h-9 items-center gap-1 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 font-display text-[10px] font-bold uppercase tracking-wider text-[var(--accent-contrast)] whitespace-nowrap shrink-0">
+            <span className="inline-flex h-9 items-center justify-center gap-1 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 font-display text-[10px] font-bold uppercase tracking-wider leading-none text-[var(--accent-contrast)] whitespace-nowrap shrink-0">
               Summary
-              <ChevronUp className="h-3.5 w-3.5" strokeWidth={2} />
+              <ChevronUp className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
             </span>
           </button>
         </div>
@@ -397,9 +397,9 @@ export function IntelligenceDock({
             onClick={() => onSetMobileSheetOpen(false)}
             className="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
           />
-          <div className="theme-surface relative z-10 max-h-[85vh] overflow-y-auto rounded-t-2xl border-t border-[var(--border)] bg-[var(--bg-surface)] px-4 pb-6 pt-3 shadow-2xl">
+          <div className="theme-surface relative z-10 max-h-[85vh] overflow-y-auto rounded-t-2xl border-t border-[var(--border)] bg-[var(--bg-surface)] px-4 pt-3 shadow-2xl pwa-sheet-bottom">
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border)]" />
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex items-center justify-between gap-2">
               <span className="micro-label text-[11px] text-[var(--text-primary)]">
                 Tax Intelligence Summary
               </span>
@@ -407,9 +407,9 @@ export function IntelligenceDock({
                 type="button"
                 onClick={() => onSetMobileSheetOpen(false)}
                 aria-label="Close tax summary"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0"
               >
-                <X className="h-4 w-4" strokeWidth={1.75} />
+                <X className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               </button>
             </div>
             <IntelligenceContent

@@ -154,8 +154,8 @@ export function AdvanceTaxModule({
   return (
     <div className="flex flex-col gap-6">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-4">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2.5 border-b border-[var(--border)] pb-4">
+        <div className="min-w-0">
           <div className="micro-label text-[var(--accent)]">
             SECTIONS 404–408 · SEC 424 (234B) &amp; SEC 425 (234C)
           </div>
@@ -171,7 +171,7 @@ export function AdvanceTaxModule({
         <div
           role="group"
           aria-label="Advance tax calculation regime"
-          className="flex items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5"
+          className="grid w-full sm:w-auto grid-flow-col auto-cols-fr rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5 shrink-0"
         >
           {(
             [
@@ -185,7 +185,7 @@ export function AdvanceTaxModule({
               type="button"
               onClick={() => onUpdateAdvanceTax({ regimeOverride: opt.id })}
               aria-pressed={adv.regimeOverride === opt.id}
-              className={`rounded-md px-3 py-1.5 font-display text-[10px] font-bold tracking-wider transition-colors whitespace-nowrap ${
+              className={`inline-flex min-h-[38px] items-center justify-center rounded-md px-3 font-display text-[10px] font-bold tracking-wider leading-none text-center transition-colors whitespace-nowrap ${
                 adv.regimeOverride === opt.id
                   ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'

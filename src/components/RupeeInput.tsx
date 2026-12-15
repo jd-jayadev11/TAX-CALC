@@ -174,7 +174,7 @@ export function RupeeInput({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => handleIncrement(50_000)}
                   aria-label={`Add 50 thousand to ${label}`}
-                  className="rounded px-1.5 py-1 font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] whitespace-nowrap"
+                  className="inline-flex h-7 items-center justify-center rounded px-2 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0"
                 >
                   +50K
                 </button>
@@ -184,7 +184,7 @@ export function RupeeInput({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => handleIncrement(1_00_000)}
                   aria-label={`Add 1 lakh to ${label}`}
-                  className="rounded px-1.5 py-1 font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] whitespace-nowrap"
+                  className="inline-flex h-7 items-center justify-center rounded px-2 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0"
                 >
                   +1L
                 </button>
@@ -197,9 +197,9 @@ export function RupeeInput({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={handleClear}
                 aria-label={`Clear ${label}`}
-                className="flex h-6 w-6 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                className="inline-flex h-7 w-7 items-center justify-center rounded leading-none text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] shrink-0"
               >
-                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <X className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               </button>
             )}
           </div>

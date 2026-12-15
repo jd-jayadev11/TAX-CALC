@@ -254,8 +254,8 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
     <div className="space-y-4">
       {/* Sandbox Action Bar */}
       <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <div className="min-w-0">
             <div className="micro-label text-[10px] text-[var(--accent)]">
               SIMULATED eportal.incometax.gov.in FORM · REACT CONTROLLED INPUTS
             </div>
@@ -268,41 +268,41 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
             <button
               type="button"
               onClick={() => void handleRunSimulation(false)}
               disabled={isRunning}
-              className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider leading-none text-[var(--accent-contrast)] uppercase whitespace-nowrap transition-opacity hover:opacity-90 disabled:opacity-50"
             >
-              <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <Play className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               RUN LIVE AUTOFILL SIMULATION
             </button>
             <button
               type="button"
               onClick={() => void handleRunSimulation(true)}
               disabled={isRunning}
-              className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--text-primary)] uppercase transition-colors hover:border-[var(--accent)] disabled:opacity-50"
+              className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 font-display text-[10.5px] font-bold tracking-wider leading-none text-[var(--text-primary)] uppercase whitespace-nowrap transition-colors hover:border-[var(--accent)] disabled:opacity-50"
             >
-              <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <Eye className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               DRY-RUN PREVIEW
             </button>
             <button
               type="button"
               onClick={handleUndoLastFill}
               disabled={isRunning || (!report && undoSnapshot.length === 0)}
-              className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--text-primary)] uppercase transition-colors hover:border-[var(--warning)] disabled:opacity-40"
+              className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 font-display text-[10.5px] font-bold tracking-wider leading-none text-[var(--text-primary)] uppercase whitespace-nowrap transition-colors hover:border-[var(--warning)] disabled:opacity-40"
             >
-              <Undo2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <Undo2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               UNDO LAST FILL
             </button>
             <button
               type="button"
               onClick={handleResetSandbox}
               disabled={isRunning}
-              className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] px-3 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--text-secondary)] uppercase transition-colors hover:text-[var(--text-primary)] disabled:opacity-40"
+              className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] px-3 py-2 font-display text-[10.5px] font-bold tracking-wider leading-none text-[var(--text-secondary)] uppercase whitespace-nowrap transition-colors hover:text-[var(--text-primary)] disabled:opacity-40"
             >
-              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               RESET
             </button>
           </div>
@@ -323,10 +323,10 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
           data-testid="autofill-verification-hud"
           className="rounded-[var(--radius-card)] border-2 border-[var(--success)] bg-[var(--bg-surface)] p-4 shadow-sm"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
               <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--success)]" strokeWidth={1.75} />
-              <div>
+              <div className="min-w-0">
                 <div className="micro-label text-[10px] text-[var(--success)]">
                   {report.mode === 'dry-run'
                     ? 'DRY-RUN PREVIEW SUMMARY'
@@ -343,21 +343,21 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
               {report.mode === 'live' && undoSnapshot.length > 0 && (
                 <button
                   type="button"
                   onClick={handleUndoLastFill}
-                  className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--warning)]"
+                  className="inline-flex flex-1 sm:flex-initial min-h-[38px] items-center justify-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--text-primary)] uppercase hover:border-[var(--warning)] whitespace-nowrap"
                 >
-                  <Undo2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <Undo2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                   Undo Fill
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setHudDismissed(true)}
-                className="rounded-[var(--radius-control)] px-2.5 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] uppercase hover:text-[var(--text-primary)]"
+                className="inline-flex flex-1 sm:flex-initial min-h-[38px] items-center justify-center rounded-[var(--radius-control)] px-2.5 py-1.5 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--text-secondary)] uppercase hover:text-[var(--text-primary)] whitespace-nowrap"
               >
                 Hide
               </button>
