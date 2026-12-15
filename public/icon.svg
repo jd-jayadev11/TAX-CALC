@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="96" fill="#0B0C0E"/>
+  <rect x="28" y="28" width="456" height="456" rx="72" fill="none" stroke="#D4AF37" stroke-width="10" stroke-opacity="0.45"/>
+  <g fill="#F3F4F6">
+    <!-- Geometric Monogram T -->
+    <rect x="96" y="156" width="144" height="34" rx="4"/>
+    <rect x="151" y="156" width="34" height="200" rx="4"/>
+    <!-- Geometric Monogram C -->
+    <path d="M368 190 A82 82 0 1 0 368 322 L344 298 A48 48 0 1 1 344 214 Z"/>
+  </g>
+  <!-- Burnished Gold Period Accent -->
+  <rect x="382" y="316" width="38" height="38" rx="6" fill="#D4AF37"/>
+</svg>

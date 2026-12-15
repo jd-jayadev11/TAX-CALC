@@ -1,0 +1,1371 @@
+import * as XLSX from 'xlsx';
+import { FivePeriodTuple } from '../engine/types';
+import { getPeriodIndexForDate } from '../engine/advanceTaxEngine';
+import { ExtractedFieldRow, ParsedImportPreview } from './types';
+import { normalizeExcelDate, parseZerodhaWorkbook } from './zerodhaParser';
+
+export type DetectedBrokerId =
+  | 'zerodha'
+  | 'groww'
+  | 'upstox-angel-icici'
+  | 'cams-kfintech'
+  | 'unknown';
+
+export interface GuidedPortalLink {
+  id: string;
+  label: string;
+  url: string;
+  steps: [string, string, string];
+}
+
+export const GUIDED_PORTAL_LINKS: GuidedPortalLink[] = [
+  {
+    id: 'zerodha',
+    label: 'ZERODHA CONSOLE',
+    url: 'https://console.zerodha.com/reports/taxpnl',
+    steps: [
+      'Open Console → Reports → Tax P&L',
+      'Select FY 2026–27 & click Download Tax P&L (.xlsx)',
+      'Drop the downloaded .xlsx file directly below',
+    ],
+  },
+  {
+    id: 'groww',
+    label: 'GROWW REPORTS',
+    url: 'https://groww.in/user/profile/reports',
+    steps: [
+      'Open Groww → Profile → Reports',
+      'Download Capital Gains (Stocks & MF) or F&O Tax P&L (.xlsx)',
+      'Drop the file below — auto-sniffer detects Groww instantly',
+    ],
+  },
+  {
+    id: 'cams',
+    label: 'CAMS CG STATEMENT',
+    url: 'https://www.camsonline.com/Investors/Statements/Capital-Gain&Capital-Loss-statement',
+    steps: [
+      'Select Capital Gain / Loss Statement for FY 2026–27',
+      'Choose Excel (.xlsx) or unlocked PDF delivery to email',
+      'Drop here for auto Equity / 50AA Debt / Gold classification',
+    ],
+  },
+  {
+    id: 'kfintech',
+    label: 'KFINTECH',
+    url: 'https://mfs.kfintech.com/investor/General/CapitalGainsStatement',
+    steps: [
+      'Open KFintech → Capital Gains Statement (FY 2026–27)',
+      'Download Excel (.xlsx / .csv) or unlocked PDF report',
+      'Drop below to bucket gains & 5-period Advance Tax dates',
+    ],
+  },
+  {
+    id: 'itd',
+    label: 'ITD E-FILING PORTAL',
+    url: 'https://eportal.incometax.gov.in/',
+    steps: [
+      'Login → Services → AIS (download JSON) or e-File → Pre-fill JSON',
+      'Optionally download last year’s filed ITR-2/3 JSON for Schedule CFL',
+      'Drop JSON in the ITD Bridge card below — zero credentials shared',
+    ],
+  },
+];
+
+export interface CustomColumnMapping {
+  assetTypeCol: number; // -1 if fixed default
+  defaultAssetType: 'equity-stcg' | 'equity-ltcg' | 'debt-50aa' | 'gold-other-ltcg' | 'fno' | 'intraday';
+  dateOrBucketCol: number; // -1 if none
+  netGainLossCol: number;
+  quarterCol: number; // -1 if derived from date
+}
+
+export interface UnrecognizedSheetData {
+  fileName: string;
+  fileHash: string;
+  sheetName: string;
+  headers: string[];
+  sampleRows: string[][];
+  matrix: unknown[][];
+}
+
+export type UniversalBrokerParseOutcome =
+  | {
+      status: 'ok';
+      brokerId: Exclude<DetectedBrokerId, 'unknown'>;
+      preview: ParsedImportPreview;
+    }
+  | {
+      status: 'needs-mapping';
+      unrecognized: UnrecognizedSheetData;
+    }
+  | {
+      status: 'error';
+      message: string;
+    };
+
+export async function sha256Hex(buffer: ArrayBuffer): Promise<string> {
+  const cryptoObj = globalThis.crypto;
+  if (cryptoObj?.subtle) {
+    const hashBuf = await cryptoObj.subtle.digest('SHA-256', buffer);
+    return Array.from(new Uint8Array(hashBuf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  // Fallback deterministic FNV-1a hex if subtle is unavailable in legacy env
+  const view = new Uint8Array(buffer);
+  let h = 2166136261;
+  for (let i = 0; i < view.length; i++) {
+    h ^= view[i];
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+function toNumber(val: unknown): number {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  if (typeof val === 'string') {
+    const cleaned = val.replace(/[₹,\s]/g, '').replace(/^\((.+)\)$/, '-$1');
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : 0;
+  }
+  return 0;
+}
+
+function addAmountToDateBucket(tuple: FivePeriodTuple, isoDate: string | null, amount: number): void {
+  if (amount <= 0) return;
+  if (!isoDate) {
+    tuple[2] += amount;
+    return;
+  }
+  const idx = getPeriodIndexForDate(isoDate);
+  const clamped: 0 | 1 | 2 | 3 | 4 = idx === 5 ? 4 : idx;
+  tuple[clamped] += amount;
+}
+
+function parseQuarterBucketIndex(val: unknown): 0 | 1 | 2 | 3 | 4 | null {
+  const s = String(val ?? '').toLowerCase().trim();
+  if (!s) return null;
+  if (s.includes('q1') || s.includes('apr') || s.includes('jun 15')) return 0;
+  if (s.includes('q2') || s.includes('jul') || s.includes('sep 15')) return 1;
+  if (s.includes('q3') || s.includes('oct') || s.includes('dec 15')) return 2;
+  if (s.includes('q5') || s.includes('post') || s.includes('mar 16') || s.includes('16 mar')) return 4;
+  if (s.includes('q4') || s.includes('jan') || s.includes('mar 15')) return 3;
+  const iso = normalizeExcelDate(val);
+  if (iso) {
+    const idx = getPeriodIndexForDate(iso);
+    return idx === 5 ? 4 : idx;
+  }
+  return null;
+}
+
+function sheetToMatrix(sheet: XLSX.WorkSheet): unknown[][] {
+  return XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' }) as unknown[][];
+}
+
+function findHeaderRow(matrix: unknown[][], keywords: string[], minHits = 2): number {
+  for (let i = 0; i < Math.min(matrix.length, 35); i++) {
+    const joined = matrix[i].map((c) => String(c ?? '').toLowerCase().trim()).join(' | ');
+    const hits = keywords.filter((kw) => joined.includes(kw));
+    if (hits.length >= minHits) return i;
+  }
+  return -1;
+}
+
+function findCol(header: unknown[], patterns: RegExp[]): number {
+  for (const p of patterns) {
+    for (let i = 0; i < header.length; i++) {
+      if (p.test(String(header[i] ?? '').trim())) return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Classifies a Mutual Fund scheme name + acquisition date + sell date into exact TY 2026-27 tax bucket.
+ * - Equity-Oriented (>=65%): >12m -> 112A (12.5% with Jan 31, 2018 FMV grandfathering), <=12m -> 111A (20%)
+ * - Specified Debt MF (Sec 50AA): acquired >= 2023-04-01 -> Normal Slab (always STCG)
+ * - Other Non-Equity / Gold / Silver / International FoFs: >24m -> Sec 112 (12.5% LTCG), <=24m -> Slab
+ */
+export function classifyMutualFundScheme(params: {
+  schemeName: string;
+  categoryHint?: string;
+  buyIso: string | null;
+  sellIso: string | null;
+}): 'equity-stcg' | 'equity-ltcg' | 'debt-50aa' | 'other-non-equity-ltcg' | 'other-non-equity-stcg' {
+  const combined = `${params.schemeName} ${params.categoryHint ?? ''}`.toLowerCase();
+
+  const isGoldOrOverseas =
+    /\b(gold|silver|commodity|overseas|international|global|nasdaq|s&p\s*500|us\s+equity|fof|fund\s+of\s+funds)\b/i.test(
+      combined,
+    );
+
+  const isDebt =
+    !isGoldOrOverseas &&
+    /\b(debt|liquid|overnight|gilt|corporate\s*bond|short\s*duration|ultra\s*short|money\s*market|banking\s*&?\s*psu|dynamic\s*bond|credit\s*risk|floater|fixed\s*income|50aa|target\s*maturity|sdl)\b/i.test(
+      combined,
+    );
+
+  const isExplicitEquity =
+    !isDebt &&
+    !isGoldOrOverseas &&
+    (/\b(equity|nifty|sensex|flexi\s*cap|multi\s*cap|large\s*cap|mid\s*cap|small\s*cap|elss|tax\s*saver|bluechip|focused|value\s*fund|contra|arbitrage|balanced\s*advantage|aggressive\s*hybrid|index\s*fund|sectoral|thematic)\b/i.test(
+      combined,
+    ) ||
+      !combined.includes('non-equity'));
+
+  let holdingDays = 0;
+  if (params.buyIso && params.sellIso) {
+    holdingDays = Math.round((Date.parse(params.sellIso) - Date.parse(params.buyIso)) / (1000 * 60 * 60 * 24));
+  } else if (/\b(long\s*term|ltcg)\b/i.test(params.categoryHint ?? '')) {
+    holdingDays = 800;
+  }
+
+  if (isDebt) {
+    // Sec 50AA: Specified Mutual Funds acquired on/after 1 Apr 2023 are ALWAYS Slab STCG
+    if (!params.buyIso || params.buyIso >= '2023-04-01') {
+      return 'debt-50aa';
+    }
+    return holdingDays > 730 ? 'other-non-equity-ltcg' : 'debt-50aa';
+  }
+
+  if (isGoldOrOverseas) {
+    return holdingDays > 730 ? 'other-non-equity-ltcg' : 'other-non-equity-stcg';
+  }
+
+  if (isExplicitEquity) {
+    return holdingDays > 365 ? 'equity-ltcg' : 'equity-stcg';
+  }
+
+  // Fallback for generic non-equity
+  return holdingDays > 730 ? 'other-non-equity-ltcg' : 'debt-50aa';
+}
+
+/**
+ * Applies Jan 31, 2018 statutory FMV Grandfathering u/s 55(2)(ac) / IT Act 2025 for Equity LTCG 112A.
+ * Effective Cost = max(Actual Cost, min(FMV on 31-Jan-2018, Full Sale Value))
+ */
+export function computeGrandfatheredEquityLtcg(params: {
+  buyIso: string | null;
+  saleValue: number;
+  purchaseCost: number;
+  fmvJan31_2018: number;
+  reportedGain: number;
+}): number {
+  if (
+    params.buyIso &&
+    params.buyIso < '2018-02-01' &&
+    params.saleValue > 0 &&
+    params.fmvJan31_2018 > 0
+  ) {
+    const steppedCost = Math.max(
+      params.purchaseCost,
+      Math.min(params.fmvJan31_2018, params.saleValue),
+    );
+    return Math.round(params.saleValue - steppedCost);
+  }
+  return Math.round(params.reportedGain);
+}
+
+/**
+ * Instant (<30ms) Header Signature Auto-Detector across all sheets in a workbook.
+ */
+export function detectBrokerSignature(
+  workbook: XLSX.WorkBook,
+  fileName = '',
+): DetectedBrokerId {
+  const lowerFile = fileName.toLowerCase();
+  const sheetNamesLower = workbook.SheetNames.map((s) => s.toLowerCase());
+
+  // Collect lightweight signature corpus from first 18 rows of each sheet
+  let textCorpus = `${lowerFile} ${sheetNamesLower.join(' ')} `;
+  for (const name of workbook.SheetNames) {
+    const sheet = workbook.Sheets[name];
+    if (!sheet) continue;
+    const rows = sheetToMatrix(sheet).slice(0, 18);
+    for (const r of rows) {
+      textCorpus += `${r.map((c) => String(c ?? '')).join(' ')} `;
+    }
+  }
+  const corpus = textCorpus.toLowerCase();
+
+  // 1. CAMS / KFintech Consolidated MF Capital Gains
+  if (
+    corpus.includes('cams') ||
+    corpus.includes('kfintech') ||
+    corpus.includes('karvy') ||
+    (corpus.includes('folio') && corpus.includes('scheme') && (corpus.includes('redemption') || corpus.includes('capital gain') || corpus.includes('grandfather') || corpus.includes('31-jan-2018') || corpus.includes('fmv')))
+  ) {
+    return 'cams-kfintech';
+  }
+
+  // 2. Groww Reports
+  if (
+    corpus.includes('groww') ||
+    (corpus.includes('stock name') && corpus.includes('realised p&l')) ||
+    (sheetNamesLower.some((n) => n.includes('stocks') || n.includes('mutual fund')) &&
+      corpus.includes('buy date') &&
+      corpus.includes('sell date'))
+  ) {
+    return 'groww';
+  }
+
+  // 3. Upstox / AngelOne / ICICI Direct
+  if (
+    corpus.includes('upstox') ||
+    corpus.includes('angelone') ||
+    corpus.includes('angel one') ||
+    corpus.includes('icici direct') ||
+    corpus.includes('icicidirect') ||
+    (corpus.includes('scrip name') && (corpus.includes('short term') || corpus.includes('long term') || corpus.includes('speculative') || corpus.includes('realized')))
+  ) {
+    return 'upstox-angel-icici';
+  }
+
+  // 4. Zerodha Console
+  if (
+    corpus.includes('zerodha') ||
+    corpus.includes('console') ||
+    (sheetNamesLower.some((n) => n === 'equity' || n === 'f&o' || n === 'dividends') &&
+      (corpus.includes('entry date') || corpus.includes('exit date') || corpus.includes('taxable profit') || corpus.includes('realized p&l')))
+  ) {
+    return 'zerodha';
+  }
+
+  return 'unknown';
+}
+
+function buildBrokerPreview(params: {
+  fileName: string;
+  fileHash: string;
+  detectedBroker: string;
+  containsMutualFunds: boolean;
+  stcg111A: number;
+  ltcg112A: number;
+  otherLtcg112: number;
+  debtMfStcg: number;
+  stcl: number;
+  ltcl: number;
+  intradayNetPnl: number;
+  fnoGrossPnl: number;
+  fnoCharges: number;
+  fnoAbsoluteTurnover: number;
+  grossDividends: number;
+  dividendTds: number;
+  qStcg111A: FivePeriodTuple;
+  qLtcg112A: FivePeriodTuple;
+  qOtherCg: FivePeriodTuple;
+  qDividends: FivePeriodTuple;
+  notes: string[];
+}): ParsedImportPreview {
+  const rows: ExtractedFieldRow[] = [];
+
+  if (params.stcg111A > 0) {
+    rows.push({
+      id: 'ub-stcg-111a',
+      source: 'universal-broker',
+      category: 'Capital Gains',
+      label: 'Listed Equity & Equity MF STCG (20%)',
+      sectionTag: 'SEC 196 (111A)',
+      targetField: 'capitalGains.stcg111A',
+      amount: Math.round(params.stcg111A),
+      selected: true,
+      meta: `${params.detectedBroker} · Quarterly dates captured`,
+    });
+  }
+  if (params.ltcg112A > 0) {
+    rows.push({
+      id: 'ub-ltcg-112a',
+      source: 'universal-broker',
+      category: 'Capital Gains',
+      label: 'Listed Equity & Equity MF LTCG (12.5%)',
+      sectionTag: 'SEC 198 (112A)',
+      targetField: 'capitalGains.ltcg112A',
+      amount: Math.round(params.ltcg112A),
+      selected: true,
+      meta: '₹1.25L annual exemption & Jan 31, 2018 grandfathering respected',
+    });
+  }
+  if (params.otherLtcg112 > 0) {
+    rows.push({
+      id: 'ub-other-ltcg-112',
+      source: 'universal-broker',
+      category: 'Capital Gains',
+      label: 'Gold / Overseas FoF / Non-Equity LTCG (>24m @ 12.5%)',
+      sectionTag: 'SEC 197 (112)',
+      targetField: 'capitalGains.otherLtcg112',
+      amount: Math.round(params.otherLtcg112),
+      selected: true,
+      meta: `${params.detectedBroker} · Non-Equity >24 months`,
+    });
+  }
+  if (params.debtMfStcg > 0) {
+    rows.push({
+      id: 'ub-debt-50aa',
+      source: 'universal-broker',
+      category: 'Capital Gains',
+      label: 'Specified Debt MF (Sec 50AA) & Non-Equity STCG (Slab)',
+      sectionTag: 'SEC 76 (50AA)',
+      targetField: 'capitalGains.debtAndOtherStcg',
+      amount: Math.round(params.debtMfStcg),
+      selected: true,
+      meta: 'Taxed at normal slab rates',
+    });
+  }
+  if (params.stcl > 0) {
+    rows.push({
+      id: 'ub-stcl',
+      source: 'universal-broker',
+      category: 'Capital Gains',
+      label: 'Realized Short-Term Capital Loss (STCL)',
+      sectionTag: 'SEC 110 (70)',
+      targetField: 'capitalGains.stcl',
+      amount: Math.round(params.stcl),
+      selected: true,
+      meta: 'Offsets STCG first, then LTCG',
+    });
+  }
+  if (params.ltcl > 0) {
+    rows.push({
+      id: 'ub-ltcl',
+      source: 'universal-broker',
+      category: 'Capital Gains',
+      label: 'Realized Long-Term Capital Loss (LTCL)',
+      sectionTag: 'SEC 110 (70)',
+      targetField: 'capitalGains.ltcl',
+      amount: Math.round(params.ltcl),
+      selected: true,
+      meta: 'Offsets LTCG only',
+    });
+  }
+  if (params.intradayNetPnl !== 0) {
+    rows.push({
+      id: 'ub-intraday',
+      source: 'universal-broker',
+      category: 'Business & F&O',
+      label: 'Intraday Equity Net P&L (Speculative)',
+      sectionTag: 'SPECULATIVE · ITR-3',
+      targetField: 'business.intradayNetPnl',
+      amount: Math.round(params.intradayNetPnl),
+      selected: true,
+    });
+  }
+  if (params.fnoGrossPnl !== 0) {
+    rows.push({
+      id: 'ub-fno-pnl',
+      source: 'universal-broker',
+      category: 'Business & F&O',
+      label: 'F&O Gross Realized P&L (Non-Speculative)',
+      sectionTag: 'NON-SPECULATIVE · ITR-3',
+      targetField: 'business.fnoNetPnl',
+      amount: Math.round(params.fnoGrossPnl),
+      selected: true,
+    });
+  }
+  if (params.fnoCharges > 0) {
+    rows.push({
+      id: 'ub-fno-charges',
+      source: 'universal-broker',
+      category: 'Business & F&O',
+      label: 'Trading Charges & Expenses (Brokerage/STT/Stamp/SEBI)',
+      sectionTag: 'SEC 34 (37(1))',
+      targetField: 'business.fnoExpenses',
+      amount: Math.round(params.fnoCharges),
+      selected: true,
+    });
+  }
+  if (params.fnoAbsoluteTurnover > 0) {
+    rows.push({
+      id: 'ub-fno-turnover',
+      source: 'universal-broker',
+      category: 'Business & F&O',
+      label: 'F&O Absolute Turnover (Sec 44AB Metric)',
+      sectionTag: 'SEC 63 (44AB)',
+      targetField: 'business.fnoAbsoluteTurnover',
+      amount: Math.round(params.fnoAbsoluteTurnover),
+      selected: true,
+    });
+  }
+  if (params.grossDividends > 0) {
+    rows.push({
+      id: 'ub-dividends',
+      source: 'universal-broker',
+      category: 'Other Sources',
+      label: 'Equity & Mutual Fund Dividends',
+      sectionTag: 'SEC 92 (56)',
+      targetField: 'otherSources.dividends',
+      amount: Math.round(params.grossDividends),
+      selected: true,
+    });
+  }
+  if (params.dividendTds > 0) {
+    rows.push({
+      id: 'ub-div-tds',
+      source: 'universal-broker',
+      category: 'Taxes Paid',
+      label: 'Dividend TDS Deducted',
+      sectionTag: 'SEC 194',
+      targetField: 'taxesPaid.tdsOther',
+      amount: Math.round(params.dividendTds),
+      selected: true,
+    });
+  }
+
+  let auditWarning: string | null = null;
+  const fnoNet = params.fnoGrossPnl - params.fnoCharges;
+  if (params.fnoAbsoluteTurnover > 10_00_00_000) {
+    auditWarning =
+      'SEC 44AB TAX AUDIT MANDATORY: Digital F&O Absolute Turnover exceeds ₹10 Crore.';
+  } else if (params.fnoAbsoluteTurnover > 0 && fnoNet < 0) {
+    auditWarning =
+      'SEC 44AB SCRUTINY NOTICE: F&O net loss declared. Maintain books & verify if Sec 44AB(e) audit applies.';
+  }
+
+  return {
+    source: 'universal-broker',
+    fileName: params.fileName,
+    sourceTitle: `${params.detectedBroker} Statement`,
+    detectedBroker: params.detectedBroker,
+    fileHash: params.fileHash,
+    containsMutualFunds: params.containsMutualFunds,
+    rows,
+    quarterlyMatrixPatch: {
+      stcg111A: params.qStcg111A,
+      ltcg112A: params.qLtcg112A,
+      otherCg: params.qOtherCg,
+      dividends: params.qDividends,
+    },
+    fnoAbsoluteTurnover: params.fnoAbsoluteTurnover,
+    auditWarning,
+    summaryNotes: params.notes,
+    recommendedJumpTab: 'capital-gains',
+  };
+}
+
+function parseCamsOrKfintechWorkbook(
+  workbook: XLSX.WorkBook,
+  fileName: string,
+  fileHash: string,
+): ParsedImportPreview {
+  let stcg111A = 0;
+  let ltcg112A = 0;
+  let otherLtcg112 = 0;
+  let debtMfStcg = 0;
+  let stcl = 0;
+  let ltcl = 0;
+  let grandfatheredCount = 0;
+
+  const qStcg111A: FivePeriodTuple = [0, 0, 0, 0, 0];
+  const qLtcg112A: FivePeriodTuple = [0, 0, 0, 0, 0];
+  const qOtherCg: FivePeriodTuple = [0, 0, 0, 0, 0];
+  const qDividends: FivePeriodTuple = [0, 0, 0, 0, 0];
+
+  const isKfintech =
+    fileName.toLowerCase().includes('kfin') ||
+    workbook.SheetNames.some((s) => s.toLowerCase().includes('kfin'));
+  const brokerLabel = isKfintech
+    ? 'KFintech Consolidated MF CG'
+    : 'CAMS / KFintech Consolidated MF CG';
+
+  for (const sheetName of workbook.SheetNames) {
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet) continue;
+    const matrix = sheetToMatrix(sheet);
+    const headerIdx = findHeaderRow(matrix, [
+      'scheme',
+      'folio',
+      'redemption',
+      'sell',
+      'purchase',
+      'buy',
+      'gain',
+      'stcg',
+      'ltcg',
+      'profit',
+    ]);
+    if (headerIdx < 0) continue;
+
+    const header = matrix[headerIdx];
+    const schemeCol = findCol(header, [/scheme/i, /fund\s*name/i, /security/i, /name/i]);
+    const categoryCol = findCol(header, [/asset\s*class/i, /category/i, /scheme\s*type/i, /type/i]);
+    const buyDateCol = findCol(header, [/purchase\s*date/i, /buy\s*date/i, /acq.*date/i]);
+    const sellDateCol = findCol(header, [/redemption\s*date/i, /sell\s*date/i, /sale\s*date/i, /exit\s*date/i]);
+    const saleValCol = findCol(header, [/sale\s*value/i, /redemption\s*amount/i, /sell\s*value/i, /proceeds/i]);
+    const costValCol = findCol(header, [
+      /purchase\s*cost/i,
+      /purchase\s*value/i,
+      /purchase\s*amount/i,
+      /cost\s*of\s*acq/i,
+      /buy\s*value/i,
+      /cost/i,
+    ]);
+    const fmvCol = findCol(header, [/fmv/i, /31[-\s]*jan/i, /grandfath/i]);
+    const stcgCol = findCol(header, [/short\s*term/i, /\bstcg\b/i]);
+    const ltcgCol = findCol(header, [/long\s*term/i, /\bltcg\b/i]);
+    const gainCol = findCol(header, [
+      /net\s*gain/i,
+      /capital\s*gain/i,
+      /taxable\s*gain/i,
+      /gain\/?loss/i,
+      /profit/i,
+      /\bgain\b/i,
+    ]);
+
+    for (let r = headerIdx + 1; r < matrix.length; r++) {
+      const row = matrix[r];
+      const schemeName = String(schemeCol >= 0 ? row[schemeCol] : row[0] ?? '').trim();
+      const lowerScheme = schemeName.toLowerCase();
+      if (!schemeName || lowerScheme.startsWith('total') || lowerScheme.startsWith('grand total')) {
+        continue;
+      }
+
+      const categoryHint = categoryCol >= 0 ? String(row[categoryCol] ?? '') : '';
+      const buyIso = buyDateCol >= 0 ? normalizeExcelDate(row[buyDateCol]) : null;
+      const sellIso = sellDateCol >= 0 ? normalizeExcelDate(row[sellDateCol]) : null;
+      const saleVal = saleValCol >= 0 ? toNumber(row[saleValCol]) : 0;
+      const purchaseCost = costValCol >= 0 ? toNumber(row[costValCol]) : 0;
+      const fmvJan31 = fmvCol >= 0 ? toNumber(row[fmvCol]) : 0;
+
+      const explicitStcg = stcgCol >= 0 ? toNumber(row[stcgCol]) : 0;
+      const explicitLtcg = ltcgCol >= 0 ? toNumber(row[ltcgCol]) : 0;
+      const genericGain = gainCol >= 0 ? toNumber(row[gainCol]) : saleVal - purchaseCost;
+
+      const rawGain =
+        explicitStcg !== 0 || explicitLtcg !== 0
+          ? explicitStcg + explicitLtcg
+          : genericGain;
+      if (rawGain === 0) continue;
+
+      const bucket = classifyMutualFundScheme({
+        schemeName,
+        categoryHint: `${categoryHint} ${explicitLtcg !== 0 ? 'long term' : explicitStcg !== 0 ? 'short term' : ''}`,
+        buyIso,
+        sellIso,
+      });
+
+      let gain = Math.round(rawGain);
+      if (bucket === 'equity-ltcg' && buyIso && buyIso < '2018-02-01' && fmvJan31 > 0 && saleVal > 0) {
+        gain = computeGrandfatheredEquityLtcg({
+          buyIso,
+          saleValue: saleVal,
+          purchaseCost,
+          fmvJan31_2018: fmvJan31,
+          reportedGain: rawGain,
+        });
+        grandfatheredCount += 1;
+      }
+
+      if (bucket === 'equity-stcg') {
+        if (gain >= 0) {
+          stcg111A += gain;
+          addAmountToDateBucket(qStcg111A, sellIso, gain);
+        } else {
+          stcl += Math.abs(gain);
+        }
+      } else if (bucket === 'equity-ltcg') {
+        if (gain >= 0) {
+          ltcg112A += gain;
+          addAmountToDateBucket(qLtcg112A, sellIso, gain);
+        } else {
+          ltcl += Math.abs(gain);
+        }
+      } else if (bucket === 'other-non-equity-ltcg') {
+        if (gain >= 0) {
+          otherLtcg112 += gain;
+          addAmountToDateBucket(qOtherCg, sellIso, gain);
+        } else {
+          ltcl += Math.abs(gain);
+        }
+      } else {
+        // debt-50aa or other-non-equity-stcg -> Normal Slab
+        if (gain >= 0) {
+          debtMfStcg += gain;
+          addAmountToDateBucket(qOtherCg, sellIso, gain);
+        } else {
+          stcl += Math.abs(gain);
+        }
+      }
+    }
+  }
+
+  const notes = [
+    `Auto-detected ${brokerLabel} statement locally.`,
+    'Schemes auto-classified into Equity (111A/112A), Specified Debt MF (Sec 50AA Slab), and Gold/Overseas FoFs (>24m @ 12.5%).',
+  ];
+  if (grandfatheredCount > 0) {
+    notes.push(
+      `Applied Jan 31, 2018 FMV Grandfathering on ${grandfatheredCount} pre-2018 equity mutual fund redemption(s).`,
+    );
+  }
+
+  return buildBrokerPreview({
+    fileName,
+    fileHash,
+    detectedBroker: brokerLabel,
+    containsMutualFunds: true,
+    stcg111A,
+    ltcg112A,
+    otherLtcg112,
+    debtMfStcg,
+    stcl,
+    ltcl,
+    intradayNetPnl: 0,
+    fnoGrossPnl: 0,
+    fnoCharges: 0,
+    fnoAbsoluteTurnover: 0,
+    grossDividends: 0,
+    dividendTds: 0,
+    qStcg111A,
+    qLtcg112A,
+    qOtherCg,
+    qDividends,
+    notes,
+  });
+}
+
+function parseGrowwOrMultiBrokerWorkbook(
+  workbook: XLSX.WorkBook,
+  brokerId: 'groww' | 'upstox-angel-icici',
+  fileName: string,
+  fileHash: string,
+): ParsedImportPreview {
+  let stcg111A = 0;
+  let ltcg112A = 0;
+  let otherLtcg112 = 0;
+  let debtMfStcg = 0;
+  let stcl = 0;
+  let ltcl = 0;
+  let intradayNetPnl = 0;
+  let fnoGrossPnl = 0;
+  let fnoCharges = 0;
+  let fnoAbsoluteTurnover = 0;
+  let grossDividends = 0;
+  let dividendTds = 0;
+  let containsMutualFunds = false;
+
+  const qStcg111A: FivePeriodTuple = [0, 0, 0, 0, 0];
+  const qLtcg112A: FivePeriodTuple = [0, 0, 0, 0, 0];
+  const qOtherCg: FivePeriodTuple = [0, 0, 0, 0, 0];
+  const qDividends: FivePeriodTuple = [0, 0, 0, 0, 0];
+
+  const brokerLabel =
+    brokerId === 'groww'
+      ? 'Groww Tax P&L / Capital Gains'
+      : 'Upstox / AngelOne / ICICI Direct Tax P&L';
+
+  for (const sheetName of workbook.SheetNames) {
+    const lowerSheet = sheetName.toLowerCase();
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet) continue;
+    const matrix = sheetToMatrix(sheet);
+    if (matrix.length === 0) continue;
+
+    // Charges rows scan
+    for (const row of matrix) {
+      const lbl = String(row[0] ?? row[1] ?? '').toLowerCase().trim();
+      if (/^(brokerage|stt|exchange\s*txn|stamp\s*duty|sebi|gst|clearing|total\s*charges)/i.test(lbl)) {
+        const val = row.slice(1).map(toNumber).find((n) => n !== 0) ?? 0;
+        if (val !== 0 && !lbl.startsWith('total charges')) {
+          fnoCharges += Math.abs(Math.round(val));
+        }
+      }
+    }
+
+    const isFnoSheet = /f&o|fno|future|option|derivative/i.test(lowerSheet);
+    const isMfSheet = /mutual|mf|scheme/i.test(lowerSheet);
+    const isDivSheet = /dividend/i.test(lowerSheet);
+    if (isMfSheet) containsMutualFunds = true;
+
+    const headerIdx = findHeaderRow(matrix, [
+      'stock',
+      'scrip',
+      'symbol',
+      'scheme',
+      'contract',
+      'p&l',
+      'profit',
+      'gain',
+      'buy',
+      'sell',
+      'short term',
+      'long term',
+      'dividend',
+    ]);
+    if (headerIdx < 0) continue;
+    const header = matrix[headerIdx];
+
+    if (isDivSheet) {
+      const dateCol = findCol(header, [/date/i]);
+      const amtCol = findCol(header, [/dividend/i, /amount/i]);
+      const tdsCol = findCol(header, [/tds/i]);
+      for (let r = headerIdx + 1; r < matrix.length; r++) {
+        const row = matrix[r];
+        const first = String(row[0] ?? '').toLowerCase();
+        if (!first || first.startsWith('total')) continue;
+        const amt = amtCol >= 0 ? Math.round(toNumber(row[amtCol])) : 0;
+        const tds = tdsCol >= 0 ? Math.round(toNumber(row[tdsCol])) : 0;
+        if (amt > 0) {
+          grossDividends += amt;
+          addAmountToDateBucket(qDividends, dateCol >= 0 ? normalizeExcelDate(row[dateCol]) : null, amt);
+        }
+        if (tds > 0) dividendTds += tds;
+      }
+      continue;
+    }
+
+    const nameCol = findCol(header, [/scheme/i, /stock\s*name/i, /scrip/i, /symbol/i, /contract/i, /security/i]);
+    const segCol = findCol(header, [/segment/i, /category/i, /asset\s*type/i, /type/i, /term/i]);
+    const buyDateCol = findCol(header, [/buy\s*date/i, /entry\s*date/i, /purchase\s*date/i]);
+    const sellDateCol = findCol(header, [/sell\s*date/i, /exit\s*date/i, /redemption\s*date/i, /trade\s*date/i]);
+    const stcgCol = findCol(header, [/short\s*term/i, /\bstcg\b/i]);
+    const ltcgCol = findCol(header, [/long\s*term/i, /\bltcg\b/i]);
+    const intradayCol = findCol(header, [/intraday/i, /speculative/i]);
+    const pnlCol = findCol(header, [/realis?ed\s*p&?l/i, /net\s*p&?l/i, /taxable\s*profit/i, /net\s*gain/i, /profit/i, /p&l/i, /gain/i]);
+    const chargesCol = findCol(header, [/charges/i, /brokerage/i]);
+
+    for (let r = headerIdx + 1; r < matrix.length; r++) {
+      const row = matrix[r];
+      const name = String(nameCol >= 0 ? row[nameCol] : row[0] ?? '').trim();
+      const lowerName = name.toLowerCase();
+      if (!name || lowerName.startsWith('total') || lowerName.startsWith('grand total')) continue;
+      if (lowerName.includes('charges breakdown')) break;
+
+      const segStr = segCol >= 0 ? String(row[segCol] ?? '').toLowerCase() : '';
+      const buyIso = buyDateCol >= 0 ? normalizeExcelDate(row[buyDateCol]) : null;
+      const sellIso = sellDateCol >= 0 ? normalizeExcelDate(row[sellDateCol]) : null;
+
+      if (isFnoSheet || segStr.includes('f&o') || segStr.includes('fno') || segStr.includes('future') || segStr.includes('option')) {
+        const pnl = pnlCol >= 0 ? Math.round(toNumber(row[pnlCol])) : 0;
+        const ch = chargesCol >= 0 ? Math.abs(Math.round(toNumber(row[chargesCol]))) : 0;
+        if (pnl !== 0) {
+          fnoGrossPnl += pnl;
+          fnoAbsoluteTurnover += Math.abs(pnl);
+        }
+        if (ch > 0) fnoCharges += ch;
+        continue;
+      }
+
+      // Check split columns (Upstox / AngelOne / ICICI Direct often have separate Intraday / STCG / LTCG columns)
+      const intraVal = intradayCol >= 0 ? Math.round(toNumber(row[intradayCol])) : 0;
+      const stVal = stcgCol >= 0 ? Math.round(toNumber(row[stcgCol])) : 0;
+      const ltVal = ltcgCol >= 0 ? Math.round(toNumber(row[ltcgCol])) : 0;
+
+      if (intraVal !== 0) intradayNetPnl += intraVal;
+      if (stVal !== 0 || ltVal !== 0) {
+        if (isMfSheet || segStr.includes('mutual') || segStr.includes('mf')) {
+          containsMutualFunds = true;
+          const bucket = classifyMutualFundScheme({
+            schemeName: name,
+            categoryHint: `${segStr} ${ltVal !== 0 ? 'long term' : 'short term'}`,
+            buyIso,
+            sellIso,
+          });
+          const g = stVal + ltVal;
+          if (bucket === 'debt-50aa' || bucket === 'other-non-equity-stcg') {
+            if (g > 0) {
+              debtMfStcg += g;
+              addAmountToDateBucket(qOtherCg, sellIso, g);
+            } else stcl += Math.abs(g);
+          } else if (bucket === 'other-non-equity-ltcg') {
+            if (g > 0) {
+              otherLtcg112 += g;
+              addAmountToDateBucket(qOtherCg, sellIso, g);
+            } else ltcl += Math.abs(g);
+          } else if (bucket === 'equity-ltcg') {
+            if (g > 0) {
+              ltcg112A += g;
+              addAmountToDateBucket(qLtcg112A, sellIso, g);
+            } else ltcl += Math.abs(g);
+          } else {
+            if (g > 0) {
+              stcg111A += g;
+              addAmountToDateBucket(qStcg111A, sellIso, g);
+            } else stcl += Math.abs(g);
+          }
+        } else {
+          if (stVal > 0) {
+            stcg111A += stVal;
+            addAmountToDateBucket(qStcg111A, sellIso, stVal);
+          } else if (stVal < 0) {
+            stcl += Math.abs(stVal);
+          }
+          if (ltVal > 0) {
+            ltcg112A += ltVal;
+            addAmountToDateBucket(qLtcg112A, sellIso, ltVal);
+          } else if (ltVal < 0) {
+            ltcl += Math.abs(ltVal);
+          }
+        }
+        continue;
+      }
+
+      // Single P&L column mode (Groww Stocks / MF sheets)
+      const pnl = pnlCol >= 0 ? Math.round(toNumber(row[pnlCol])) : 0;
+      if (pnl === 0) continue;
+
+      if (segStr.includes('intraday') || segStr.includes('speculative') || (buyIso && sellIso && buyIso === sellIso && !isMfSheet)) {
+        intradayNetPnl += pnl;
+      } else if (isMfSheet || segStr.includes('mutual') || segStr.includes('mf') || segStr.includes('debt')) {
+        containsMutualFunds = true;
+        const bucket = classifyMutualFundScheme({
+          schemeName: name,
+          categoryHint: segStr,
+          buyIso,
+          sellIso,
+        });
+        if (bucket === 'debt-50aa' || bucket === 'other-non-equity-stcg') {
+          if (pnl > 0) {
+            debtMfStcg += pnl;
+            addAmountToDateBucket(qOtherCg, sellIso, pnl);
+          } else stcl += Math.abs(pnl);
+        } else if (bucket === 'other-non-equity-ltcg') {
+          if (pnl > 0) {
+            otherLtcg112 += pnl;
+            addAmountToDateBucket(qOtherCg, sellIso, pnl);
+          } else ltcl += Math.abs(pnl);
+        } else if (bucket === 'equity-ltcg') {
+          if (pnl > 0) {
+            ltcg112A += pnl;
+            addAmountToDateBucket(qLtcg112A, sellIso, pnl);
+          } else ltcl += Math.abs(pnl);
+        } else {
+          if (pnl > 0) {
+            stcg111A += pnl;
+            addAmountToDateBucket(qStcg111A, sellIso, pnl);
+          } else stcl += Math.abs(pnl);
+        }
+      } else {
+        // Listed equity
+        let isLong = segStr.includes('long') || segStr.includes('ltcg');
+        if (!isLong && buyIso && sellIso) {
+          const days = (Date.parse(sellIso) - Date.parse(buyIso)) / (1000 * 60 * 60 * 24);
+          isLong = days > 365;
+        }
+        if (isLong) {
+          if (pnl > 0) {
+            ltcg112A += pnl;
+            addAmountToDateBucket(qLtcg112A, sellIso, pnl);
+          } else ltcl += Math.abs(pnl);
+        } else {
+          if (pnl > 0) {
+            stcg111A += pnl;
+            addAmountToDateBucket(qStcg111A, sellIso, pnl);
+          } else stcl += Math.abs(pnl);
+        }
+      }
+    }
+  }
+
+  return buildBrokerPreview({
+    fileName,
+    fileHash,
+    detectedBroker: brokerLabel,
+    containsMutualFunds,
+    stcg111A,
+    ltcg112A,
+    otherLtcg112,
+    debtMfStcg,
+    stcl,
+    ltcl,
+    intradayNetPnl,
+    fnoGrossPnl,
+    fnoCharges,
+    fnoAbsoluteTurnover,
+    grossDividends,
+    dividendTds,
+    qStcg111A,
+    qLtcg112A,
+    qOtherCg,
+    qDividends,
+    notes: [
+      `Auto-detected ${brokerLabel} format across ${workbook.SheetNames.length} sheet(s).`,
+      'Realized Equity, Mutual Fund, Intraday, F&O P&L, and 5-period Advance Tax dates routed automatically.',
+    ],
+  });
+}
+
+/**
+ * Main Universal Broker & Mutual Fund Auto-Sniffer entry point for .xlsx and .csv buffers.
+ */
+export async function parseUniversalBrokerBuffer(
+  buffer: ArrayBuffer,
+  fileName: string,
+): Promise<UniversalBrokerParseOutcome> {
+  try {
+    const fileHash = await sha256Hex(buffer);
+    const wb = XLSX.read(buffer, { type: 'array' });
+    if (!wb.SheetNames.length) {
+      return { status: 'error', message: 'Workbook contains no readable sheets.' };
+    }
+
+    const brokerId = detectBrokerSignature(wb, fileName);
+
+    if (brokerId === 'zerodha') {
+      const zPreview = parseZerodhaWorkbook(wb, fileName);
+      const hasMf = wb.SheetNames.some((s) => /mutual|mf/i.test(s));
+      zPreview.detectedBroker = 'Zerodha Console';
+      zPreview.fileHash = fileHash;
+      zPreview.containsMutualFunds = hasMf;
+      return { status: 'ok', brokerId: 'zerodha', preview: zPreview };
+    }
+
+    if (brokerId === 'cams-kfintech') {
+      const preview = parseCamsOrKfintechWorkbook(wb, fileName, fileHash);
+      if (preview.rows.length > 0) {
+        return { status: 'ok', brokerId: 'cams-kfintech', preview };
+      }
+    }
+
+    if (brokerId === 'groww' || brokerId === 'upstox-angel-icici') {
+      const preview = parseGrowwOrMultiBrokerWorkbook(wb, brokerId, fileName, fileHash);
+      if (preview.rows.length > 0) {
+        return { status: 'ok', brokerId, preview };
+      }
+    }
+
+    // Fallback: Universal 30-Second Custom Column Mapper
+    const firstSheetName = wb.SheetNames[0];
+    const matrix = sheetToMatrix(wb.Sheets[firstSheetName]).filter((row) =>
+      row.some((c) => String(c ?? '').trim() !== ''),
+    );
+    if (matrix.length < 2) {
+      return {
+        status: 'error',
+        message: 'File has fewer than 2 non-empty rows and cannot be mapped.',
+      };
+    }
+
+    // Pick first row with >= 2 non-empty string headers
+    let headerRowIdx = 0;
+    for (let i = 0; i < Math.min(matrix.length, 15); i++) {
+      const nonEmpty = matrix[i].filter((c) => String(c ?? '').trim() !== '');
+      if (nonEmpty.length >= 2) {
+        headerRowIdx = i;
+        break;
+      }
+    }
+    const headers = matrix[headerRowIdx].map((c, idx) => String(c ?? '').trim() || `Column ${idx + 1}`);
+    const dataRows = matrix.slice(headerRowIdx + 1);
+    const sampleRows = dataRows
+      .slice(0, 5)
+      .map((r) => headers.map((_, idx) => String(r[idx] ?? '').trim()));
+
+    return {
+      status: 'needs-mapping',
+      unrecognized: {
+        fileName,
+        fileHash,
+        sheetName: firstSheetName,
+        headers,
+        sampleRows,
+        matrix: dataRows,
+      },
+    };
+  } catch {
+    return {
+      status: 'error',
+      message: 'Unable to read statement locally. Ensure it is a valid .xlsx, .xls, or .csv file.',
+    };
+  }
+}
+
+/**
+ * Converts user-selected 4-dropdown Custom Column Mapper settings into a verified ParsedImportPreview.
+ */
+export function applyCustomColumnMapping(
+  unrecognized: UnrecognizedSheetData,
+  mapping: CustomColumnMapping,
+): ParsedImportPreview {
+  let stcg111A = 0;
+  let ltcg112A = 0;
+  let otherLtcg112 = 0;
+  let debtMfStcg = 0;
+  let stcl = 0;
+  let ltcl = 0;
+  let intradayNetPnl = 0;
+  let fnoGrossPnl = 0;
+  let fnoAbsoluteTurnover = 0;
+
+  const qStcg111A: FivePeriodTuple = [0, 0, 0, 0, 0];
+  const qLtcg112A: FivePeriodTuple = [0, 0, 0, 0, 0];
+  const qOtherCg: FivePeriodTuple = [0, 0, 0, 0, 0];
+  const qDividends: FivePeriodTuple = [0, 0, 0, 0, 0];
+
+  for (const row of unrecognized.matrix) {
+    const first = String(row[0] ?? '').toLowerCase().trim();
+    if (first.startsWith('total') || first.startsWith('grand total')) continue;
+
+    const gain = Math.round(toNumber(row[mapping.netGainLossCol]));
+    if (gain === 0) continue;
+
+    const assetRaw =
+      mapping.assetTypeCol >= 0 ? String(row[mapping.assetTypeCol] ?? '').toLowerCase() : '';
+    const dateOrBucketRaw =
+      mapping.dateOrBucketCol >= 0 ? row[mapping.dateOrBucketCol] : null;
+    const quarterRaw = mapping.quarterCol >= 0 ? row[mapping.quarterCol] : dateOrBucketRaw;
+
+    const bucketIdx = parseQuarterBucketIndex(quarterRaw);
+    const isoDate = normalizeExcelDate(dateOrBucketRaw);
+    const bucketText = String(dateOrBucketRaw ?? '').toLowerCase();
+
+    const addBucket = (tuple: FivePeriodTuple, amt: number) => {
+      if (amt <= 0) return;
+      if (bucketIdx !== null) {
+        tuple[bucketIdx] += amt;
+      } else {
+        addAmountToDateBucket(tuple, isoDate, amt);
+      }
+    };
+
+    // Determine bucket from mapped Asset Type column + Holding Bucket hints, falling back to defaultAssetType
+    let target = mapping.defaultAssetType;
+    if (assetRaw || bucketText) {
+      const comb = `${assetRaw} ${bucketText}`;
+      if (comb.includes('intraday') || comb.includes('speculative')) target = 'intraday';
+      else if (comb.includes('f&o') || comb.includes('fno') || comb.includes('future') || comb.includes('option')) target = 'fno';
+      else if (comb.includes('debt') || comb.includes('50aa') || comb.includes('slab')) target = 'debt-50aa';
+      else if ((comb.includes('gold') || comb.includes('overseas') || comb.includes('fof')) && (comb.includes('long') || comb.includes('ltcg'))) {
+        target = 'gold-other-ltcg';
+      } else if (comb.includes('long') || comb.includes('ltcg') || comb.includes('112a')) {
+        target = 'equity-ltcg';
+      } else if (comb.includes('short') || comb.includes('stcg') || comb.includes('111a')) {
+        target = 'equity-stcg';
+      }
+    }
+
+    if (target === 'intraday') {
+      intradayNetPnl += gain;
+    } else if (target === 'fno') {
+      fnoGrossPnl += gain;
+      fnoAbsoluteTurnover += Math.abs(gain);
+    } else if (target === 'debt-50aa') {
+      if (gain > 0) {
+        debtMfStcg += gain;
+        addBucket(qOtherCg, gain);
+      } else stcl += Math.abs(gain);
+    } else if (target === 'gold-other-ltcg') {
+      if (gain > 0) {
+        otherLtcg112 += gain;
+        addBucket(qOtherCg, gain);
+      } else ltcl += Math.abs(gain);
+    } else if (target === 'equity-ltcg') {
+      if (gain > 0) {
+        ltcg112A += gain;
+        addBucket(qLtcg112A, gain);
+      } else ltcl += Math.abs(gain);
+    } else {
+      if (gain > 0) {
+        stcg111A += gain;
+        addBucket(qStcg111A, gain);
+      } else stcl += Math.abs(gain);
+    }
+  }
+
+  return buildBrokerPreview({
+    fileName: unrecognized.fileName,
+    fileHash: unrecognized.fileHash,
+    detectedBroker: 'Custom Mapped Broker Statement',
+    containsMutualFunds: mapping.defaultAssetType === 'debt-50aa' || mapping.defaultAssetType === 'gold-other-ltcg',
+    stcg111A,
+    ltcg112A,
+    otherLtcg112,
+    debtMfStcg,
+    stcl,
+    ltcl,
+    intradayNetPnl,
+    fnoGrossPnl,
+    fnoCharges: 0,
+    fnoAbsoluteTurnover,
+    grossDividends: 0,
+    dividendTds: 0,
+    qStcg111A,
+    qLtcg112A,
+    qOtherCg,
+    qDividends,
+    notes: [
+      `Mapped ${unrecognized.matrix.length} rows locally using Custom 4-Column Mapper.`,
+      'Verify every extracted line below before applying to your profile.',
+    ],
+  });
+}
+
+/**
+ * Local PDF text parser for unlocked CAMS / KFintech Consolidated MF Capital Gains PDF statements.
+ */
+export async function parseCamsKfintechPdfFile(
+  file: File,
+): Promise<UniversalBrokerParseOutcome> {
+  try {
+    const buffer = await file.arrayBuffer();
+    const fileHash = await sha256Hex(buffer);
+    const pdfjsLib = await import('pdfjs-dist');
+    const workerUrl = new URL(
+      'pdfjs-dist/build/pdf.worker.min.mjs',
+      import.meta.url,
+    ).toString();
+    pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+
+    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+    const lines: string[] = [];
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p);
+      const tc = await page.getTextContent();
+      const pageText = tc.items
+        .map((it) => ('str' in it ? it.str : ''))
+        .join(' ');
+      lines.push(pageText);
+    }
+    const fullText = lines.join('\n');
+
+    const extractByRegex = (patterns: RegExp[]): number => {
+      for (const re of patterns) {
+        const m = fullText.match(re);
+        if (m?.[1]) return Math.round(toNumber(m[1]));
+      }
+      return 0;
+    };
+
+    const stcg111A = extractByRegex([
+      /equity[^0-9-]{0,40}short\s*term[^0-9-]{0,25}([-0-9,]+(?:\.\d+)?)/i,
+      /short\s*term\s*capital\s*gain\s*\(equity\)[^0-9-]{0,25}([-0-9,]+(?:\.\d+)?)/i,
+    ]);
+    const ltcg112A = extractByRegex([
+      /equity[^0-9-]{0,40}long\s*term[^0-9-]{0,25}([-0-9,]+(?:\.\d+)?)/i,
+      /long\s*term\s*capital\s*gain\s*\(equity\)[^0-9-]{0,25}([-0-9,]+(?:\.\d+)?)/i,
+    ]);
+    const debtMfStcg = extractByRegex([
+      /debt[^0-9-]{0,40}(?:short\s*term|50aa|gain)[^0-9-]{0,25}([-0-9,]+(?:\.\d+)?)/i,
+      /non[-\s]*equity\s*short\s*term[^0-9-]{0,25}([-0-9,]+(?:\.\d+)?)/i,
+    ]);
+    const otherLtcg112 = extractByRegex([
+      /(?:gold|overseas|non[-\s]*equity)[^0-9-]{0,40}long\s*term[^0-9-]{0,25}([-0-9,]+(?:\.\d+)?)/i,
+    ]);
+
+    const preview = buildBrokerPreview({
+      fileName: file.name,
+      fileHash,
+      detectedBroker: 'CAMS / KFintech PDF Statement',
+      containsMutualFunds: true,
+      stcg111A: Math.max(0, stcg111A),
+      ltcg112A: Math.max(0, ltcg112A),
+      otherLtcg112: Math.max(0, otherLtcg112),
+      debtMfStcg: Math.max(0, debtMfStcg),
+      stcl: stcg111A < 0 ? Math.abs(stcg111A) : 0,
+      ltcl: ltcg112A < 0 ? Math.abs(ltcg112A) : 0,
+      intradayNetPnl: 0,
+      fnoGrossPnl: 0,
+      fnoCharges: 0,
+      fnoAbsoluteTurnover: 0,
+      grossDividends: 0,
+      dividendTds: 0,
+      qStcg111A: [0, 0, Math.max(0, stcg111A), 0, 0],
+      qLtcg112A: [0, 0, Math.max(0, ltcg112A), 0, 0],
+      qOtherCg: [0, 0, Math.max(0, debtMfStcg + otherLtcg112), 0, 0],
+      qDividends: [0, 0, 0, 0, 0],
+      notes: [
+        'Extracted summary Equity / Debt / Non-Equity CG blocks from unlocked CAMS/KFintech PDF.',
+        'For exact quarter-wise 234C dates, prefer the CAMS/KFintech Excel (.xlsx) export.',
+      ],
+    });
+
+    return { status: 'ok', brokerId: 'cams-kfintech', preview };
+  } catch {
+    return {
+      status: 'error',
+      message: 'Unable to parse PDF statement. Ensure the CAMS/KFintech PDF is unlocked, or drop the .xlsx version.',
+    };
+  }
+}
+
+/**
+ * Sample CAMS / KFintech Consolidated MF CG Workbook (tests Equity 111A, Grandfathered Pre-2018 112A, Sec 50AA Debt MF, and Gold FoF >24m 12.5%).
+ */
+export async function createSampleCamsKfintechPreview(): Promise<ParsedImportPreview> {
+  const wb = XLSX.utils.book_new();
+  const rows = [
+    ['CAMS Consolidated Mutual Fund Capital Gains Statement — FY 2026-27'],
+    [
+      'Folio No',
+      'Scheme Name',
+      'Asset Class',
+      'Purchase Date',
+      'Redemption Date',
+      'Purchase Cost',
+      'FMV 31-Jan-2018',
+      'Sale Value',
+      'Net Gain',
+    ],
+    [
+      '1029384/12',
+      'Parag Parikh Flexi Cap Fund Direct Growth',
+      'Equity',
+      '2026-01-15',
+      '2026-08-22',
+      3_00_000,
+      0,
+      3_72_000,
+      72_000,
+    ],
+    [
+      '1029384/14',
+      'HDFC Top 100 Equity Fund Direct Growth',
+      'Equity',
+      '2016-06-10',
+      '2026-11-12',
+      2_00_000,
+      3_20_000,
+      5_40_000,
+      3_40_000, // Grandfathered to 5,40,000 - 3,20,000 = 2,20,000!
+    ],
+    [
+      '4481209/08',
+      'ICICI Prudential Corporate Bond Debt Fund',
+      'Debt',
+      '2024-05-04',
+      '2026-10-18',
+      4_00_000,
+      0,
+      4_68_000,
+      68_000, // Post-Apr 2023 -> Sec 50AA Slab!
+    ],
+    [
+      '9921044/03',
+      'SBI Gold Fund Direct Growth',
+      'Gold FoF',
+      '2023-07-01',
+      '2027-01-20',
+      2_50_000,
+      0,
+      3_95_000,
+      1_45_000, // >24m Gold FoF -> Sec 112 (12.5%)!
+    ],
+  ];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'CAMS Capital Gains');
+  const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+  const outcome = await parseUniversalBrokerBuffer(buf, 'Sample_CAMS_Consolidated_MF_CG_FY26_27.xlsx');
+  if (outcome.status === 'ok') return outcome.preview;
+  throw new Error('Failed to generate sample CAMS preview');
+}
+
+/**
+ * Sample Groww Multi-Sheet Workbook (Stocks CG + F&O Tax P&L).
+ */
+export async function createSampleGrowwPreview(): Promise<ParsedImportPreview> {
+  const wb = XLSX.utils.book_new();
+  const stocks = [
+    ['Groww Capital Gains Statement — Stocks'],
+    ['Stock Name', 'ISIN', 'Buy Date', 'Sell Date', 'Realised P&L'],
+    ['TATAMOTORS', 'INE155A01022', '2026-02-10', '2026-09-05', 84_000],
+    ['BAJFINANCE', 'INE296A01024', '2023-04-18', '2026-11-28', 2_15_000],
+  ];
+  const fno = [
+    ['Contract', 'Realised P&L', 'Charges'],
+    ['NIFTY26SEP25200CE', 1_40_000, 4_200],
+    ['BANKNIFTY26NOV53000PE', -55_000, 2_800],
+  ];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(stocks), 'Stocks Capital Gains');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(fno), 'F&O Tax PnL');
+  const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+  const outcome = await parseUniversalBrokerBuffer(buf, 'Sample_Groww_TaxPnL_FY26_27.xlsx');
+  if (outcome.status === 'ok') return outcome.preview;
+  throw new Error('Failed to generate sample Groww preview');
+}

@@ -1,0 +1,804 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AdvanceTaxChallan,
+  AdvanceTaxInput,
+  AgeBracket,
+  CapitalGainsExemptionsInput,
+  CapitalGainsHarvestingInput,
+  EmployerSalary,
+  EntityType,
+  HousePropertyItem,
+  NavTabId,
+  PropertyType,
+  ResidentialStatus,
+  TaxInputState,
+  ThemeId,
+  ThemeMode,
+} from './engine/types';
+import { createEmptyTaxState, DEMO_PERSONAS } from './engine/presets';
+import { calculateTaxes } from './engine/taxEngine';
+import { calculateAdvanceTax } from './engine/advanceTaxEngine';
+import { generateSmartAdvisory } from './engine/advisoryEngine';
+import {
+  addVaultProfile,
+  deleteVaultProfile,
+  FamilyVaultState,
+  ImportedFileRecord,
+  loadVaultFromStorage,
+  parseVaultImportJson,
+  renameVaultProfile,
+  saveVaultToStorage,
+  serializeVaultForExport,
+} from './state/vault';
+import {
+  applyImportPreviewToTaxState,
+  ImportMergeMode,
+  ParsedImportPreview,
+} from './parsers/types';
+import { decodePlainShareHash, inspectShareHash } from './utils/zeroServerShare';
+import { formatINRCompact } from './utils/formatters';
+import { TopHeader } from './components/TopHeader';
+import { OfflineStatusToast } from './components/PWAInstallButton';
+import { DesktopSidebarNav, MobileHorizontalNav } from './components/SidebarNav';
+import { IntelligenceDock } from './components/IntelligenceDock';
+import {
+  SandboxModeBanner,
+  SandboxPinUnlockModal,
+  ShareLinkModal,
+} from './components/ShareLinkModal';
+import { SalaryModule } from './components/modules/SalaryModule';
+import { HousePropertyModule } from './components/modules/HousePropertyModule';
+import { BusinessModule } from './components/modules/BusinessModule';
+import { CapitalGainsModule } from './components/modules/CapitalGainsModule';
+import { OtherSourcesModule } from './components/modules/OtherSourcesModule';
+import { DeductionsModule } from './components/modules/DeductionsModule';
+import { TaxesPaidModule } from './components/modules/TaxesPaidModule';
+import { AdvanceTaxModule } from './components/modules/AdvanceTaxModule';
+import { AdvisoryModule } from './components/modules/AdvisoryModule';
+import { ImportHubModule } from './components/modules/ImportHubModule';
+import { FilingCopilotModule } from './components/modules/FilingCopilotModule';
+import { ComputationSheetModule } from './components/modules/ComputationSheetModule';
+
+function applyThemeAttributes(theme: ThemeId, mode: ThemeMode) {
+  const root = document.documentElement;
+  root.setAttribute('data-theme', theme);
+  root.setAttribute('data-mode', mode);
+}
+
+interface SandboxPreviewState {
+  profileName: string;
+  taxState: TaxInputState;
+}
+
+function clearUrlHash() {
+  if (typeof window !== 'undefined' && window.location.hash) {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+}
+
+export default function App() {
+  const [vault, setVault] = useState<FamilyVaultState>(() => loadVaultFromStorage());
+  const [activeTab, setActiveTab] = useState<NavTabId>('salary');
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+
+  // Stage 4: Zero-Server Share & Safe Read-Only Sandbox Mode
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [sandbox, setSandbox] = useState<SandboxPreviewState | null>(null);
+  const [pendingEncryptedHash, setPendingEncryptedHash] = useState<string | null>(null);
+
+  const activeProfile = useMemo(
+    () => vault.profiles.find((p) => p.id === vault.activeProfileId) ?? vault.profiles[0],
+    [vault],
+  );
+  const isReadOnlySandbox = sandbox !== null;
+  const taxState = sandbox ? sandbox.taxState : activeProfile.taxState;
+  const displayProfileName = sandbox ? sandbox.profileName : activeProfile.name;
+  const activePersonaId = sandbox ? null : activeProfile.activePersonaId;
+
+  // Detect `#tc1.plain.*` or `#tc1.enc.*` Zero-Server Share Links on load & hashchange
+  useEffect(() => {
+    const inspectCurrentHash = async () => {
+      const hash = window.location.hash;
+      const kind = inspectShareHash(hash);
+      if (kind === 'none') return;
+
+      if (kind === 'encrypted') {
+        setPendingEncryptedHash(hash);
+        return;
+      }
+
+      if (kind === 'plain') {
+        const res = await decodePlainShareHash(hash);
+        if (res.ok) {
+          setSandbox({ profileName: res.profileName, taxState: res.taxState });
+          setPendingEncryptedHash(null);
+        } else {
+          clearUrlHash();
+        }
+      }
+    };
+
+    void inspectCurrentHash();
+    const onHashChange = () => {
+      void inspectCurrentHash();
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  // Sync CSS custom properties on root
+  useEffect(() => {
+    applyThemeAttributes(vault.theme, vault.mode);
+  }, [vault.theme, vault.mode]);
+
+  // Persist entire family & HUF vault automatically to localStorage (never overwritten by sandbox)
+  useEffect(() => {
+    saveVaultToStorage(vault);
+  }, [vault]);
+
+  // Synchronous <1ms deterministic computation via useMemo
+  const result = useMemo(() => calculateTaxes(taxState), [taxState]);
+  const advanceTaxResult = useMemo(
+    () => calculateAdvanceTax(taxState, result),
+    [taxState, result],
+  );
+  const advisoryReport = useMemo(
+    () => generateSmartAdvisory(taxState, result),
+    [taxState, result],
+  );
+
+  // Helper to mutate active profile's taxState cleanly (strictly no-op in Read-Only Sandbox Mode)
+  const updateActiveTaxState = (
+    updater: (prev: TaxInputState) => TaxInputState,
+    personaId: string | null = null,
+  ) => {
+    if (sandbox !== null) return;
+    setVault((prevVault) => ({
+      ...prevVault,
+      profiles: prevVault.profiles.map((prof) =>
+        prof.id === prevVault.activeProfileId
+          ? {
+              ...prof,
+              activePersonaId: personaId,
+              taxState: updater(prof.taxState),
+              updatedAt: new Date().toISOString(),
+            }
+          : prof,
+      ),
+    }));
+  };
+
+  const handleCloneSandboxToVault = () => {
+    if (!sandbox) return;
+    const clonedState = structuredClone(sandbox.taxState);
+    const label = `${sandbox.profileName.slice(0, 28)} (SHARED)`;
+    setVault((prev) => {
+      const next = addVaultProfile(prev, label, clonedState.profile.entityType);
+      return {
+        ...next,
+        profiles: next.profiles.map((prof) =>
+          prof.id === next.activeProfileId
+            ? { ...prof, taxState: clonedState, updatedAt: new Date().toISOString() }
+            : prof,
+        ),
+      };
+    });
+    setSandbox(null);
+    setPendingEncryptedHash(null);
+    clearUrlHash();
+  };
+
+  const handleExitSandbox = () => {
+    setSandbox(null);
+    setPendingEncryptedHash(null);
+    clearUrlHash();
+  };
+
+  const handleToggleChecklistItem = (itemId: string) => {
+    if (sandbox !== null) return;
+    setVault((prevVault) => ({
+      ...prevVault,
+      profiles: prevVault.profiles.map((prof) => {
+        if (prof.id !== prevVault.activeProfileId) return prof;
+        const current = prof.checklistDone ?? {};
+        return {
+          ...prof,
+          checklistDone: {
+            ...current,
+            [itemId]: !current[itemId],
+          },
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+  };
+
+  const handleOpenComputation = () => {
+    setActiveTab('computation');
+    setMobileSheetOpen(false);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const withViewTransition = (updateFn: () => void) => {
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => void;
+    };
+    if (typeof doc.startViewTransition === 'function') {
+      doc.startViewTransition(updateFn);
+    } else {
+      updateFn();
+    }
+  };
+
+  const handleChangeTheme = (nextTheme: ThemeId) => {
+    withViewTransition(() => {
+      setVault((prev) => ({ ...prev, theme: nextTheme }));
+      applyThemeAttributes(nextTheme, vault.mode);
+    });
+  };
+
+  const handleToggleMode = () => {
+    const nextMode: ThemeMode = vault.mode === 'light' ? 'dark' : 'light';
+    withViewTransition(() => {
+      setVault((prev) => ({ ...prev, mode: nextMode }));
+      applyThemeAttributes(vault.theme, nextMode);
+    });
+  };
+
+  // Vault profile handlers
+  const handleSelectProfile = (profileId: string) => {
+    setVault((prev) => ({ ...prev, activeProfileId: profileId }));
+  };
+
+  const handleAddProfile = (name: string, entityType: EntityType) => {
+    setVault((prev) => addVaultProfile(prev, name, entityType));
+  };
+
+  const handleRenameProfile = (profileId: string, newName: string) => {
+    setVault((prev) => renameVaultProfile(prev, profileId, newName));
+  };
+
+  const handleDeleteProfile = (profileId: string) => {
+    setVault((prev) => deleteVaultProfile(prev, profileId));
+  };
+
+  const handleExportVault = () => {
+    const json = serializeVaultForExport(vault);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `TAX_CALC_Vault_TY2026_27_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleRestoreVaultText = (jsonText: string): { ok: boolean; message: string } => {
+    const parsed = parseVaultImportJson(jsonText);
+    if (!parsed.ok) {
+      return { ok: false, message: parsed.error };
+    }
+    setVault(parsed.vault);
+    return {
+      ok: true,
+      message: `Restored ${parsed.vault.profiles.length} profile(s) from local vault backup.`,
+    };
+  };
+
+  const handleChangeResidentialStatus = (residentialStatus: ResidentialStatus) => {
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      profile: { ...prev.profile, residentialStatus },
+    }));
+  };
+
+  const handleChangeAgeBracket = (ageBracket: AgeBracket) => {
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      profile: {
+        ...prev.profile,
+        ageBracket: prev.profile.entityType === 'huf' ? 'under60' : ageBracket,
+      },
+    }));
+  };
+
+  const handleLoadPersona = (personaId: string) => {
+    const persona = DEMO_PERSONAS.find((p) => p.id === personaId);
+    if (!persona) return;
+    const cloned = structuredClone(persona.state);
+    // Preserve HUF entity type if loading sample inside an HUF profile
+    if (activeProfile.entityType === 'huf') {
+      cloned.profile.entityType = 'huf';
+      cloned.profile.ageBracket = 'under60';
+    }
+    updateActiveTaxState(() => cloned, persona.id);
+  };
+
+  const handleResetAll = () => {
+    const fresh = createEmptyTaxState();
+    fresh.profile.entityType = activeProfile.entityType;
+    if (activeProfile.id === 'profile-parents') {
+      fresh.profile.ageBracket = '60to79';
+    }
+    updateActiveTaxState(() => fresh, null);
+  };
+
+  // Employer handlers
+  const handleUpdateEmployer = (id: string, patch: Partial<EmployerSalary>) => {
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      employers: prev.employers.map((emp) => (emp.id === id ? { ...emp, ...patch } : emp)),
+    }));
+  };
+
+  const handleAddEmployer = () => {
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      employers: [
+        ...prev.employers,
+        {
+          id: `emp-${Date.now()}`,
+          label: `Employer ${prev.employers.length + 1}`,
+          basicDa: 0,
+          hraReceived: 0,
+          ltaReceived: 0,
+          ltaExempt: 0,
+          specialAllowances: 0,
+          perquisites: 0,
+          profitsInLieu: 0,
+          employerNps: 0,
+          professionalTax: 0,
+        },
+      ],
+    }));
+  };
+
+  const handleRemoveEmployer = (id: string) => {
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      employers: prev.employers.filter((e) => e.id !== id),
+    }));
+  };
+
+  // Property handlers
+  const handleAddProperty = (type: PropertyType) => {
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      properties: [
+        ...prev.properties,
+        {
+          id: `prop-${Date.now()}`,
+          label: type === 'self-occupied' ? 'Self-Occupied Property' : 'Let-Out Property',
+          type,
+          grossAnnualRent: 0,
+          municipalTaxes: 0,
+          homeLoanInterest: 0,
+        },
+      ],
+    }));
+  };
+
+  const handleUpdateProperty = (id: string, patch: Partial<HousePropertyItem>) => {
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      properties: prev.properties.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    }));
+  };
+
+  const handleRemoveProperty = (id: string) => {
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      properties: prev.properties.filter((p) => p.id !== id),
+    }));
+  };
+
+  // Advance Tax handlers (Challan updates sync automatically to Taxes Paid)
+  const handleUpdateAdvanceTax = (patch: Partial<AdvanceTaxInput>) => {
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      advanceTax: { ...prev.advanceTax, ...patch },
+    }));
+  };
+
+  const handleUpdateChallans = (challans: AdvanceTaxChallan[]) => {
+    const challanSum = challans.reduce(
+      (sum, c) => sum + (Number.isFinite(c.amount) && c.amount > 0 ? c.amount : 0),
+      0,
+    );
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      advanceTax: { ...prev.advanceTax, challans },
+      taxesPaid: {
+        ...prev.taxesPaid,
+        advanceAndSelfAssessmentTax: challanSum,
+      },
+    }));
+  };
+
+  // Zero-AI Import Hub handler (also records file hash + MF overlap fingerprint per profile)
+  const handleApplyImport = (
+    preview: ParsedImportPreview,
+    selectedIds: Set<string>,
+    mode: ImportMergeMode,
+  ) => {
+    if (sandbox !== null) return;
+    setVault((prevVault) => ({
+      ...prevVault,
+      profiles: prevVault.profiles.map((prof) => {
+        if (prof.id !== prevVault.activeProfileId) return prof;
+        const nextTaxState = applyImportPreviewToTaxState(prof.taxState, preview, selectedIds, mode);
+        const existingRecords = prof.importedFiles ?? [];
+        const newRecord: ImportedFileRecord | null = preview.fileHash
+          ? {
+              hash: preview.fileHash,
+              fileName: preview.fileName,
+              broker: preview.detectedBroker ?? preview.source,
+              hasMutualFunds: Boolean(preview.containsMutualFunds),
+              importedAt: new Date().toISOString(),
+            }
+          : null;
+        const nextImportedFiles =
+          newRecord && !existingRecords.some((r) => r.hash === newRecord.hash)
+            ? [...existingRecords, newRecord]
+            : existingRecords;
+        return {
+          ...prof,
+          activePersonaId: null,
+          taxState: nextTaxState,
+          importedFiles: nextImportedFiles,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+  };
+
+  // Stage 3: Capital Gains Exemption Studio & Harvesting handlers
+  const handleUpdateCgExemptions = (
+    updater: (prev: CapitalGainsExemptionsInput) => CapitalGainsExemptionsInput,
+  ) => {
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      capitalGains: {
+        ...prev.capitalGains,
+        exemptions: updater(prev.capitalGains.exemptions),
+      },
+    }));
+  };
+
+  const handleUpdateCgHarvesting = (patch: Partial<CapitalGainsHarvestingInput>) => {
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      capitalGains: {
+        ...prev.capitalGains,
+        harvesting: { ...prev.capitalGains.harvesting, ...patch },
+      },
+    }));
+  };
+
+  const totalBasicDa = taxState.employers.reduce((s, e) => s + e.basicDa, 0);
+  const totalEmployerNps = taxState.employers.reduce((s, e) => s + e.employerNps, 0);
+  const hasHraReceived = taxState.employers.some((e) => e.hraReceived > 0);
+
+  const advanceTaxBadge = advanceTaxResult.isExempt
+    ? 'EXEMPT'
+    : advanceTaxResult.totalInterestPayable > 0
+      ? formatINRCompact(advanceTaxResult.totalInterestPayable)
+      : '₹0';
+
+  return (
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {sandbox && (
+        <SandboxModeBanner
+          profileName={sandbox.profileName}
+          onCloneToVault={handleCloneSandboxToVault}
+          onExitSandbox={handleExitSandbox}
+        />
+      )}
+
+      <TopHeader
+        entityType={taxState.profile.entityType}
+        residentialStatus={taxState.profile.residentialStatus}
+        ageBracket={taxState.profile.ageBracket}
+        onChangeResidentialStatus={handleChangeResidentialStatus}
+        onChangeAgeBracket={handleChangeAgeBracket}
+        onLoadPersona={handleLoadPersona}
+        activePersonaId={activePersonaId}
+        onResetAll={handleResetAll}
+        theme={vault.theme}
+        mode={vault.mode}
+        onChangeTheme={handleChangeTheme}
+        onToggleMode={handleToggleMode}
+        profiles={vault.profiles}
+        activeProfileId={vault.activeProfileId}
+        onSelectProfile={handleSelectProfile}
+        onAddProfile={handleAddProfile}
+        onRenameProfile={handleRenameProfile}
+        onDeleteProfile={handleDeleteProfile}
+        onExportVault={handleExportVault}
+        onRestoreVaultText={handleRestoreVaultText}
+        onOpenShareModal={() => setShareModalOpen(true)}
+        isReadOnlySandbox={isReadOnlySandbox}
+      />
+
+      {/* Mobile Non-Sticky Profile Bar & Horizontal Module Strip (keeps sticky elements <= 15% of viewport) */}
+      <div className="no-print lg:hidden border-b border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            role="group"
+            aria-label="Mobile residential status"
+            className="flex items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5"
+          >
+            {(
+              [
+                { id: 'resident', label: 'RESIDENT' },
+                { id: 'nri', label: 'NRI' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleChangeResidentialStatus(opt.id)}
+                className={`rounded px-2.5 py-1.5 font-display text-[10px] font-bold tracking-wider whitespace-nowrap ${
+                  taxState.profile.residentialStatus === opt.id
+                    ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
+                    : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {taxState.profile.entityType === 'huf' ? (
+            <span className="rounded border border-[var(--warning)] bg-[var(--warning-soft)] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider text-[var(--warning)]">
+              HUF ENTITY · &lt;60 SLAB
+            </span>
+          ) : (
+            <div
+              role="group"
+              aria-label="Mobile age bracket"
+              className="flex items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5"
+            >
+              {(
+                [
+                  { id: 'under60', label: '< 60' },
+                  { id: '60to79', label: '60–79' },
+                  { id: '80plus', label: '80+' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleChangeAgeBracket(opt.id)}
+                  className={`rounded px-2.5 py-1.5 font-display text-[10px] font-bold tracking-wider whitespace-nowrap ${
+                    taxState.profile.ageBracket === opt.id
+                      ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <MobileHorizontalNav
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        badges={result.headBadges}
+        entityType={taxState.profile.entityType}
+        itrForm={result.itr.form}
+        advanceTaxBadge={advanceTaxBadge}
+        advisoryCount={advisoryReport.opportunityCount}
+      />
+
+      {/* 3-Pane Institutional Workspace */}
+      <div className="mx-auto flex max-w-[1600px] items-start gap-6 px-4 py-6 pb-24 lg:px-6 xl:pb-10">
+        <DesktopSidebarNav
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          badges={result.headBadges}
+          entityType={taxState.profile.entityType}
+          itrForm={result.itr.form}
+          advanceTaxBadge={advanceTaxBadge}
+          advisoryCount={advisoryReport.opportunityCount}
+        />
+
+        <main className="min-w-0 flex-1">
+          {activeTab === 'salary' && (
+            <SalaryModule
+              state={taxState}
+              entityType={taxState.profile.entityType}
+              employers={taxState.employers}
+              hra={taxState.hra}
+              hraBreakdown={result.hraBreakdown}
+              result={result}
+              onUpdateEmployer={handleUpdateEmployer}
+              onAddEmployer={handleAddEmployer}
+              onRemoveEmployer={handleRemoveEmployer}
+              onUpdateHra={(patch) => {
+                updateActiveTaxState((prev) => ({ ...prev, hra: { ...prev.hra, ...patch } }));
+              }}
+            />
+          )}
+
+          {activeTab === 'house-property' && (
+            <HousePropertyModule
+              properties={taxState.properties}
+              result={result}
+              onAddProperty={handleAddProperty}
+              onUpdateProperty={handleUpdateProperty}
+              onRemoveProperty={handleRemoveProperty}
+            />
+          )}
+
+          {activeTab === 'business' && (
+            <BusinessModule
+              business={taxState.business}
+              result={result}
+              onUpdate={(patch) => {
+                updateActiveTaxState((prev) => ({
+                  ...prev,
+                  business: { ...prev.business, ...patch },
+                }));
+              }}
+            />
+          )}
+
+          {activeTab === 'capital-gains' && (
+            <CapitalGainsModule
+              state={taxState}
+              capitalGains={taxState.capitalGains}
+              residentialStatus={taxState.profile.residentialStatus}
+              result={result}
+              onUpdate={(patch) => {
+                updateActiveTaxState((prev) => ({
+                  ...prev,
+                  capitalGains: { ...prev.capitalGains, ...patch },
+                }));
+              }}
+              onUpdateRealEstate={(patch) => {
+                updateActiveTaxState((prev) => ({
+                  ...prev,
+                  capitalGains: {
+                    ...prev.capitalGains,
+                    realEstate: { ...prev.capitalGains.realEstate, ...patch },
+                  },
+                }));
+              }}
+              onUpdateExemptions={handleUpdateCgExemptions}
+              onUpdateHarvesting={handleUpdateCgHarvesting}
+            />
+          )}
+
+          {activeTab === 'other-sources' && (
+            <OtherSourcesModule
+              otherSources={taxState.otherSources}
+              result={result}
+              onUpdate={(patch) => {
+                updateActiveTaxState((prev) => ({
+                  ...prev,
+                  otherSources: { ...prev.otherSources, ...patch },
+                }));
+              }}
+            />
+          )}
+
+          {activeTab === 'deductions' && (
+            <DeductionsModule
+              entityType={taxState.profile.entityType}
+              deductions={taxState.deductions}
+              residentialStatus={taxState.profile.residentialStatus}
+              ageBracket={taxState.profile.ageBracket}
+              hasHraReceived={hasHraReceived}
+              totalEmployerNps={totalEmployerNps}
+              totalBasicDa={totalBasicDa}
+              result={result}
+              onUpdate={(patch) => {
+                updateActiveTaxState((prev) => ({
+                  ...prev,
+                  deductions: { ...prev.deductions, ...patch },
+                }));
+              }}
+            />
+          )}
+
+          {activeTab === 'taxes-paid' && (
+            <TaxesPaidModule
+              taxesPaid={taxState.taxesPaid}
+              result={result}
+              onUpdate={(patch) => {
+                updateActiveTaxState((prev) => ({
+                  ...prev,
+                  taxesPaid: { ...prev.taxesPaid, ...patch },
+                }));
+              }}
+            />
+          )}
+
+          {activeTab === 'advance-tax' && (
+            <AdvanceTaxModule
+              state={taxState}
+              comparison={result}
+              simulation={advanceTaxResult}
+              onUpdateAdvanceTax={handleUpdateAdvanceTax}
+              onUpdateChallans={handleUpdateChallans}
+            />
+          )}
+
+          {activeTab === 'advisory' && (
+            <AdvisoryModule
+              state={taxState}
+              result={result}
+              report={advisoryReport}
+              onNavigateTab={setActiveTab}
+              onUpdateExemptions={handleUpdateCgExemptions}
+              onUpdateHarvesting={handleUpdateCgHarvesting}
+            />
+          )}
+
+          {activeTab === 'import' && (
+            <ImportHubModule
+              activeProfileName={displayProfileName}
+              entityType={taxState.profile.entityType}
+              importedFiles={isReadOnlySandbox ? [] : activeProfile.importedFiles ?? []}
+              onApplyImport={handleApplyImport}
+              onNavigateTab={setActiveTab}
+            />
+          )}
+
+          {activeTab === 'filing-copilot' && (
+            <FilingCopilotModule
+              profileName={displayProfileName}
+              state={taxState}
+              result={result}
+            />
+          )}
+
+          {activeTab === 'computation' && (
+            <ComputationSheetModule
+              profileName={displayProfileName}
+              state={taxState}
+              result={result}
+              advanceTaxResult={advanceTaxResult}
+              checklistDone={isReadOnlySandbox ? {} : activeProfile.checklistDone ?? {}}
+              onToggleChecklistItem={handleToggleChecklistItem}
+              isReadOnlySandbox={isReadOnlySandbox}
+            />
+          )}
+        </main>
+
+        <IntelligenceDock
+          result={result}
+          onOpenComputation={handleOpenComputation}
+          mobileSheetOpen={mobileSheetOpen}
+          onSetMobileSheetOpen={setMobileSheetOpen}
+        />
+      </div>
+
+      <ShareLinkModal
+        open={shareModalOpen}
+        onClose={() => setShareModalOpen(false)}
+        profileName={displayProfileName}
+        taxState={taxState}
+      />
+
+      <SandboxPinUnlockModal
+        encryptedHash={pendingEncryptedHash}
+        onUnlocked={(payload) => {
+          setSandbox(payload);
+          setPendingEncryptedHash(null);
+        }}
+        onCancel={handleExitSandbox}
+      />
+
+      <OfflineStatusToast />
+    </div>
+  );
+}

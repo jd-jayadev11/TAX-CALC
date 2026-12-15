@@ -1,0 +1,404 @@
+export type ThemeId = 'sovereign' | 'kyoto' | 'jaipur' | 'nordic';
+export type ThemeMode = 'light' | 'dark';
+
+export type EntityType = 'individual' | 'huf';
+export type ResidentialStatus = 'resident' | 'nri';
+export type AgeBracket = 'under60' | '60to79' | '80plus';
+
+export type NavTabId =
+  | 'salary'
+  | 'house-property'
+  | 'business'
+  | 'capital-gains'
+  | 'other-sources'
+  | 'deductions'
+  | 'taxes-paid'
+  | 'advance-tax'
+  | 'advisory'
+  | 'import'
+  | 'filing-copilot'
+  | 'computation';
+
+export type FivePeriodTuple = [number, number, number, number, number];
+
+export interface QuarterlyIncomeMatrix {
+  /** Q1 (Apr 1–Jun 15), Q2 (Jun 16–Sep 15), Q3 (Sep 16–Dec 15), Q4 (Dec 16–Mar 15), Q5 (Mar 16–Mar 31) */
+  stcg111A: FivePeriodTuple;
+  ltcg112A: FivePeriodTuple;
+  otherCg: FivePeriodTuple;
+  dividends: FivePeriodTuple;
+  casualIncome: FivePeriodTuple;
+}
+
+export interface AdvanceTaxChallan {
+  id: string;
+  date: string; // YYYY-MM-DD
+  amount: number;
+  note: string;
+}
+
+export interface AdvanceTaxInput {
+  regimeOverride: 'recommended' | 'new' | 'old';
+  usePresumptiveSingleInstallment: boolean;
+  simulationDate: string; // YYYY-MM-DD (defaults to 2026-12-15)
+  monthsAfterMarchFor234B: number; // default 4 (Apr-Jul)
+  quarterlyMatrix: QuarterlyIncomeMatrix;
+  challans: AdvanceTaxChallan[];
+}
+
+export interface EmployerSalary {
+  id: string;
+  label: string;
+  basicDa: number;
+  hraReceived: number;
+  ltaReceived: number;
+  ltaExempt: number;
+  specialAllowances: number;
+  perquisites: number;
+  profitsInLieu: number;
+  employerNps: number;
+  professionalTax: number;
+}
+
+export type RentPaymentMode = 'UPI' | 'Bank Transfer' | 'Cheque' | 'Cash';
+export type RentReceiptFrequency = 'monthly' | 'quarterly';
+
+export interface HraCalculatorInput {
+  enabled: boolean;
+  annualRentPaid: number;
+  isMetro: boolean;
+  // Stage 3: HRA Compliance & Rent Receipt Generator
+  landlordName: string;
+  landlordPan: string;
+  coOwnerSplit: boolean;
+  coOwnerCount: number;
+  tenantName: string;
+  propertyAddress: string;
+  paymentMode: RentPaymentMode;
+  receiptFrequency: RentReceiptFrequency;
+}
+
+export type PropertyType = 'self-occupied' | 'let-out';
+
+export interface HousePropertyItem {
+  id: string;
+  label: string;
+  type: PropertyType;
+  grossAnnualRent: number;
+  municipalTaxes: number;
+  homeLoanInterest: number;
+}
+
+export interface BusinessInput {
+  // 44ADA Presumptive Profession
+  grossReceipts44ADA: number;
+  profitPercent44ADA: number; // default 50 (>=50)
+  // 44AD Presumptive Business
+  digitalReceipts44AD: number;
+  cashReceipts44AD: number;
+  // F&O Trading (Non-Speculative Business)
+  fnoNetPnl: number; // can be negative
+  fnoExpenses: number;
+  fnoAbsoluteTurnover: number; // Sec 44AB Options/Futures absolute turnover
+  // Intraday Equity (Speculative Business)
+  intradayNetPnl: number; // can be negative
+  // Regular Business Books
+  regularBooksNetProfit: number; // can be negative
+}
+
+export interface RealEstateLtcgInput {
+  saleConsideration: number;
+  purchaseCost: number;
+  acquiredBeforeJuly23_2024: boolean;
+  indexedCost: number;
+}
+
+export interface CapitalGainsExemptionsInput {
+  sec86_54F: {
+    applyToComputation: boolean;
+    netSaleConsideration: number;
+    plannedInvestment: number;
+    ownsAtMostOneHouse: boolean;
+  };
+  sec82_54: {
+    applyToComputation: boolean;
+    plannedInvestment: number;
+  };
+  sec85_54EC: {
+    applyToComputation: boolean;
+    plannedBondInvestment: number;
+  };
+}
+
+export interface CapitalGainsHarvestingInput {
+  applySimulatedLoss: boolean;
+  simulatedStcl: number;
+  simulatedLtcl: number;
+}
+
+export interface CapitalGainsInput {
+  // Listed Equity & Equity MF
+  stcg111A: number; // 20%
+  ltcg112A: number; // 12.5% above 1.25L
+  // Real Estate / Land / Building LTCG
+  realEstate: RealEstateLtcgInput;
+  // Gold / Unlisted / Overseas Shares LTCG (>24m)
+  otherLtcg112: number; // 12.5%
+  // Debt MF (50AA) & Non-Equity STCG -> Slab
+  debtAndOtherStcg: number;
+  // Crypto / Virtual Digital Assets (115BBH) -> Flat 30%
+  cryptoSaleValue: number;
+  cryptoAcquisitionCost: number;
+  // Capital Losses (Current year / Brought forward)
+  stcl: number; // Offsets STCG & LTCG
+  ltcl: number; // Offsets LTCG only
+  // Stage 3: Exemption Studio (Sec 82/54, 86/54F, 85/54EC) & Harvesting Simulator
+  exemptions: CapitalGainsExemptionsInput;
+  harvesting: CapitalGainsHarvestingInput;
+}
+
+export interface OtherSourcesInput {
+  savingsInterest: number;
+  fdRdBondInterest: number;
+  dividends: number;
+  familyPension: number;
+  taxableGifts: number;
+  lotteryAndGaming: number; // Flat 30%, no BEL, no 87A
+}
+
+export interface DeductionsInput {
+  // Both regimes
+  isGovtEmployeeForNps: boolean; // 14% in Old Regime for Govt, 10% for Private; 14% for all in New
+  agnipath80CCH: number;
+  // Old Regime Only
+  sec123_80C: number; // max 1.5L
+  selfNps80CCD1B: number; // max 50k
+  // 80D Health Insurance
+  healthSelfFamily: number;
+  healthSelfPreventive: number;
+  healthParents: number;
+  healthParentsAreSenior: boolean;
+  // Education, Home, Disability, Rent, Donations
+  educationLoan80E: number;
+  homeLoanExtra80EEA_EEB: number;
+  disability80U_80DD: number;
+  rentWithoutHra80GG: number;
+  donations80G_100: number;
+  donations80G_50: number;
+}
+
+export interface TaxesPaidInput {
+  tdsSalary: number;
+  tdsOther: number;
+  tcsCollected: number;
+  advanceAndSelfAssessmentTax: number;
+}
+
+export interface TaxInputState {
+  profile: {
+    entityType: EntityType;
+    residentialStatus: ResidentialStatus;
+    ageBracket: AgeBracket;
+  };
+  employers: EmployerSalary[];
+  hra: HraCalculatorInput;
+  properties: HousePropertyItem[];
+  business: BusinessInput;
+  capitalGains: CapitalGainsInput;
+  otherSources: OtherSourcesInput;
+  deductions: DeductionsInput;
+  taxesPaid: TaxesPaidInput;
+  advanceTax: AdvanceTaxInput;
+}
+
+export interface HraExemptionBreakdown {
+  actualHraReceived: number;
+  rentMinusTenPercentBasic: number;
+  metroPercentOfBasic: number;
+  exemptAmount: number;
+  totalBasicDa: number;
+}
+
+export interface RealEstateTaxComparison {
+  unindexedGain: number;
+  indexedGain: number;
+  taxAt12_5WithoutIndexation: number;
+  taxAt20WithIndexation: number;
+  grandfatheringApplicable: boolean;
+  chosenMethod: '12.5-unindexed' | '20-indexed';
+  effectiveTax: number;
+  taxSavedByGrandfathering: number;
+}
+
+export interface SlabRow {
+  rangeLabel: string;
+  ratePercent: number;
+  taxableInSlab: number;
+  taxAmount: number;
+}
+
+export interface DeductionItemResult {
+  code: string;
+  label: string;
+  claimed: number;
+  allowed: number;
+  cap: number | null;
+  regimeScope: 'both' | 'old-only';
+}
+
+export interface CapitalGainsExemptionBreakdown {
+  realEstateGainBeforeExemptions: number;
+  nonHouseLtcgBeforeExemptions: number;
+  sec82_54Applied: number;
+  sec85_54ECApplied: number;
+  sec86_54FApplied: number;
+  totalExemptionsApplied: number;
+  ltcg112ARemainingTaxFreeHeadroom: number;
+  simulatedStclApplied: number;
+  simulatedLtclApplied: number;
+}
+
+export interface SpecialRateBreakdown {
+  stcg111ATaxable: number;
+  stcg111ATax: number;
+  ltcg112ANetBeforeExemption: number;
+  ltcg112AExemptionUsed: number;
+  ltcg112ATaxable: number;
+  ltcg112ATax: number;
+  realEstateLtcgTaxable: number;
+  realEstateLtcgTax: number;
+  realEstateComparison: RealEstateTaxComparison;
+  otherLtcg112Taxable: number;
+  otherLtcg112Tax: number;
+  cryptoTaxable: number;
+  cryptoTax: number;
+  lotteryTaxable: number;
+  lotteryTax: number;
+  belShiftAppliedTo111A: number;
+  belShiftAppliedTo112: number;
+  belShiftAppliedTo112A: number;
+  totalBelShiftApplied: number;
+  totalSpecialIncome: number;
+  totalSpecialTax: number;
+  exemptions: CapitalGainsExemptionBreakdown;
+}
+
+export interface LossSummary {
+  housePropertyLossAdjusted: number;
+  housePropertyLossCarryForward: number;
+  fnoLossAdjusted: number;
+  fnoLossCarryForward: number;
+  intradaySpeculativeLossCarryForward: number;
+  stclAdjusted: number;
+  stclCarryForward: number;
+  ltclAdjusted: number;
+  ltclCarryForward: number;
+}
+
+export interface RegimeResult {
+  regime: 'new' | 'old';
+  basicExemptionLimit: number;
+  // Gross & Net Income by Head
+  grossSalary: number;
+  salaryExemptions: number; // HRA + LTA
+  standardDeduction: number;
+  professionalTaxDeduction: number;
+  netSalary: number;
+
+  housePropertyNet: number; // After inter-head cap
+  housePropertyRaw: number;
+
+  business44ADA: number;
+  business44AD: number;
+  businessFnoNet: number;
+  businessIntradayNet: number;
+  businessRegularNet: number;
+  businessTotalNet: number;
+
+  capitalGainsSlabIncome: number; // Debt MF / Other STCG net of STCL
+  capitalGainsSpecialIncome: number; // 111A + 112A + 112 + Crypto
+  capitalGainsTotalNet: number;
+
+  otherSourcesNormalNet: number; // Savings + FD + Dividends + Family Pension net + Gifts
+  familyPensionDeduction: number;
+  lotteryIncome: number;
+  otherSourcesTotalNet: number;
+
+  grossTotalIncome: number;
+  commonGrossIncome: number;
+
+  // Chapter VI-A Deductions
+  deductionItems: DeductionItemResult[];
+  totalChapter6ADeductions: number;
+  totalAllDeductionsAndExemptions: number; // Std ded + HRA + LTA + PT + FamPension ded + Ch VI-A
+
+  // Taxable Income Split (rounded u/s 288A)
+  normalTaxableIncome: number;
+  specialTaxableIncome: number;
+  totalTaxableIncome: number;
+
+  // Tax Computation
+  slabBreakdown: SlabRow[];
+  normalSlabTax: number;
+  specialBreakdown: SpecialRateBreakdown;
+  taxBeforeRebate: number;
+
+  rebate87A: number;
+  marginalRelief87A: number;
+  taxAfterRebate: number;
+
+  surchargeRateNormal: number;
+  surchargeRateCapped: number;
+  surchargeBeforeRelief: number;
+  surchargeMarginalRelief: number;
+  surcharge: number;
+
+  healthEducationCess: number;
+  totalTaxLiability: number; // Rounded u/s 288B
+
+  totalTaxesPaid: number;
+  netTaxPayable: number; // Positive = payable, Negative = refund
+  effectiveTaxRate: number; // % of Gross Total Income
+
+  losses: LossSummary;
+}
+
+export interface BreakevenAnalysis {
+  status:
+    | 'old-already-wins'
+    | 'new-wins-achievable'
+    | 'new-wins-unreachable'
+    | 'equal';
+  currentOldOnlyDeductions: number;
+  additionalDeductionNeeded: number; // > 0 when new wins and achievable
+  surplusDeductionAboveBreakeven: number; // > 0 when old already wins
+  breakevenTargetDeductions: number;
+  progressPercent: number; // 0 to 100
+  summaryText: string;
+}
+
+export interface ITRRecommendation {
+  form: 'ITR-1 (Sahaj)' | 'ITR-2' | 'ITR-3' | 'ITR-4 (Sugam)';
+  reasons: string[];
+}
+
+export interface HeadBadges {
+  salary: number;
+  houseProperty: number;
+  business: number;
+  capitalGains: number;
+  otherSources: number;
+  deductionsOld: number;
+  taxesPaid: number;
+}
+
+export interface TaxComparisonResult {
+  newRegime: RegimeResult;
+  oldRegime: RegimeResult;
+  recommendedRegime: 'new' | 'old' | 'equal';
+  taxSavings: number;
+  hraBreakdown: HraExemptionBreakdown;
+  breakeven: BreakevenAnalysis;
+  itr: ITRRecommendation;
+  headBadges: HeadBadges;
+}
