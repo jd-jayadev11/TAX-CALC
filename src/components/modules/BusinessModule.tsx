@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { BusinessInput, TaxComparisonResult } from '../../engine/types';
 import { RupeeInput } from '../RupeeInput';
 import { formatINR } from '../../utils/formatters';
@@ -12,6 +12,12 @@ interface BusinessModuleProps {
 
 export function BusinessModule({ business, result, onUpdate }: BusinessModuleProps) {
   const newRes = result.newRegime;
+  const isItr4 = result.itr.form === 'ITR-4 (Sugam)';
+  const isItr3 = result.itr.form === 'ITR-3';
+  const upgradeReason =
+    result.itr.reasons.find(
+      (r) => !r.toLowerCase().startsWith('presumptive business/profession income'),
+    ) ?? result.itr.reasons[0];
 
   return (
     <div className="flex flex-col gap-6">
@@ -23,6 +29,28 @@ export function BusinessModule({ business, result, onUpdate }: BusinessModulePro
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
           Presumptive taxation (44ADA / 44AD), Non-Speculative F&O trading, Speculative Intraday Equity, and Regular Books.
         </p>
+
+        {/* Live ITR Form Eligibility Pill */}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {isItr4 ? (
+            <div className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--success)]/40 bg-[var(--success-soft)] px-3 py-1.5 font-display text-[10px] font-bold uppercase tracking-wider text-[var(--success)]">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              <span>RECOMMENDED: ITR-4 (SUGAM)</span>
+            </div>
+          ) : isItr3 ? (
+            <div className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--warning)]/40 bg-[var(--warning-soft)] px-3 py-1.5 font-display text-[10px] font-bold uppercase tracking-wider text-[var(--warning)]">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              <span>
+                UPGRADED TO ITR-3{upgradeReason ? ` · ${upgradeReason}` : ''}
+              </span>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 font-display text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" strokeWidth={2} />
+              <span>RECOMMENDED: {result.itr.form.toUpperCase()}</span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 44ADA Presumptive Profession */}

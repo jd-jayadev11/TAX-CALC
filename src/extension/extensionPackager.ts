@@ -2,7 +2,7 @@ import { downloadZipArchive, ZipFileEntry } from '../utils/zipBuilder';
 
 /**
  * Generates the complete, ready-to-unzip Manifest V3 Chrome/Edge Companion Extension
- * ("TAX CALC. Portal Autofill Bridge" v3.3.1) directly in browser memory — zero backend required.
+ * ("TAX CALC. Portal Autofill Bridge" v3.4.0) directly in browser memory — zero backend required.
  *
  * Security guarantees enforced in generated extension files:
  * - Zero `innerHTML` with dynamic data (strictly `document.createElement` + `textContent`)
@@ -18,9 +18,9 @@ const MANIFEST_JSON = JSON.stringify(
   {
     manifest_version: 3,
     name: 'TAX CALC. Portal Autofill Bridge',
-    version: '3.3.1',
+    version: '3.4.0',
     description:
-      '100% local, zero-server Unified ITR Auto-Pilot (v3.3.1) with schedule API hydration waits, unified sub-card Edit/Add loop, multi-column row climber, real Angular UI clicks, and isSessionEnded() kill-switch (Tax Year 2026-27).',
+      '100% local, zero-server Unified ITR Auto-Pilot (v3.4.0) with zero-refresh Return Summary DOM detection, 0ms chrome.storage sync, SPA route watcher, schedule API hydration waits, unified sub-card loop, and isSessionEnded() kill-switch (Tax Year 2026-27).',
     permissions: ['activeTab', 'scripting', 'storage', 'clipboardRead'],
     host_permissions: [
       'https://*.incometax.gov.in/*',
@@ -29,7 +29,7 @@ const MANIFEST_JSON = JSON.stringify(
       'https://*.vercel.app/*',
     ],
     action: {
-      default_title: 'TAX CALC. Autofill Bridge v3.3.1',
+      default_title: 'TAX CALC. Autofill Bridge v3.4.0',
       default_popup: 'popup.html',
     },
     content_scripts: [
@@ -223,7 +223,7 @@ const POPUP_HTML = `<!doctype html>
 <body>
   <div class="header">
     <div class="brand">TAX CALC.</div>
-    <div class="tag">MV3 AUTO-PILOT V3.3.1</div>
+    <div class="tag">MV3 AUTO-PILOT V3.4.0</div>
   </div>
 
   <div class="card">
@@ -1168,7 +1168,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     return resolveByRowClimber(scope, tier2Labels, negExclusions);
   }
 
-  // ---- v3.3.1 Unified Human-Paced UI-Click Auto-Pilot (Schedule Hydration + Unified Sub-Card Loop + Multi-Column Row Climber) ----
+  // ---- v3.4.0 Unified Human-Paced UI-Click Auto-Pilot (Zero-Refresh Summary Detection + Live Storage Sync + SPA Route Watcher) ----
   const SCHEDULE_ROOT_SELECTORS =
     'app-itr-online, app-schedules, app-schedulehp, app-schedulecgfor23, app-schedule112a, app-schedulevda, app-scheduleos, app-schedulevia, app-schedule80d, app-taxpaid, PARTA_PL, main';
   const SCHEDULE_ROUTE_ORDER = ['regime', 'salary', 'houseProperty', 'business', 'capitalGains', 'otherSources', 'deductionsVIA', 'taxesPaid'];
@@ -1409,9 +1409,26 @@ const CONTENT_SCRIPT_JS = `(() => {
     return false;
   }
 
+  function detectReturnSummaryDom() {
+    if (document.querySelector('lib-schedules-summary, lib-schedules-summary-dashboard')) {
+      return true;
+    }
+    const listTiles = document.querySelectorAll('.list-group-item');
+    if (listTiles.length >= 3) {
+      const headings = document.querySelectorAll('h1, h2, h3, h4, .breadcrumb, [aria-label*="breadcrumb" i], .page-title, .heading');
+      for (const h of headings) {
+        const txt = String(h.textContent || '').toLowerCase();
+        if (txt.includes('return summary') || txt.includes('select schedule')) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   function findActiveScheduleKeyFromRoute() {
     const href = String(window.location.href || '').toLowerCase();
-    if (href.includes('fo-schedules-summary')) return 'summary';
+    if (href.includes('fo-schedules-summary') || detectReturnSummaryDom()) return 'summary';
     if (href.includes('parta_gen') || href.includes('personal_information')) return 'regime';
     for (const key of SCHEDULE_ROUTE_ORDER) {
       const hint = SCHEDULE_ROUTE_HINTS[key];
@@ -1427,7 +1444,23 @@ const CONTENT_SCRIPT_JS = `(() => {
   function isOnReturnSummary() {
     const href = String(window.location.href || '').toLowerCase();
     if (href.includes('fo-schedules-summary')) return true;
-    return Boolean(document.querySelector('lib-schedules-summary, lib-schedules-summary-dashboard'));
+    return detectReturnSummaryDom();
+  }
+
+  function formatRouteContextLabel(routeKey) {
+    if (routeKey === 'summary') return 'ON RETURN SUMMARY · READY';
+    if (!routeKey) return 'ACTIVE ROUTE: DETECTING SCHEDULE...';
+    const names = {
+      regime: 'PERSONAL INFO / REGIME',
+      salary: 'SCHEDULE S (SALARY)',
+      houseProperty: 'SCHEDULE HP (PROPERTY)',
+      business: 'SCHEDULE BP / 44ADA / F&O',
+      capitalGains: 'SCHEDULE CG / 112A / VDA',
+      otherSources: 'SCHEDULE OS (OTHER SOURCES)',
+      deductionsVIA: 'SCHEDULE VI-A DEDUCTIONS',
+      taxesPaid: 'SCHEDULE IT & TDS',
+    };
+    return 'ACTIVE SCHEDULE: ' + (names[routeKey] || String(routeKey).toUpperCase());
   }
 
   function countActiveSchedules(payload) {
@@ -2521,8 +2554,33 @@ const CONTENT_SCRIPT_JS = `(() => {
     }
   }
 
-  window.addEventListener('hashchange', () => {
+  let lastObservedRouteKey = null;
+  let routeWatchTimer = null;
+
+  function syncContextualRouteState() {
     if (checkPortalSecurityAbort()) return;
+    const nextRouteKey = findActiveScheduleKeyFromRoute();
+    const changed = nextRouteKey !== lastObservedRouteKey;
+    lastObservedRouteKey = nextRouteKey;
+    if (changed && activePayload && !isStepExecuting) {
+      if (nextRouteKey === 'summary') {
+        lastSummaryBanner = 'ON RETURN SUMMARY · READY — CLICK AUTO-FILL ACTIVE SCHEDULES.';
+      }
+      renderShadowDock();
+    }
+  }
+
+  function scheduleRouteWatchCheck() {
+    if (routeWatchTimer) return;
+    routeWatchTimer = setTimeout(() => {
+      routeWatchTimer = null;
+      syncContextualRouteState();
+    }, 280);
+  }
+
+  function resumeQueueAfterRouteChange() {
+    if (checkPortalSecurityAbort()) return;
+    syncContextualRouteState();
     const q = readQueueState();
     if (q && q.active && !isStepExecuting && !autoPilotAbortRequested && activePayload) {
       clearPendingTimer();
@@ -2531,7 +2589,27 @@ const CONTENT_SCRIPT_JS = `(() => {
         if (!checkPortalSecurityAbort()) runHandsFreeAutoPilot(activePayload);
       }, 650);
     }
-  });
+  }
+
+  window.addEventListener('hashchange', resumeQueueAfterRouteChange);
+  window.addEventListener('popstate', resumeQueueAfterRouteChange);
+
+  if (typeof MutationObserver !== 'undefined' && isItdPortalHost() && document.body) {
+    try {
+      const spaObserver = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+          const t = m.target;
+          if (t && t.id === DOCK_HOST_ID) continue;
+          if (t && t.closest && t.closest('#' + DOCK_HOST_ID)) continue;
+          scheduleRouteWatchCheck();
+          break;
+        }
+      });
+      spaObserver.observe(document.body, { childList: true, subtree: true });
+    } catch {
+      // Ignore observer attachment errors in restricted contexts
+    }
+  }
 
   // Tap-to-Fill cursor target mode: click any input box on the ITD page to inject exact integer value
   document.addEventListener(
@@ -2615,7 +2693,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     hdr.className = 'hdr';
     const title = document.createElement('div');
     title.className = 'brand';
-    title.textContent = 'TAX CALC. AUTO-PILOT V3.3.1';
+    title.textContent = 'TAX CALC. AUTO-PILOT V3.4.0';
     const hdrBtns = document.createElement('div');
     hdrBtns.className = 'hdr-btns';
     const minBtn = document.createElement('button');
@@ -2676,6 +2754,12 @@ const CONTENT_SCRIPT_JS = `(() => {
         ' · ' +
         (activePayload.regime === 'old' ? 'OLD REGIME' : 'NEW REGIME');
       body.appendChild(meta);
+
+      const routeMeta = document.createElement('div');
+      routeMeta.className = 'meta';
+      routeMeta.style.color = findActiveScheduleKeyFromRoute() === 'summary' ? '#34d399' : '#93c5fd';
+      routeMeta.textContent = formatRouteContextLabel(findActiveScheduleKeyFromRoute());
+      body.appendChild(routeMeta);
 
       const actions = document.createElement('div');
       actions.className = 'actions';
@@ -3069,17 +3153,42 @@ const CONTENT_SCRIPT_JS = `(() => {
             if (!checkPortalSecurityAbort()) runHandsFreeAutoPilot(activePayload);
           }, 750);
         } else {
-          lastSummaryBanner = 'READY V3.3.1 — CLICK AUTO-FILL ACTIVE SCHEDULES ON RETURN SUMMARY.';
+          lastObservedRouteKey = findActiveScheduleKeyFromRoute();
+          lastSummaryBanner =
+            lastObservedRouteKey === 'summary'
+              ? 'ON RETURN SUMMARY · READY V3.4.0 — CLICK AUTO-FILL ACTIVE SCHEDULES.'
+              : 'READY V3.4.0 — CLICK AUTO-FILL ACTIVE SCHEDULES ON RETURN SUMMARY.';
           renderShadowDock();
         }
       }
     });
+
+    // Live 0ms sync when popup or TAX CALC. tab updates stored payload while ITD portal is already open
+    if (chrome.storage.onChanged && typeof chrome.storage.onChanged.addListener === 'function') {
+      chrome.storage.onChanged.addListener((changes, areaName) => {
+        if (areaName !== 'local') return;
+        if (changes[STORAGE_AUTOSAVE_KEY] && typeof changes[STORAGE_AUTOSAVE_KEY].newValue === 'boolean') {
+          autoSaveSubCards = changes[STORAGE_AUTOSAVE_KEY].newValue;
+          if (activePayload) renderShadowDock();
+        }
+        if (changes[STORAGE_KEY] && changes[STORAGE_KEY].newValue && verifyPayload(changes[STORAGE_KEY].newValue)) {
+          activePayload = changes[STORAGE_KEY].newValue;
+          if (checkPortalSecurityAbort()) return;
+          lastObservedRouteKey = findActiveScheduleKeyFromRoute();
+          lastSummaryBanner =
+            lastObservedRouteKey === 'summary'
+              ? 'ON RETURN SUMMARY · PAYLOAD SYNCED (V3.4.0).'
+              : 'PAYLOAD SYNCED LIVE (V3.4.0) — READY.';
+          renderShadowDock();
+        }
+      });
+    }
   }
 })();
 `;
 
 const README_INSTALL_TXT = `====================================================================
-TAX CALC. — PORTAL AUTOFILL BRIDGE V3.3.1 (CHROME / EDGE MANIFEST V3)
+TAX CALC. — PORTAL AUTOFILL BRIDGE V3.4.0 (CHROME / EDGE MANIFEST V3)
 Tax Year 2026-27 (Income Tax Act, 2025)
 100% Local · Zero Network Requests · Zero Telemetry
 ====================================================================
@@ -3100,16 +3209,15 @@ Tax Year 2026-27 (Income Tax Act, 2025)
      manifest.json.
    - Pin "TAX CALC. Portal Autofill Bridge" to your browser toolbar.
 
-WHAT'S NEW IN V3.3.1 (INNER-SCHEDULE SUB-CARD + MULTI-COLUMN FIX):
-- API HYDRATION WAIT: waitForScheduleReady(4500) polls until loaders clear
-  and app-itr-online mounts real panels/gates/inputs before scanning.
-- UNIFIED SUB-CARD LOOP: Both AUTO-FILL ACTIVE SCHEDULES and AUTOFILL SCREEN
-  run fillCurrentScheduleWithSubCards() — expanding panels, opening targeted
-  .iconEdit / .addDetailsButton gates, syncing Save-Return or Cancel/Back on
-  empty sub-cards, and confirming only after all target sub-cards finish.
-- MULTI-COLUMN ROW CLIMBER & BROADENED TIER-0: Matches name, id, and
-  formcontrolname by dot-path and CBDT token, plus safe 7-level upward walk
-  with 2-column sibling/table header fallback and strict negative exclusions.
+WHAT'S NEW IN V3.4.0 (ZERO-REFRESH SUMMARY DETECTION + LIVE SYNC):
+- ZERO-REFRESH RETURN SUMMARY DETECTION: Detects Return Summary via both
+  URL hash (fo-schedules-summary) AND live Angular DOM components / headings
+  ("return summary" / "select schedule" with >= 3 .list-group-item tiles).
+- 0MS LIVE STORAGE SYNC: chrome.storage.onChanged mounts and updates the
+  floating dock instantly when payload updates without reloading ITD portal.
+- SPA ROUTE WATCHER: Debounced MutationObserver + hashchange + popstate
+  keeps the dock context pill synced ("ON RETURN SUMMARY · READY" vs
+  "ACTIVE SCHEDULE: ...") with zero URL/hash mutations.
 - ZERO URL/HASH MUTATION & isSessionEnded() KILL-SWITCH: Preserved intact.
 
 PRIVACY & SECURITY:

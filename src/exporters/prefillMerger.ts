@@ -1,5 +1,7 @@
 import { TaxComparisonResult, TaxInputState } from '../engine/types';
 import { evaluateHraCompliance } from '../engine/advisoryEngine';
+import { computeGlobalAssetsSummary } from '../engine/stage6Engine';
+import { ItrFormKey, resolveItrFormKey } from './itrExporter';
 import { formatINR } from '../utils/formatters';
 
 export type ValidationRuleStatus = 'passed' | 'action-needed' | 'na';
@@ -23,7 +25,7 @@ export interface StatutoryValidationRule {
 export interface PrefillMergeResult {
   ok: true;
   fileName: string;
-  targetItrForm: 'ITR1' | 'ITR2';
+  targetItrForm: ItrFormKey;
   preservedSections: string[];
   mergedSections: string[];
   mergedJson: Record<string, unknown>;
@@ -642,7 +644,16 @@ export function mergeTaxCalcIntoItdPrefill(
   const winKey = result.recommendedRegime === 'old' ? 'old' : 'new';
   const win = winKey === 'old' ? result.oldRegime : result.newRegime;
   const sp = win.specialBreakdown;
-  const targetItrForm: 'ITR1' | 'ITR2' = result.itr.form.startsWith('ITR-1') ? 'ITR1' : 'ITR2';
+  const targetItrForm: ItrFormKey = resolveItrFormKey(result.itr.form);
+  const biz = state.business;
+  const cg = state.capitalGains;
+  const globalSummary = computeGlobalAssetsSummary(state, result);
+  const dtaaRelief = Math.round(globalSummary.totalDtaaCreditEligibleInr);
+  const scheduleALPopulated =
+    globalSummary.scheduleAlGrossAssets > 0 || globalSummary.scheduleAlLiabilities > 0;
+  const includeScheduleAL =
+    (targetItrForm === 'ITR2' || targetItrForm === 'ITR3') &&
+    (globalSummary.scheduleAlRequired || scheduleALPopulated);
 
   const preservedSections: string[] = [];
   if (isPlainRecord(root.PersonalInfo)) preservedSections.push('PersonalInfo');
@@ -709,9 +720,70 @@ export function mergeTaxCalcIntoItdPrefill(
     TotalIncomeChargeableUnHP: Math.round(win.housePropertyNet),
   };
 
-  // Surgically merge ScheduleCG / Schedule112A (if ITR-2 or gains exist)
+  // Surgically merge Business / Presumptive schedules
+  const mergedBusinessSections: string[] = [];
+  if (targetItrForm === 'ITR4') {
+    root.ScheduleBPForITR4 = {
+      ...(isPlainRecord(root.ScheduleBPForITR4) ? root.ScheduleBPForITR4 : {}),
+      PersumptiveInc44AD: {
+        GrsTrnovrBank: Math.round(biz.digitalReceipts44AD),
+        GrsTrnovrAnyOthMode: Math.round(biz.cashReceipts44AD),
+        TotPersumptiveInc44AD: Math.round(win.business44AD),
+      },
+      PersumptiveInc44ADA: {
+        GrsReceipt: Math.round(biz.grossReceipts44ADA),
+        TotPersumptiveInc44ADA: Math.round(win.business44ADA),
+      },
+      NetProfitFromBusiness: Math.round(win.businessTotalNet),
+    };
+    mergedBusinessSections.push('ScheduleBPForITR4');
+  } else if (targetItrForm === 'ITR3') {
+    root.PARTA_PL = {
+      ...(isPlainRecord(root.PARTA_PL) ? root.PARTA_PL : {}),
+      NatOfBus44AD:
+        biz.digitalReceipts44AD > 0 || biz.cashReceipts44AD > 0
+          ? {
+              GrsTrnovrBank: Math.round(biz.digitalReceipts44AD),
+              GrsTrnovrAnyOthMode: Math.round(biz.cashReceipts44AD),
+              TotPersumptiveInc44AD: Math.round(win.business44AD),
+            }
+          : undefined,
+      NatOfBus44ADA:
+        biz.grossReceipts44ADA > 0
+          ? {
+              GrsReceipt: Math.round(biz.grossReceipts44ADA),
+              TotPersumptiveInc44ADA: Math.round(win.business44ADA),
+            }
+          : undefined,
+      NoBooksOfAccPL: Math.round(win.business44AD + win.business44ADA),
+      CreditsToPL: Math.round(
+        Math.max(0, biz.fnoNetPnl) +
+          Math.max(0, biz.intradayNetPnl) +
+          Math.max(0, biz.regularBooksNetProfit) +
+          win.business44AD +
+          win.business44ADA,
+      ),
+    };
+    root.ITR3ScheduleBP = {
+      ...(isPlainRecord(root.ITR3ScheduleBP) ? root.ITR3ScheduleBP : {}),
+      BusinessIncOthThanSpec: Math.round(
+        win.business44AD + win.business44ADA + win.businessRegularNet + win.businessFnoNet,
+      ),
+      FnoNetProfit: Math.round(win.businessFnoNet),
+      SpeculativeInc: {
+        NetPLFromSpecBus: Math.round(win.businessIntradayNet),
+      },
+      FnoAbsoluteTurnover44AB: Math.round(biz.fnoAbsoluteTurnover),
+    };
+    mergedBusinessSections.push('PARTA_PL & ITR3ScheduleBP');
+  }
+
+  // Surgically merge ScheduleCG / Schedule112A / ScheduleVDA / ScheduleCFL / Stage 6 schedules
   const hasCg = win.capitalGainsTotalNet !== 0 || sp.ltcg112ANetBeforeExemption > 0;
-  if (targetItrForm === 'ITR2' || hasCg) {
+  const isItr2Or3 = targetItrForm === 'ITR2' || targetItrForm === 'ITR3';
+  const mergedStage6Sections: string[] = [];
+
+  if (isItr2Or3 || hasCg) {
     root.ScheduleCGFor23 = {
       ...(isPlainRecord(root.ScheduleCGFor23) ? root.ScheduleCGFor23 : {}),
       ShortTermCapGainFor23: {
@@ -720,6 +792,8 @@ export function mergeTaxCalcIntoItdPrefill(
       },
       LongTermCapGain23: {
         EquityLTCGSec112A_Taxable: Math.round(sp.ltcg112ATaxable),
+        RealEstateSaleConsideration: Math.round(cg.realEstate.saleConsideration),
+        RealEstatePurchaseCost: Math.round(cg.realEstate.purchaseCost),
         RealEstateLTCG_Taxable: Math.round(sp.realEstateLtcgTaxable),
         OtherLTCGSec112_Taxable: Math.round(sp.otherLtcg112Taxable),
       },
@@ -732,6 +806,88 @@ export function mergeTaxCalcIntoItdPrefill(
       ExemptionUpTo125k: Math.round(sp.ltcg112AExemptionUsed),
       TaxableEquityLTCG: Math.round(sp.ltcg112ATaxable),
     };
+  }
+
+  if (isItr2Or3) {
+    root.ScheduleVDA = {
+      ...(isPlainRecord(root.ScheduleVDA) ? root.ScheduleVDA : {}),
+      ConsdRecv: Math.round(cg.cryptoSaleValue),
+      CostAcq: Math.round(cg.cryptoAcquisitionCost),
+      NetVDAGain: Math.round(sp.cryptoTaxable),
+    };
+    root.ScheduleCFL = {
+      ...(isPlainRecord(root.ScheduleCFL) ? root.ScheduleCFL : {}),
+      CurrentYearLosses: {
+        HousePropertyLossCF: Math.round(win.losses.housePropertyLossCarryForward),
+        FnoBusinessLossCF: Math.round(win.losses.fnoLossCarryForward),
+        IntradaySpeculativeLossCF: Math.round(win.losses.intradaySpeculativeLossCarryForward),
+        STCL_CF: Math.round(win.losses.stclCarryForward),
+        LTCL_CF: Math.round(win.losses.ltclCarryForward),
+      },
+      BroughtForwardLedger: (state.cflLedger ?? []).map((entry) => ({
+        AssessmentYear: entry.assessmentYear,
+        LossHead: entry.head,
+        OriginalLoss: Math.round(entry.originalLoss),
+        SetOffPreviously: Math.round(entry.setOffPreviously),
+        RemainingCarryForward: Math.round(Math.max(0, entry.originalLoss - entry.setOffPreviously)),
+      })),
+    };
+    mergedStage6Sections.push('ScheduleVDA & ScheduleCFL');
+
+    if ((state.foreignAssets?.length ?? 0) > 0) {
+      root.ScheduleFA = {
+        TotalPeakBalanceInr: Math.round(globalSummary.totalForeignAssetsPeakInr),
+        TotalClosingBalanceInr: Math.round(globalSummary.totalForeignAssetsClosingInr),
+        TotalGrossProceedsInr: Math.round(globalSummary.totalForeignGrossProceedsInr),
+        Assets: (state.foreignAssets ?? []).map((a) => ({
+          Country: a.country,
+          Custodian: a.custodian,
+          AssetType: a.assetType,
+          Description: a.description,
+          AcquisitionDate: a.acquisitionDate,
+          PeakBalanceInr: Math.round(a.peakBalanceInr),
+          ClosingBalanceInr: Math.round(a.closingBalanceInr),
+          GrossProceedsInr: Math.round(a.grossProceedsInr),
+        })),
+      };
+      mergedStage6Sections.push('ScheduleFA');
+    }
+
+    if ((state.foreignIncome?.length ?? 0) > 0) {
+      root.ScheduleFSI = {
+        TotalForeignIncomeInr: Math.round(globalSummary.totalForeignIncomeInr),
+        TotalForeignTaxPaidInr: Math.round(globalSummary.totalForeignTaxPaidInr),
+        IncomeOutsideIndia: globalSummary.dtaaRows.map((row) => ({
+          Country: row.entry.country,
+          Head: row.entry.head,
+          GrossIncomeInr: Math.round(row.entry.grossIncomeInr),
+          ForeignTaxPaidInr: Math.round(row.entry.foreignTaxPaidInr),
+          IndianTaxOnForeignIncome: Math.round(row.indianTaxOnForeignIncome),
+          DtaaArticle: row.entry.dtaaArticle,
+        })),
+      };
+      root.ScheduleTR1 = {
+        Form67Required: globalSummary.form67Required ? 'Y' : 'N',
+        TotalTaxReliefClaimedSec90: dtaaRelief,
+      };
+      mergedStage6Sections.push('ScheduleFSI & ScheduleTR1');
+    }
+
+    if (includeScheduleAL && state.scheduleAL) {
+      root.ScheduleAL = {
+        ImmovablePropertyCost: Math.round(state.scheduleAL.immovablePropertyCost),
+        JewelleryBullion: Math.round(state.scheduleAL.jewelleryBullion),
+        VehiclesYachtsAircraft: Math.round(state.scheduleAL.vehiclesYachtsAircraft),
+        BankDepositsAndCash: Math.round(state.scheduleAL.bankDepositsAndCash),
+        SharesAndSecurities: Math.round(state.scheduleAL.sharesAndSecurities),
+        InsurancePolicies: Math.round(state.scheduleAL.insurancePolicies),
+        LoansAndAdvancesGiven: Math.round(state.scheduleAL.loansAndAdvancesGiven),
+        TotalAssets: Math.round(globalSummary.scheduleAlGrossAssets),
+        TotalLiabilities: Math.round(globalSummary.scheduleAlLiabilities),
+        NetWorth: Math.round(globalSummary.scheduleAlNetWorth),
+      };
+      mergedStage6Sections.push('ScheduleAL');
+    }
   }
 
   // Surgically merge ScheduleOS
@@ -785,18 +941,21 @@ export function mergeTaxCalcIntoItdPrefill(
       MarginalRelief87A: Math.round(win.marginalRelief87A),
       Surcharge: Math.round(win.surcharge),
       HealthEducationCess: Math.round(win.healthEducationCess),
+      Section90Relief: dtaaRelief,
       GrossTaxLiability: Math.round(win.totalTaxLiability),
     },
     TotalTaxesPaid: Math.round(win.totalTaxesPaid),
-    BalTaxPayable: Math.round(Math.max(0, win.netTaxPayable)),
-    RefundDue: Math.round(Math.max(0, -win.netTaxPayable)),
+    BalTaxPayable: Math.round(Math.max(0, win.netTaxPayable - dtaaRelief)),
+    RefundDue: Math.round(Math.max(0, dtaaRelief - win.netTaxPayable)),
   };
 
   const mergedSections = [
     'FilingStatus (Winning Regime)',
     'ScheduleS',
     'ScheduleHP',
-    ...(targetItrForm === 'ITR2' || hasCg ? ['ScheduleCGFor23 & Schedule112A'] : []),
+    ...mergedBusinessSections,
+    ...(isItr2Or3 || hasCg ? ['ScheduleCGFor23 & Schedule112A'] : []),
+    ...mergedStage6Sections,
     'ScheduleOS',
     'ScheduleVIA',
     'PartB-TI & PartB-TTI',

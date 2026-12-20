@@ -1398,37 +1398,62 @@ export function determineITRForm(
     cg.stcl === 0 &&
     cg.ltcl === 0;
 
-  const totalIncomeMax = Math.max(newRegime.totalTaxableIncome, oldRegime.totalTaxableIncome);
+  const totalIncomeForEligibility = Math.min(
+    newRegime.totalTaxableIncome,
+    oldRegime.totalTaxableIncome,
+  );
   const isNri = state.profile.residentialStatus === 'nri';
   const isHuf = state.profile.entityType === 'huf';
   const propertyCount = state.properties.length;
   const hasLottery = state.otherSources.lotteryAndGaming > 0;
+  const exceeds44ADACap = biz.grossReceipts44ADA > 75_00_000;
+  const exceeds44ADCap = biz.digitalReceipts44AD + biz.cashReceipts44AD > 3_00_00_000;
+  const hasForeignDisclosure =
+    !isNri &&
+    ((state.foreignAssets?.length ?? 0) > 0 || (state.foreignIncome?.length ?? 0) > 0);
+  const hasUnadjustedCflLoss =
+    state.cflLedger?.some((c) => c.originalLoss - c.setOffPreviously > 0) ?? false;
 
-  // ITR-3: F&O, Intraday, Regular Business Books, or Presumptive + (NRI / >₹50L / >1 HP / CG > ₹1.25L 112A)
+  // ITR-3: F&O, Intraday, Regular Business Books, or Presumptive + disqualifiers
   if (hasFno || hasIntraday || hasRegularBooks) {
     if (hasFno) reasons.push('Includes F&O (Non-Speculative Business) trading activity');
     if (hasIntraday) reasons.push('Includes Intraday Equity (Speculative Business) P&L');
     if (hasRegularBooks) reasons.push('Includes Regular Business / Profession books of accounts');
     if (hasCapitalGains) reasons.push('Also reports Capital Gains / Virtual Digital Assets');
+    if (hasForeignDisclosure) reasons.push('Foreign assets / income requires Schedule FA / FSI');
+    if (hasUnadjustedCflLoss) reasons.push('Brought-forward losses require Schedule CFL');
     return { form: 'ITR-3', reasons };
   }
 
   if (hasPresumptive) {
     const disqualifiesItr4 =
       isNri ||
-      totalIncomeMax > 50_00_000 ||
+      totalIncomeForEligibility > 50_00_000 ||
+      exceeds44ADACap ||
+      exceeds44ADCap ||
       propertyCount > 1 ||
       (hasCapitalGains && !hasOnlySmall112A) ||
-      hasLottery;
+      hasLottery ||
+      hasForeignDisclosure ||
+      hasUnadjustedCflLoss;
 
     if (disqualifiesItr4) {
       reasons.push('Presumptive business/profession income (44ADA / 44AD)');
       if (isNri) reasons.push('Non-Resident (NRI) status is ineligible for ITR-4');
-      if (totalIncomeMax > 50_00_000) reasons.push('Total income exceeds ₹50 Lakh limit for ITR-4');
+      if (totalIncomeForEligibility > 50_00_000)
+        reasons.push('Total taxable income exceeds ₹50 Lakh limit for ITR-4');
+      if (exceeds44ADACap)
+        reasons.push('Sec 44ADA gross receipts exceed ₹75 Lakh presumptive limit');
+      if (exceeds44ADCap)
+        reasons.push('Sec 44AD total turnover exceeds ₹3 Crore presumptive limit');
       if (propertyCount > 1) reasons.push('More than one House Property');
       if (hasCapitalGains && !hasOnlySmall112A)
         reasons.push('Capital Gains / VDA beyond ₹1.25L Sec 112A exemption');
       if (hasLottery) reasons.push('Lottery / Online Gaming special income');
+      if (hasForeignDisclosure)
+        reasons.push('Schedule FA / FSI foreign asset or income disclosure required');
+      if (hasUnadjustedCflLoss)
+        reasons.push('Brought-forward losses require Schedule CFL');
       return { form: 'ITR-3', reasons };
     }
 
@@ -1441,19 +1466,26 @@ export function determineITRForm(
   const disqualifiesItr1 =
     isHuf ||
     isNri ||
-    totalIncomeMax > 50_00_000 ||
+    totalIncomeForEligibility > 50_00_000 ||
     propertyCount > 1 ||
     (hasCapitalGains && !hasOnlySmall112A) ||
-    hasLottery;
+    hasLottery ||
+    hasForeignDisclosure ||
+    hasUnadjustedCflLoss;
 
   if (disqualifiesItr1) {
     if (isHuf) reasons.push('HUF entities are ineligible for ITR-1 and must file ITR-2 (when no business income)');
     if (isNri) reasons.push('Non-Resident (NRI) taxpayers must file ITR-2 (when no business income)');
-    if (totalIncomeMax > 50_00_000) reasons.push('Total taxable income exceeds ₹50 Lakh limit for ITR-1');
+    if (totalIncomeForEligibility > 50_00_000)
+      reasons.push('Total taxable income exceeds ₹50 Lakh limit for ITR-1');
     if (propertyCount > 1) reasons.push('More than one House Property');
     if (hasCapitalGains && !hasOnlySmall112A)
       reasons.push('Capital Gains (STCG / LTCG / Real Estate / Crypto VDA)');
     if (hasLottery) reasons.push('Lottery / Online Gaming / Horse Race winnings');
+    if (hasForeignDisclosure)
+      reasons.push('Schedule FA / FSI foreign asset or income disclosure required');
+    if (hasUnadjustedCflLoss)
+      reasons.push('Brought-forward losses require Schedule CFL');
     return { form: 'ITR-2', reasons };
   }
 

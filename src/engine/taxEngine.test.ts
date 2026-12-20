@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { calculateTaxes } from './taxEngine';
 import { createEmptyTaxState, DEMO_PERSONAS } from './presets';
 import { formatINR, formatINRCompact, numberToIndianWords } from '../utils/formatters';
+import { buildDraftItrJson } from '../exporters/itrExporter';
 
 test('Indian number formatting and words work accurately', () => {
   assert.equal(formatINR(12_75_000), '₹12,75,000');
@@ -189,7 +190,8 @@ test('Surcharge 15% cap on Special Capital Gains & Dividends + Surcharge Margina
   assert.equal(hniRes.oldRegime.surchargeRateCapped, 15);
 });
 
-test('All 3 Demo Personas compute cleanly with valid ITR forms and consistent breakeven analysis', () => {
+test('All 4 Demo Personas compute cleanly with valid ITR forms and consistent breakeven analysis', () => {
+  assert.equal(DEMO_PERSONAS.length, 4);
   for (const persona of DEMO_PERSONAS) {
     const res = calculateTaxes(persona.state);
     assert.ok(Number.isFinite(res.newRegime.totalTaxLiability));
@@ -207,4 +209,164 @@ test('All 3 Demo Personas compute cleanly with valid ITR forms and consistent br
   );
   const freelancerRes = calculateTaxes(DEMO_PERSONAS[2].state);
   assert.equal(freelancerRes.itr.form, 'ITR-3');
+  const consultantRes = calculateTaxes(DEMO_PERSONAS[3].state);
+  assert.equal(consultantRes.itr.form, 'ITR-4 (Sugam)');
+  assert.equal(consultantRes.newRegime.totalTaxLiability, 0);
 });
+
+test('v3.4.0 ITR-4/ITR-3 eligibility respects min winning taxable income, turnover caps, Schedule FA & CFL', () => {
+  // Pure 44AD <= ₹50L recommends ITR-4 (Sugam)
+  const adState = createEmptyTaxState();
+  adState.business.digitalReceipts44AD = 40_00_000; // 6% = 2.4L
+  const adRes = calculateTaxes(adState);
+  assert.equal(adRes.itr.form, 'ITR-4 (Sugam)');
+
+  // 44ADA > ₹75L upgrades to ITR-3
+  const capState = createEmptyTaxState();
+  capState.business.grossReceipts44ADA = 80_00_000;
+  const capRes = calculateTaxes(capState);
+  assert.equal(capRes.itr.form, 'ITR-3');
+  assert.ok(capRes.itr.reasons.some((r) => r.includes('₹75 Lakh')));
+
+  // 44AD > ₹3Cr upgrades to ITR-3
+  const adCapState = createEmptyTaxState();
+  adCapState.business.digitalReceipts44AD = 3_10_00_000;
+  const adCapRes = calculateTaxes(adCapState);
+  assert.equal(adCapRes.itr.form, 'ITR-3');
+  assert.ok(adCapRes.itr.reasons.some((r) => r.includes('₹3 Crore')));
+
+  // Salaried + Schedule FA upgrades ITR-1 to ITR-2
+  const faState = createEmptyTaxState();
+  faState.employers[0].basicDa = 12_00_000;
+  faState.foreignAssets = [
+    {
+      id: 'fa-1',
+      country: 'United States',
+      custodian: 'Morgan Stanley',
+      assetType: 'rsu',
+      description: 'US Tech RSUs',
+      acquisitionDate: '2025-05-01',
+      peakBalanceInr: 18_00_000,
+      closingBalanceInr: 15_00_000,
+      grossProceedsInr: 0,
+    },
+  ];
+  const faRes = calculateTaxes(faState);
+  assert.equal(faRes.itr.form, 'ITR-2');
+  assert.ok(faRes.itr.reasons.some((r) => r.includes('Schedule FA')));
+
+  // Salaried + unadjusted CFL loss upgrades ITR-1 to ITR-2
+  const cflState = createEmptyTaxState();
+  cflState.employers[0].basicDa = 12_00_000;
+  cflState.cflLedger = [
+    {
+      id: 'cfl-1',
+      assessmentYear: 'AY 2025-26',
+      head: 'stcl',
+      originalLoss: 1_20_000,
+      setOffPreviously: 20_000,
+    },
+  ];
+  const cflRes = calculateTaxes(cflState);
+  assert.equal(cflRes.itr.form, 'ITR-2');
+  assert.ok(cflRes.itr.reasons.some((r) => r.includes('Schedule CFL')));
+
+  // Winning/min taxable income <= ₹50L qualifies even when losing regime exceeds ₹50L
+  const minCapState = createEmptyTaxState();
+  minCapState.employers[0].basicDa = 46_00_000;
+  minCapState.employers[0].hraReceived = 10_00_000;
+  minCapState.hra = { ...minCapState.hra, enabled: true, annualRentPaid: 10_00_000, isMetro: true };
+  minCapState.deductions.sec123_80C = 1_50_000;
+  const minCapRes = calculateTaxes(minCapState);
+  assert.ok(minCapRes.oldRegime.totalTaxableIncome <= 50_00_000);
+  assert.ok(minCapRes.newRegime.totalTaxableIncome > 50_00_000);
+  assert.equal(minCapRes.itr.form, 'ITR-1 (Sahaj)');
+});
+
+test('buildDraftItrJson emits exact ITR1, ITR2, ITR3, and ITR4 root envelopes with statutory schedules', () => {
+  // ITR1
+  const itr1State = DEMO_PERSONAS[0].state;
+  const itr1Json = buildDraftItrJson(itr1State, calculateTaxes(itr1State), 'Salaried') as {
+    ITR: Record<string, Record<string, unknown>>;
+  };
+  assert.ok(itr1Json.ITR.ITR1);
+  assert.equal(itr1Json.ITR.ITR2, undefined);
+
+  // ITR2 with ScheduleFA + ScheduleFSI + ScheduleTR1 + ScheduleAL
+  const itr2State = structuredClone(DEMO_PERSONAS[1].state);
+  itr2State.foreignAssets = [
+    {
+      id: 'fa-1',
+      country: 'US',
+      custodian: 'Fidelity',
+      assetType: 'rsu',
+      description: 'RSUs',
+      acquisitionDate: '2025-04-01',
+      peakBalanceInr: 12_00_000,
+      closingBalanceInr: 10_00_000,
+      grossProceedsInr: 0,
+    },
+  ];
+  itr2State.foreignIncome = [
+    {
+      id: 'fi-1',
+      country: 'US',
+      head: 'dividend',
+      grossIncomeInr: 1_00_000,
+      foreignTaxPaidInr: 25_000,
+      dtaaArticle: 'Art 10',
+    },
+  ];
+  itr2State.scheduleAL = {
+    immovablePropertyCost: 1_50_00_000,
+    jewelleryBullion: 5_00_000,
+    vehiclesYachtsAircraft: 10_00_000,
+    bankDepositsAndCash: 20_00_000,
+    sharesAndSecurities: 40_00_000,
+    insurancePolicies: 5_00_000,
+    loansAndAdvancesGiven: 0,
+    totalLiabilities: 30_00_000,
+  };
+  const itr2Json = buildDraftItrJson(itr2State, calculateTaxes(itr2State), 'Tech') as {
+    ITR: Record<string, Record<string, unknown>>;
+  };
+  assert.ok(itr2Json.ITR.ITR2);
+  assert.ok(itr2Json.ITR.ITR2.ScheduleFA);
+  assert.ok(itr2Json.ITR.ITR2.ScheduleFSI);
+  assert.ok(itr2Json.ITR.ITR2.ScheduleTR1);
+  assert.ok(itr2Json.ITR.ITR2.ScheduleAL);
+  assert.ok(itr2Json.ITR.ITR2.ScheduleVDA);
+  assert.ok(itr2Json.ITR.ITR2.ScheduleCFL);
+  const tti2 = itr2Json.ITR.ITR2['PartB-TTI'] as { TaxPayableOnTI: { Section90Relief: number } };
+  assert.ok(tti2.TaxPayableOnTI.Section90Relief > 0);
+
+  // ITR3 with PARTA_PL & ITR3ScheduleBP
+  const itr3State = DEMO_PERSONAS[2].state;
+  const itr3Json = buildDraftItrJson(itr3State, calculateTaxes(itr3State), 'Freelancer') as {
+    ITR: Record<string, Record<string, unknown>>;
+  };
+  assert.ok(itr3Json.ITR.ITR3);
+  assert.ok(itr3Json.ITR.ITR3.PARTA_PL);
+  assert.ok(itr3Json.ITR.ITR3.ITR3ScheduleBP);
+  assert.ok(itr3Json.ITR.ITR3.ScheduleVDA);
+  const cg3 = itr3Json.ITR.ITR3.ScheduleCGFor23 as {
+    LongTermCapGain23: { RealEstateSaleConsideration: number; RealEstatePurchaseCost: number };
+  };
+  assert.equal(cg3.LongTermCapGain23.RealEstateSaleConsideration, 85_00_000);
+  assert.equal(cg3.LongTermCapGain23.RealEstatePurchaseCost, 45_00_000);
+
+  // ITR4 with ScheduleBPForITR4
+  const itr4State = DEMO_PERSONAS[3].state;
+  const itr4Json = buildDraftItrJson(itr4State, calculateTaxes(itr4State), 'Consultant') as {
+    ITR: Record<string, Record<string, unknown>>;
+  };
+  assert.ok(itr4Json.ITR.ITR4);
+  const bp4 = itr4Json.ITR.ITR4.ScheduleBPForITR4 as {
+    PersumptiveInc44ADA: { GrsReceipt: number; TotPersumptiveInc44ADA: number };
+    NetProfitFromBusiness: number;
+  };
+  assert.equal(bp4.PersumptiveInc44ADA.GrsReceipt, 24_00_000);
+  assert.equal(bp4.PersumptiveInc44ADA.TotPersumptiveInc44ADA, 12_00_000);
+  assert.equal(bp4.NetProfitFromBusiness, 12_00_000);
+});
+

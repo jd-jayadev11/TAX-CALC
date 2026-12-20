@@ -25,6 +25,7 @@ import {
   computeGlobalAssetsSummary,
   computeReconciliationReport,
 } from './engine/stage6Engine';
+import { printDocument } from './utils/printDocument';
 import {
   addVaultProfile,
   deleteVaultProfile,
@@ -193,14 +194,11 @@ export default function App() {
 
   const handlePrintFamilyPacket = () => {
     if (typeof window === 'undefined') return;
-    document.body.classList.add('print-mode-family-packet');
-    const cleanup = () => {
-      document.body.classList.remove('print-mode-family-packet');
-      window.removeEventListener('afterprint', cleanup);
-    };
-    window.addEventListener('afterprint', cleanup);
-    window.print();
-    setTimeout(cleanup, 1500);
+    printDocument(
+      'family-packet-print-root',
+      'TAX CALC. — Executive Family & HUF Tax Packet TY 2026–27',
+      'family-packet',
+    );
   };
 
   // Helper to mutate active profile's taxState cleanly (strictly no-op in Read-Only Sandbox Mode)

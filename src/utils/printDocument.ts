@@ -86,6 +86,7 @@ const PRINT_STYLESHEET = `
   .gap-6 { gap: 20px; }
   .grid { display: grid; }
   .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .md\\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .text-right { text-align: right; }
   .text-center { text-align: center; }
@@ -165,19 +166,33 @@ const PRINT_STYLESHEET = `
     break-inside: avoid;
     page-break-inside: avoid;
   }
-  .rent-receipts-print-root {
+  .rent-receipts-print-root,
+  .family-packet-print-root {
     display: block !important;
   }
+  .p-3 { padding: 10px; }
+  .p-8 { padding: 20px; }
+  .pb-4 { padding-bottom: 12px; }
+  .mt-5 { margin-top: 16px; }
+  .bg-white { background: #FFFFFF; }
+  .text-\\[24px\\] { font-size: 24px; }
+  .text-\\[11px\\] { font-size: 11px; }
+  .text-\\[9\\.5px\\] { font-size: 9.5px; }
 `;
 
-function fallbackNativePrint(target: 'computation' | 'rent-receipts') {
+export type PrintTarget = 'computation' | 'rent-receipts' | 'family-packet';
+
+function fallbackNativePrint(target: PrintTarget) {
   document.body.setAttribute('data-print-target', target);
   if (target === 'rent-receipts') {
     document.body.classList.add('print-mode-receipts');
+  } else if (target === 'family-packet') {
+    document.body.classList.add('print-mode-family-packet');
   }
   const cleanup = () => {
     document.body.removeAttribute('data-print-target');
     document.body.classList.remove('print-mode-receipts');
+    document.body.classList.remove('print-mode-family-packet');
     window.removeEventListener('afterprint', cleanup);
   };
   window.addEventListener('afterprint', cleanup);
@@ -188,7 +203,7 @@ function fallbackNativePrint(target: 'computation' | 'rent-receipts') {
 export function printDocument(
   elementId: string,
   docTitle: string,
-  target: 'computation' | 'rent-receipts' = 'computation',
+  target: PrintTarget = 'computation',
 ): void {
   const sourceEl = document.getElementById(elementId);
   if (!sourceEl) {

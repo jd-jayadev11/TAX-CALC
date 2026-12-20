@@ -23,7 +23,7 @@ export function PrintableFamilyPacket({ profiles }: PrintableFamilyPacketProps) 
   if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="family-packet-print-root" aria-hidden="true">
+    <div id="family-packet-print-root" className="family-packet-print-root" aria-hidden="true">
       <div className="p-8 font-body text-[#111827] bg-white">
         <div className="flex items-start justify-between border-b-2 border-[#111827] pb-4">
           <div>

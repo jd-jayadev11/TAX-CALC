@@ -405,4 +405,28 @@ export const DEMO_PERSONAS: DemoPersona[] = [
       },
     },
   },
+  {
+    id: 'consultant-44ada-24',
+    label: '₹24L Consultant (44ADA · ITR-4)',
+    subtitle: 'Pure Sec 44ADA ₹24L @ 50% = ₹12L taxable · ₹0 tax via Sec 156/87A (ITR-4 Sugam)',
+    state: {
+      ...createEmptyTaxState(),
+      business: {
+        grossReceipts44ADA: 24_00_000,
+        profitPercent44ADA: 50,
+        digitalReceipts44AD: 0,
+        cashReceipts44AD: 0,
+        fnoNetPnl: 0,
+        fnoExpenses: 0,
+        fnoAbsoluteTurnover: 0,
+        intradayNetPnl: 0,
+        regularBooksNetProfit: 0,
+      },
+      deductions: {
+        ...createEmptyTaxState().deductions,
+        sec123_80C: 1_50_000,
+        healthSelfFamily: 25_000,
+      },
+    },
+  },
 ];

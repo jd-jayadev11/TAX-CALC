@@ -16,6 +16,8 @@ import {
   buildDraftItrJson,
   buildSchedule112AAndAdvanceTaxCsv,
   downloadTextFile,
+  formatShortItrLabel,
+  resolveItrFormKey,
 } from '../../exporters/itrExporter';
 import { formatINR, formatPercent } from '../../utils/formatters';
 import { printDocument } from '../../utils/printDocument';
@@ -54,7 +56,8 @@ export function ComputationSheetModule({
   const readinessPct =
     checklistItems.length > 0 ? Math.round((checkedCount / checklistItems.length) * 100) : 100;
 
-  const isItr1 = itr.form.startsWith('ITR-1');
+  const formKey = resolveItrFormKey(itr.form);
+  const shortForm = formatShortItrLabel(formKey);
   const slugProfile =
     profileName
       .trim()
@@ -63,7 +66,7 @@ export function ComputationSheetModule({
 
   const handleExportDraftItrJson = () => {
     const payload = buildDraftItrJson(state, result, profileName);
-    const filename = `TAX_CALC_Draft_${isItr1 ? 'ITR1' : 'ITR2'}_${slugProfile}_TY2026_27.json`;
+    const filename = `TAX_CALC_Draft_${formKey}_${slugProfile}_TY2026_27.json`;
     downloadTextFile(filename, JSON.stringify(payload, null, 2), 'application/json');
     setExportNotice(`Exported ${filename}`);
     window.setTimeout(() => setExportNotice(null), 3500);
@@ -272,7 +275,7 @@ export function ComputationSheetModule({
               className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2 font-display text-[10px] font-bold uppercase tracking-wider leading-none text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors whitespace-nowrap"
             >
               <FileJson className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              Export Draft {isItr1 ? 'ITR-1' : 'ITR-2'} JSON
+              Export Draft {shortForm} JSON
             </button>
 
             <button
