@@ -1,6 +1,7 @@
 import React from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, ChevronUp, Scale, X } from 'lucide-react';
-import { NavTabId, RegimeResult, TaxComparisonResult } from '../engine/types';
+import { RegimeResult, TaxComparisonResult } from '../engine/types';
 import { formatINR, formatINRCompact, formatPercent } from '../utils/formatters';
 
 interface IntelligenceDockProps {
@@ -26,8 +27,12 @@ function RegimeCard({
   const surchargeAndCess = res.surcharge + res.healthEducationCess;
 
   return (
-    <div
-      className={`theme-surface flex flex-col rounded-[var(--radius-control)] border p-3 ${
+    <motion.div
+      layout
+      initial={{ opacity: 0.92, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      className={`theme-surface flex flex-col rounded-[var(--radius-control)] border p-3 transition-colors duration-200 ${
         isWinner
           ? 'border-[var(--accent)] bg-[var(--accent-soft)]/55'
           : 'border-[var(--border)] bg-[var(--bg-canvas)]/70'
@@ -37,20 +42,45 @@ function RegimeCard({
         <span className="micro-label text-[9.5px] text-[var(--text-primary)] whitespace-nowrap">
           {title}
         </span>
-        {isWinner ? (
-          <span className="font-display text-[8.5px] font-extrabold uppercase tracking-wider text-[var(--accent)] shrink-0 whitespace-nowrap">
-            BEST
-          </span>
-        ) : subTag ? (
-          <span className="font-display text-[8.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] shrink-0 whitespace-nowrap">
-            {subTag}
-          </span>
-        ) : null}
+        <AnimatePresence mode="wait" initial={false}>
+          {isWinner ? (
+            <motion.span
+              key="best"
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              transition={{ duration: 0.16 }}
+              className="font-display text-[8.5px] font-extrabold uppercase tracking-wider text-[var(--accent)] shrink-0 whitespace-nowrap"
+            >
+              BEST
+            </motion.span>
+          ) : subTag ? (
+            <motion.span
+              key="sub"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              className="font-display text-[8.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] shrink-0 whitespace-nowrap"
+            >
+              {subTag}
+            </motion.span>
+          ) : null}
+        </AnimatePresence>
       </div>
 
-      <div className="mt-1.5 font-display text-lg font-extrabold tracking-tight tabular-nums text-[var(--text-primary)]">
-        {formatINR(res.totalTaxLiability)}
-      </div>
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.div
+          key={`${title}-${Math.round(res.totalTaxLiability)}`}
+          initial={{ opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -5 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          className="mt-1.5 font-display text-lg font-extrabold tracking-tight tabular-nums text-[var(--text-primary)]"
+        >
+          {formatINR(res.totalTaxLiability)}
+        </motion.div>
+      </AnimatePresence>
 
       <div className="mt-2.5 flex flex-col gap-1 border-t border-[var(--border)] pt-2 text-[11px]">
         <div className="flex items-center justify-between gap-1.5">
@@ -67,9 +97,15 @@ function RegimeCard({
         </div>
         <div className="flex items-center justify-between gap-1.5">
           <span className="text-[var(--text-secondary)] whitespace-nowrap">Taxable</span>
-          <span className="font-semibold tabular-nums whitespace-nowrap">
+          <motion.span
+            key={`ti-${Math.round(res.totalTaxableIncome)}`}
+            initial={{ opacity: 0.55 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.18 }}
+            className="font-semibold tabular-nums whitespace-nowrap"
+          >
             {formatINRCompact(res.totalTaxableIncome)}
-          </span>
+          </motion.span>
         </div>
         <div className="flex items-center justify-between gap-1.5">
           <span className="text-[var(--text-secondary)] whitespace-nowrap">Base Tax</span>
@@ -77,14 +113,24 @@ function RegimeCard({
             {formatINRCompact(res.taxBeforeRebate)}
           </span>
         </div>
-        {totalRelief > 0 && (
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[var(--text-secondary)] whitespace-nowrap">87A Relief</span>
-            <span className="font-semibold tabular-nums text-[var(--success)] whitespace-nowrap">
-              −{formatINRCompact(totalRelief)}
-            </span>
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {totalRelief > 0 && (
+            <motion.div
+              key="relief"
+              layout
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.18 }}
+              className="flex items-center justify-between gap-1.5 overflow-hidden"
+            >
+              <span className="text-[var(--text-secondary)] whitespace-nowrap">87A Relief</span>
+              <span className="font-semibold tabular-nums text-[var(--success)] whitespace-nowrap">
+                −{formatINRCompact(totalRelief)}
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
         <div className="flex items-center justify-between gap-1.5">
           <span className="text-[var(--text-secondary)] whitespace-nowrap">Cess & Sur.</span>
           <span className="font-semibold tabular-nums whitespace-nowrap">
@@ -105,7 +151,7 @@ function RegimeCard({
           </span>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -155,7 +201,10 @@ function IntelligenceContent({
   return (
     <div className="flex flex-col gap-4">
       {/* Winner Recommendation Banner */}
-      <div className="rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-3.5 text-[var(--accent-contrast)]">
+      <motion.div
+        layout
+        className="rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-3.5 text-[var(--accent-contrast)] overflow-hidden"
+      >
         <div className="flex items-center justify-between gap-2">
           <span className="font-display text-[10px] font-bold uppercase tracking-[0.12em] opacity-85">
             Regime Verdict
@@ -164,14 +213,24 @@ function IntelligenceContent({
             {itr.form.split(' ')[0]}
           </span>
         </div>
-        <div className="mt-1 font-display text-sm font-extrabold tracking-wide tabular-nums leading-snug">
-          {bannerHeadline}
-        </div>
-        <div className="mt-1 text-[11px] opacity-85 leading-snug">{bannerSub}</div>
-      </div>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={`${recommendedRegime}-${Math.round(taxSavings)}`}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="mt-1 font-display text-sm font-extrabold tracking-wide tabular-nums leading-snug">
+              {bannerHeadline}
+            </div>
+            <div className="mt-1 text-[11px] opacity-85 leading-snug">{bannerSub}</div>
+          </motion.div>
+        </AnimatePresence>
+      </motion.div>
 
       {/* Side-by-Side Regime Cards */}
-      <div className="grid grid-cols-2 gap-2.5">
+      <motion.div layout className="grid grid-cols-2 gap-2.5">
         <RegimeCard
           title="NEW REGIME"
           subTag="DEFAULT"
@@ -183,7 +242,7 @@ function IntelligenceContent({
           res={oldRegime}
           isWinner={recommendedRegime === 'old'}
         />
-      </div>
+      </motion.div>
 
       {/* Deduction Breakeven Meter */}
       <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)]/70 p-3.5">

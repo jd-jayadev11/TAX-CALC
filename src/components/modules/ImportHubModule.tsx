@@ -23,7 +23,6 @@ import {
   createSampleForm16Preview,
   parseForm16PdfFile,
 } from '../../parsers/form16Parser';
-import { createSampleZerodhaPreview } from '../../parsers/zerodhaParser';
 import {
   applyCustomColumnMapping,
   createSampleCamsKfintechPreview,
@@ -422,7 +421,10 @@ export function ImportHubModule({
             <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
-                onClick={() => loadPreview(createSampleZerodhaPreview())}
+                onClick={async () => {
+                  const { createSampleZerodhaPreview } = await import('../../parsers/zerodhaParser');
+                  loadPreview(createSampleZerodhaPreview());
+                }}
                 className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wider leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
               >
                 ZERODHA

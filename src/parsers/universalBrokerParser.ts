@@ -1,8 +1,56 @@
-import * as XLSX from 'xlsx';
+import type * as XLSXTypes from 'xlsx';
 import { FivePeriodTuple } from '../engine/types';
 import { getPeriodIndexForDate } from '../engine/advanceTaxEngine';
 import { ExtractedFieldRow, ParsedImportPreview } from './types';
-import { normalizeExcelDate, parseZerodhaWorkbook } from './zerodhaParser';
+
+let cachedXlsxModule: typeof XLSXTypes | null = null;
+
+async function loadXlsx(): Promise<typeof XLSXTypes> {
+  if (!cachedXlsxModule) {
+    cachedXlsxModule = await import('xlsx');
+  }
+  return cachedXlsxModule;
+}
+
+/**
+ * Normalizes Excel serial dates, YYYY-MM-DD, DD-MM-YYYY, or DD/MM/YYYY into YYYY-MM-DD.
+ * Inlined here to avoid statically bundling zerodhaParser (and xlsx) into the main chunk.
+ */
+function normalizeExcelDate(val: unknown): string | null {
+  if (typeof val === 'number' && val > 25000 && val < 80000) {
+    const utcDays = Math.floor(val - 25569);
+    const d = new Date(utcDays * 86400 * 1000);
+    if (!Number.isNaN(d.getTime())) {
+      return d.toISOString().slice(0, 10);
+    }
+  }
+  if (val instanceof Date && !Number.isNaN(val.getTime())) {
+    return val.toISOString().slice(0, 10);
+  }
+  if (typeof val === 'string') {
+    const s = val.trim();
+    const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (isoMatch) {
+      return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+    }
+    const dmyMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (dmyMatch) {
+      return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, '0')}-${dmyMatch[1].padStart(2, '0')}`;
+    }
+  }
+  return null;
+}
+
+function decodeCellAddress(addr: string): { r: number; c: number } | null {
+  const m = addr.match(/^([A-Z]+)(\d+)$/i);
+  if (!m) return null;
+  let c = 0;
+  const colStr = m[1].toUpperCase();
+  for (let i = 0; i < colStr.length; i++) {
+    c = c * 26 + (colStr.charCodeAt(i) - 64);
+  }
+  return { r: Number(m[2]) - 1, c: c - 1 };
+}
 
 export type DetectedBrokerId =
   | 'zerodha'
@@ -158,8 +206,32 @@ function parseQuarterBucketIndex(val: unknown): 0 | 1 | 2 | 3 | 4 | null {
   return null;
 }
 
-function sheetToMatrix(sheet: XLSX.WorkSheet): unknown[][] {
-  return XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' }) as unknown[][];
+function sheetToMatrix(sheet: XLSXTypes.WorkSheet): unknown[][] {
+  if (cachedXlsxModule) {
+    return cachedXlsxModule.utils.sheet_to_json(sheet, {
+      header: 1,
+      raw: true,
+      defval: '',
+    }) as unknown[][];
+  }
+  // Zero-dependency fallback for synchronous detectBrokerSignature calls (e.g., unit tests)
+  const rows: unknown[][] = [];
+  for (const [key, cell] of Object.entries(sheet)) {
+    if (key.startsWith('!')) continue;
+    const pos = decodeCellAddress(key);
+    if (!pos) continue;
+    if (!rows[pos.r]) rows[pos.r] = [];
+    const val = (cell as { v?: unknown } | undefined)?.v;
+    rows[pos.r][pos.c] = val !== undefined && val !== null ? val : '';
+  }
+  const maxCols = rows.reduce((m, r) => Math.max(m, r ? r.length : 0), 0);
+  return rows.map((r) => {
+    const out = r ? [...r] : [];
+    for (let i = 0; i < maxCols; i++) {
+      if (out[i] === undefined) out[i] = '';
+    }
+    return out;
+  });
 }
 
 function findHeaderRow(matrix: unknown[][], keywords: string[], minHits = 2): number {
@@ -270,7 +342,7 @@ export function computeGrandfatheredEquityLtcg(params: {
  * Instant (<30ms) Header Signature Auto-Detector across all sheets in a workbook.
  */
 export function detectBrokerSignature(
-  workbook: XLSX.WorkBook,
+  workbook: XLSXTypes.WorkBook,
   fileName = '',
 ): DetectedBrokerId {
   const lowerFile = fileName.toLowerCase();
@@ -542,7 +614,7 @@ function buildBrokerPreview(params: {
 }
 
 function parseCamsOrKfintechWorkbook(
-  workbook: XLSX.WorkBook,
+  workbook: XLSXTypes.WorkBook,
   fileName: string,
   fileHash: string,
 ): ParsedImportPreview {
@@ -723,7 +795,7 @@ function parseCamsOrKfintechWorkbook(
 }
 
 function parseGrowwOrMultiBrokerWorkbook(
-  workbook: XLSX.WorkBook,
+  workbook: XLSXTypes.WorkBook,
   brokerId: 'groww' | 'upstox-angel-icici',
   fileName: string,
   fileHash: string,
@@ -992,6 +1064,7 @@ export async function parseUniversalBrokerBuffer(
 ): Promise<UniversalBrokerParseOutcome> {
   try {
     const fileHash = await sha256Hex(buffer);
+    const XLSX = await loadXlsx();
     const wb = XLSX.read(buffer, { type: 'array' });
     if (!wb.SheetNames.length) {
       return { status: 'error', message: 'Workbook contains no readable sheets.' };
@@ -1000,6 +1073,7 @@ export async function parseUniversalBrokerBuffer(
     const brokerId = detectBrokerSignature(wb, fileName);
 
     if (brokerId === 'zerodha') {
+      const { parseZerodhaWorkbook } = await import('./zerodhaParser');
       const zPreview = parseZerodhaWorkbook(wb, fileName);
       const hasMf = wb.SheetNames.some((s) => /mutual|mf/i.test(s));
       zPreview.detectedBroker = 'Zerodha Console';
@@ -1280,6 +1354,7 @@ export async function parseCamsKfintechPdfFile(
  * Sample CAMS / KFintech Consolidated MF CG Workbook (tests Equity 111A, Grandfathered Pre-2018 112A, Sec 50AA Debt MF, and Gold FoF >24m 12.5%).
  */
 export async function createSampleCamsKfintechPreview(): Promise<ParsedImportPreview> {
+  const XLSX = await loadXlsx();
   const wb = XLSX.utils.book_new();
   const rows = [
     ['CAMS Consolidated Mutual Fund Capital Gains Statement — FY 2026-27'],
@@ -1350,6 +1425,7 @@ export async function createSampleCamsKfintechPreview(): Promise<ParsedImportPre
  * Sample Groww Multi-Sheet Workbook (Stocks CG + F&O Tax P&L).
  */
 export async function createSampleGrowwPreview(): Promise<ParsedImportPreview> {
+  const XLSX = await loadXlsx();
   const wb = XLSX.utils.book_new();
   const stocks = [
     ['Groww Capital Gains Statement — Stocks'],

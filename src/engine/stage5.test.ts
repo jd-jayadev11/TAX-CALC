@@ -11,6 +11,7 @@ import {
   BRIDGE_MAGIC,
   buildItdMirrorSteps,
   buildSignedAutofillPayload,
+  parseNormalizedIntegerReadback,
   verifySignedPayload,
 } from '../extension/autofillEngine';
 import { buildExtensionPackageFiles } from '../extension/extensionPackager';
@@ -136,6 +137,50 @@ describe('Stage 5: Signed Autofill Payload, Integrity Checksum & 5-Step ITD Mirr
       assert.match(f.rawValue, /^-?\d+$/, `Expected pure integer for ${f.id}, got ${f.rawValue}`);
     }
   });
+
+  it('includes Business/44ADA/44AD/F&O schedule in payload, mirror steps, and normalizes masked readback values', () => {
+    const st = createEmptyTaxState();
+    st.business.grossReceipts44ADA = 2_400_000;
+    st.business.profitPercent44ADA = 55;
+    st.business.digitalReceipts44AD = 3_000_000;
+    st.business.cashReceipts44AD = 500_000;
+    st.business.fnoNetPnl = 180_000;
+    st.business.fnoExpenses = 15_000;
+    st.business.intradayNetPnl = 45_000;
+    st.business.regularBooksNetProfit = 120_000;
+
+    const result = calculateTaxes(st);
+    const payload = buildSignedAutofillPayload(st, result, 'CONSULTANT');
+
+    assert.equal(payload.schedules.business.active, true);
+    assert.equal(payload.schedules.business.grossReceipts44ADA, 2_400_000);
+    assert.equal(payload.schedules.business.deemedProfit44ADA, 1_320_000);
+    assert.equal(payload.schedules.business.digitalTurnover44AD, 3_000_000);
+    assert.equal(payload.schedules.business.cashTurnover44AD, 500_000);
+    assert.equal(payload.schedules.business.fnoNetProfit, 165_000);
+    assert.equal(payload.schedules.business.intradaySpeculativeProfit, 45_000);
+    assert.equal(payload.schedules.business.regularBooksProfit, 120_000);
+    assert.ok(payload.schedules.business.netBusinessIncome > 0);
+    assert.equal(verifySignedPayload(payload).ok, true);
+
+    const steps = buildItdMirrorSteps(st, result, 'CONSULTANT');
+    const step2Ids = steps[1].fields.map((f) => f.id);
+    assert.ok(step2Ids.includes('s2-bp-44ada-gross'));
+    assert.ok(step2Ids.includes('s2-bp-44ada-profit'));
+    assert.ok(step2Ids.includes('s2-bp-44ad-digital'));
+    assert.ok(step2Ids.includes('s2-bp-44ad-cash'));
+    assert.ok(step2Ids.includes('s2-bp-44ad-profit'));
+    assert.ok(step2Ids.includes('s2-bp-fno'));
+    assert.ok(step2Ids.includes('s2-bp-intraday'));
+    assert.ok(step2Ids.includes('s2-bp-regular'));
+
+    // Angular masked currency readback normalization
+    assert.equal(parseNormalizedIntegerReadback('₹ 12,34,567.00'), 1234567);
+    assert.equal(parseNormalizedIntegerReadback('1,50,000'), 150000);
+    assert.equal(parseNormalizedIntegerReadback('-42,300.00'), -42300);
+    assert.equal(parseNormalizedIntegerReadback('0.00'), 0);
+    assert.equal(parseNormalizedIntegerReadback('   '), null);
+  });
 });
 
 describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager', () => {
@@ -153,24 +198,35 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.ok(paths.includes('tax-calc-itd-autofill/contentScript.js'));
     assert.ok(paths.includes('tax-calc-itd-autofill/README_INSTALL.txt'));
 
-    // Verify Manifest V3 schema & scoped permissions
+    // Verify Manifest V3 schema, v1.2.0 version & scoped permissions
     const manifestEntry = files.find((f) => f.path.endsWith('manifest.json'))!;
     const manifest = JSON.parse(String(manifestEntry.content)) as {
       manifest_version: number;
+      version: string;
       permissions: string[];
       host_permissions: string[];
     };
     assert.equal(manifest.manifest_version, 3);
+    assert.equal(manifest.version, '1.2.0');
     assert.deepEqual(manifest.permissions, ['activeTab', 'scripting', 'storage', 'clipboardRead']);
     assert.ok(manifest.host_permissions.includes('https://eportal.incometax.gov.in/*'));
     assert.ok(!manifest.host_permissions.includes('<all_urls>'));
 
-    // Security check: zero innerHTML sinks in extension JS files
+    // Security & v1.2 capability checks in extension JS files
     const popupJs = String(files.find((f) => f.path.endsWith('popup.js'))!.content);
     const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
     assert.equal(popupJs.includes('innerHTML'), false);
     assert.equal(contentJs.includes('innerHTML'), false);
     assert.equal(contentJs.includes('event.origin !== window.location.origin'), true);
+    assert.equal(popupJs.includes('tax-calc-live-bridge-payload'), true);
+    assert.equal(popupJs.includes('chrome.scripting.executeScript'), true);
+    assert.equal(contentJs.includes('attachShadow'), true);
+    assert.equal(contentJs.includes('Fill ->'), true);
+    assert.equal(contentJs.includes('mat-select'), true);
+    assert.equal(contentJs.includes('bpGrossReceipts44ADA'), true);
+    assert.equal(contentJs.includes('FILLED ON THIS SCREEN'), true);
+    assert.equal(contentJs.includes('QUEUED OTHER'), true);
+    assert.equal(contentJs.includes('UNSAFE_BUTTON_WORDS'), true);
 
     // Verify PKWARE Local Header, Central Directory, and EOCD signatures in built ZIP
     const zipBytes = buildZipArchive(files);

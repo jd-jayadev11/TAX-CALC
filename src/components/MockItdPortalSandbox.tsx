@@ -42,6 +42,13 @@ interface SandboxFormValues {
   hpGrossRent: string;
   hpMunicipalTax: string;
   hpInterest24b: string;
+  bpGrossReceipts44ADA: string;
+  bpDeemedProfit44ADA: string;
+  bpDigitalTurnover44AD: string;
+  bpCashTurnover44AD: string;
+  bpFnoNetProfit: string;
+  bpIntradayProfit: string;
+  bpRegularProfit: string;
   cgStcg111A: string;
   cgLtcg112A: string;
   cgOtherLtcg112: string;
@@ -72,6 +79,13 @@ const EMPTY_FORM: SandboxFormValues = {
   hpGrossRent: '',
   hpMunicipalTax: '',
   hpInterest24b: '',
+  bpGrossReceipts44ADA: '',
+  bpDeemedProfit44ADA: '',
+  bpDigitalTurnover44AD: '',
+  bpCashTurnover44AD: '',
+  bpFnoNetProfit: '',
+  bpIntradayProfit: '',
+  bpRegularProfit: '',
   cgStcg111A: '',
   cgLtcg112A: '',
   cgOtherLtcg112: '',
@@ -106,6 +120,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
     regime: true,
     salary: true,
     houseProperty: false,
+    business: false,
     capitalGains: false,
     otherSources: false,
     deductionsVIA: false,
@@ -156,6 +171,14 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
     const nav = Math.max(0, toNum(form.hpGrossRent) - toNum(form.hpMunicipalTax));
     const netHp = nav - Math.round(nav * 0.3) - toNum(form.hpInterest24b);
 
+    const netBusiness =
+      toNum(form.bpDeemedProfit44ADA) +
+      Math.round(toNum(form.bpDigitalTurnover44AD) * 0.06) +
+      Math.round(toNum(form.bpCashTurnover44AD) * 0.08) +
+      toNum(form.bpFnoNetProfit) +
+      toNum(form.bpIntradayProfit) +
+      toNum(form.bpRegularProfit);
+
     const totalCg =
       toNum(form.cgStcg111A) +
       toNum(form.cgLtcg112A) +
@@ -187,6 +210,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
       stdDed,
       netSalary,
       netHp,
+      netBusiness,
       totalCg,
       totalOs,
       totalVia,
@@ -243,6 +267,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
       regime: true,
       salary: true,
       houseProperty: false,
+      business: false,
       capitalGains: false,
       otherSources: false,
       deductionsVIA: false,
@@ -254,7 +279,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
     <div className="space-y-4">
       {/* Sandbox Action Bar */}
       <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+        <div className="flex flex-col gap-3">
           <div className="min-w-0">
             <div className="micro-label text-[10px] text-[var(--accent)]">
               SIMULATED eportal.incometax.gov.in FORM · REACT CONTROLLED INPUTS
@@ -268,7 +293,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2 w-full">
             <button
               type="button"
               onClick={() => void handleRunSimulation(false)}
@@ -333,9 +358,12 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
                     : 'ACTION REQUIRED / VERIFICATION SUMMARY HUD'}
                 </div>
                 <div className="mt-0.5 font-display text-[14px] font-extrabold text-[var(--text-primary)] tabular-nums">
-                  {report.verifiedCount}/{report.totalTargetCount}{' '}
-                  {report.mode === 'dry-run' ? 'Fields Matched' : 'Fields Verified'} ·{' '}
+                  {report.verifiedOnScreen}/{report.totalTargetCount}{' '}
+                  {report.mode === 'dry-run' ? 'Fields Matched' : 'Verified On Screen'} ·{' '}
                   {report.errorCount} Errors
+                  {report.queuedOtherScreens > 0
+                    ? ` · ${report.queuedOtherScreens} Other Screens`
+                    : ''}
                   {report.actionRequiredCount > 0
                     ? ` · ${report.actionRequiredCount} Action Required`
                     : ''}
@@ -589,6 +617,63 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
           </div>
         </SandboxAccordion>
 
+        {/* Accordion 3B: Schedule BP / 44ADA / 44AD */}
+        <SandboxAccordion
+          scheduleKey="business"
+          title="Schedule BP / 44ADA / 44AD — Business & Profession"
+          subtitle={`Net BP/F&O: ${formatINR(totals.netBusiness)}`}
+          open={openSchedules.business}
+          onToggle={() => toggleSchedule('business')}
+        >
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <SandboxInputRow
+              label="Gross Receipts u/s 44ADA"
+              fieldKey="bpGrossReceipts44ADA"
+              value={form.bpGrossReceipts44ADA}
+              onChange={(v) => setField('bpGrossReceipts44ADA', v)}
+            />
+            <SandboxInputRow
+              label="Presumptive Income u/s 44ADA"
+              fieldKey="bpDeemedProfit44ADA"
+              value={form.bpDeemedProfit44ADA}
+              onChange={(v) => setField('bpDeemedProfit44ADA', v)}
+            />
+            <SandboxInputRow
+              label="6% Digital Turnover 44AD"
+              fieldKey="bpDigitalTurnover44AD"
+              value={form.bpDigitalTurnover44AD}
+              onChange={(v) => setField('bpDigitalTurnover44AD', v)}
+            />
+            <SandboxInputRow
+              label="8% Other Turnover 44AD"
+              fieldKey="bpCashTurnover44AD"
+              value={form.bpCashTurnover44AD}
+              onChange={(v) => setField('bpCashTurnover44AD', v)}
+            />
+            <SandboxInputRow
+              label="F&O / Non-Speculative Profit"
+              fieldKey="bpFnoNetProfit"
+              value={form.bpFnoNetProfit}
+              onChange={(v) => setField('bpFnoNetProfit', v)}
+            />
+            <SandboxInputRow
+              label="Speculative Activity / Intraday"
+              fieldKey="bpIntradayProfit"
+              value={form.bpIntradayProfit}
+              onChange={(v) => setField('bpIntradayProfit', v)}
+            />
+            <SandboxInputRow
+              label="Regular Books Net Profit"
+              fieldKey="bpRegularProfit"
+              value={form.bpRegularProfit}
+              onChange={(v) => setField('bpRegularProfit', v)}
+            />
+          </div>
+          <div className="mt-3">
+            <ReadOnlyTotalBox label="Auto: Net Business / F&O Income" amount={totals.netBusiness} highlight />
+          </div>
+        </SandboxAccordion>
+
         {/* Accordion 4: Schedule CG */}
         <SandboxAccordion
           scheduleKey="capitalGains"
@@ -770,7 +855,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="micro-label text-[10px] text-[var(--text-secondary)]">
-                POST-WRITE 50MS READBACK VERIFICATION
+                POST-WRITE 60MS READBACK VERIFICATION
               </div>
               <h4 className="font-display text-[13.5px] font-bold text-[var(--text-primary)]">
                 Autofill Audit Ledger ({report.entries.length} Targeted Fields)

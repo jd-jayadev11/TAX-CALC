@@ -358,3 +358,11 @@ th,
     display: none;
   }
 }
+
+button,
+a,
+input,
+select,
+summary {
+  touch-action: manipulation;
+}

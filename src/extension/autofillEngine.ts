@@ -33,6 +33,18 @@ export interface SignedAutofillPayload {
       homeLoanInterest24b: number;
       netHp: number;
     };
+    business: {
+      active: boolean;
+      grossReceipts44ADA: number;
+      deemedProfit44ADA: number;
+      digitalTurnover44AD: number;
+      cashTurnover44AD: number;
+      deemedProfit44AD: number;
+      fnoNetProfit: number;
+      intradaySpeculativeProfit: number;
+      regularBooksProfit: number;
+      netBusinessIncome: number;
+    };
     capitalGains: {
       active: boolean;
       stcg111A: number;
@@ -107,6 +119,7 @@ export type AutofillScheduleKey =
   | 'regime'
   | 'salary'
   | 'houseProperty'
+  | 'business'
   | 'capitalGains'
   | 'otherSources'
   | 'deductionsVIA'
@@ -121,6 +134,7 @@ export interface AutofillEntryResult {
   status: 'verified' | 'dry-run-match' | 'action-required' | 'mismatch';
   tier: 'Tier 1 (Key)' | 'Tier 2 (Label)' | 'Dropdown+Input' | 'Radio' | 'Unresolved';
   message: string;
+  onActiveScreen?: boolean;
 }
 
 export interface UndoSnapshotEntry {
@@ -133,6 +147,8 @@ export interface UndoSnapshotEntry {
 export interface AutofillRunReport {
   mode: 'live' | 'dry-run';
   verifiedCount: number;
+  verifiedOnScreen: number;
+  queuedOtherScreens: number;
   totalTargetCount: number;
   errorCount: number;
   actionRequiredCount: number;
@@ -255,6 +271,26 @@ export function buildSignedAutofillPayload(
     state.properties.length > 0 &&
     (grossRent > 0 || homeLoanInterest24b > 0 || win.housePropertyNet !== 0);
 
+  const grossReceipts44ADA = Math.round(state.business.grossReceipts44ADA);
+  const deemedProfit44ADA = Math.round(win.business44ADA);
+  const digitalTurnover44AD = Math.round(state.business.digitalReceipts44AD);
+  const cashTurnover44AD = Math.round(state.business.cashReceipts44AD);
+  const deemedProfit44AD = Math.round(win.business44AD);
+  const fnoNetProfit = Math.round(win.businessFnoNet);
+  const intradaySpeculativeProfit = Math.round(win.businessIntradayNet);
+  const regularBooksProfit = Math.round(win.businessRegularNet);
+  const netBusinessIncome = Math.round(win.businessTotalNet);
+  const businessActive =
+    grossReceipts44ADA > 0 ||
+    digitalTurnover44AD > 0 ||
+    cashTurnover44AD > 0 ||
+    deemedProfit44ADA > 0 ||
+    deemedProfit44AD > 0 ||
+    fnoNetProfit !== 0 ||
+    intradaySpeculativeProfit !== 0 ||
+    regularBooksProfit !== 0 ||
+    netBusinessIncome !== 0;
+
   const cgActive =
     sp.stcg111ATaxable > 0 ||
     sp.ltcg112ANetBeforeExemption > 0 ||
@@ -292,6 +328,7 @@ export function buildSignedAutofillPayload(
   const activeScheduleCount = [
     salaryActive,
     hpActive,
+    businessActive,
     cgActive,
     osActive,
     viaActive,
@@ -326,6 +363,18 @@ export function buildSignedAutofillPayload(
         municipalTaxes,
         homeLoanInterest24b,
         netHp: Math.round(win.housePropertyNet),
+      },
+      business: {
+        active: businessActive,
+        grossReceipts44ADA,
+        deemedProfit44ADA,
+        digitalTurnover44AD,
+        cashTurnover44AD,
+        deemedProfit44AD,
+        fnoNetProfit,
+        intradaySpeculativeProfit,
+        regularBooksProfit,
+        netBusinessIncome,
       },
       capitalGains: {
         active: cgActive,
@@ -413,8 +462,16 @@ export function buildItdMirrorSteps(
   profileName: string,
 ): ItdMirrorStep[] {
   const payload = buildSignedAutofillPayload(state, result, profileName);
-  const { salary, houseProperty, capitalGains, otherSources, deductionsVIA, taxesPaid, reconciliation } =
-    payload.schedules;
+  const {
+    salary,
+    houseProperty,
+    business,
+    capitalGains,
+    otherSources,
+    deductionsVIA,
+    taxesPaid,
+    reconciliation,
+  } = payload.schedules;
 
   // Step 1: Personal & Regime Selection (Mandatory confirmations)
   const step1Fields: ItdMirrorField[] = [
@@ -535,6 +592,81 @@ export function buildItdMirrorSteps(
           'Interest Payable on Borrowed Capital u/s 24(b)',
           'Schedule HP · 24(b)',
           houseProperty.homeLoanInterest24b,
+        ),
+      );
+  }
+
+  if (business.active) {
+    if (business.grossReceipts44ADA > 0)
+      step2Fields.push(
+        numericRow(
+          's2-bp-44ada-gross',
+          'Gross Receipts u/s 44ADA (Professionals)',
+          'Sec 58 / 44ADA',
+          business.grossReceipts44ADA,
+        ),
+      );
+    if (business.deemedProfit44ADA > 0)
+      step2Fields.push(
+        numericRow(
+          's2-bp-44ada-profit',
+          'Presumptive Income u/s 44ADA (Deemed Profit)',
+          'Sec 58 / 44ADA',
+          business.deemedProfit44ADA,
+        ),
+      );
+    if (business.digitalTurnover44AD > 0)
+      step2Fields.push(
+        numericRow(
+          's2-bp-44ad-digital',
+          '6% Digital Turnover u/s 44AD (Non-Cash)',
+          'Sec 58 / 44AD',
+          business.digitalTurnover44AD,
+        ),
+      );
+    if (business.cashTurnover44AD > 0)
+      step2Fields.push(
+        numericRow(
+          's2-bp-44ad-cash',
+          '8% Other / Cash Turnover u/s 44AD',
+          'Sec 58 / 44AD',
+          business.cashTurnover44AD,
+        ),
+      );
+    if (business.deemedProfit44AD > 0)
+      step2Fields.push(
+        numericRow(
+          's2-bp-44ad-profit',
+          'Presumptive Income u/s 44AD (Deemed Profit)',
+          'Sec 58 / 44AD',
+          business.deemedProfit44AD,
+        ),
+      );
+    if (business.fnoNetProfit !== 0)
+      step2Fields.push(
+        numericRow(
+          's2-bp-fno',
+          'F&O / Non-Speculative Business Profit (or Loss)',
+          'Schedule BP · F&O',
+          business.fnoNetProfit,
+        ),
+      );
+    if (business.intradaySpeculativeProfit !== 0)
+      step2Fields.push(
+        numericRow(
+          's2-bp-intraday',
+          'Speculative Activity / Intraday Equity Profit',
+          'Schedule BP · Spec.',
+          business.intradaySpeculativeProfit,
+        ),
+      );
+    if (business.regularBooksProfit !== 0)
+      step2Fields.push(
+        numericRow(
+          's2-bp-regular',
+          'Regular Books Net Profit (P&L Before Tax)',
+          'Schedule BP',
+          business.regularBooksProfit,
         ),
       );
   }
@@ -716,8 +848,8 @@ export function buildItdMirrorSteps(
     {
       stepNumber: 2,
       id: 'step-2-gti',
-      title: '2. Gross Total Income [Salary, HP, CG, OS]',
-      portalPath: 'Schedule S · Schedule HP · Schedule CG/112A · Schedule OS',
+      title: '2. Gross Total Income [Salary, HP, BP, CG, OS]',
+      portalPath: 'Schedule S · Schedule HP · Schedule BP / 44ADA / 44AD · Schedule CG/112A · Schedule OS',
       fields: step2Fields.length > 0 ? step2Fields : [numericRow('s2-zero', 'Gross Total Income', 'Part B-TI', 0)],
     },
     {
@@ -754,11 +886,24 @@ function normalizeLabel(text: string): string {
   return text.toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * Comma- and decimal-safe readback normalizer for Angular Material / ITD rupee inputs
+ * (e.g. "12,50,000.00" or "₹ 12,50,000" -> 1250000).
+ */
+export function parseNormalizedIntegerReadback(rawValue: string): number | null {
+  const cleaned = String(rawValue ?? '').replace(/[₹,\s]/g, '');
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  if (!Number.isFinite(num)) return null;
+  return Math.round(num);
+}
+
 function isEditableVisibleInput(el: Element | null): el is HTMLInputElement {
   if (!el || el.tagName !== 'INPUT') return false;
   const input = el as HTMLInputElement;
   if (input.disabled || input.readOnly) return false;
   if (input.type === 'hidden') return false;
+  if (input.type === 'radio' || input.type === 'checkbox') return true;
   if (typeof window !== 'undefined') {
     const style = window.getComputedStyle(input);
     if (style.display === 'none' || style.visibility === 'hidden') return false;
@@ -767,16 +912,28 @@ function isEditableVisibleInput(el: Element | null): el is HTMLInputElement {
 }
 
 /**
- * Sets value on an Angular Reactive Form or React controlled `<input>` using the native
- * HTMLInputElement prototype setter and dispatches bubbling input/change/blur events.
+ * Sets value on an Angular Reactive Form / Mask / React controlled `<input>` using the
+ * native HTMLInputElement prototype setter and full keyboard + InputEvent + change + blur cascade.
  */
 export function setReactiveInputValue(el: HTMLInputElement, rawValue: number | string): void {
   if (typeof el.scrollIntoView === 'function') {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
   el.focus();
-  const formatted =
-    typeof rawValue === 'number' ? String(Math.round(rawValue)) : String(rawValue);
+  el.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
+
+  const trimmedRaw = typeof rawValue === 'string' ? rawValue.trim() : String(rawValue);
+  let formatted = trimmedRaw;
+  if (typeof rawValue === 'number' && Number.isFinite(rawValue)) {
+    formatted = String(Math.round(rawValue));
+  } else if (trimmedRaw !== '') {
+    const maybeNum = parseNormalizedIntegerReadback(trimmedRaw);
+    if (maybeNum !== null && /^[-+]?[₹,\s\d]+(\.\d+)?$/.test(trimmedRaw)) {
+      formatted = String(maybeNum);
+    }
+  }
+
+  el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: '0' }));
   const nativeSetter = Object.getOwnPropertyDescriptor(
     window.HTMLInputElement.prototype,
     'value',
@@ -786,9 +943,21 @@ export function setReactiveInputValue(el: HTMLInputElement, rawValue: number | s
   } else {
     el.value = formatted;
   }
-  el.dispatchEvent(new Event('input', { bubbles: true }));
+  if (typeof InputEvent !== 'undefined') {
+    el.dispatchEvent(
+      new InputEvent('input', {
+        bubbles: true,
+        cancelable: true,
+        inputType: 'insertText',
+        data: formatted,
+      }),
+    );
+  } else {
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: '0' }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
-  el.dispatchEvent(new Event('blur', { bubbles: true }));
+  el.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
 }
 
 export function setReactiveSelectValue(el: HTMLSelectElement, code: string): boolean {
@@ -811,8 +980,72 @@ export function setReactiveSelectValue(el: HTMLSelectElement, code: string): boo
   }
   el.dispatchEvent(new Event('input', { bubbles: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
-  el.dispatchEvent(new Event('blur', { bubbles: true }));
+  el.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
   return el.value === matchingOption.value;
+}
+
+async function setMaterialSelectValue(
+  triggerEl: HTMLElement,
+  code: string,
+): Promise<boolean> {
+  const targetNorm = normalizeLabel(code);
+  triggerEl.click();
+
+  const option = await new Promise<HTMLElement | null>((resolve) => {
+    const findOption = () => {
+      const options = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '.cdk-overlay-container mat-option, .cdk-overlay-container [role="option"], [role="listbox"] [role="option"]',
+        ),
+      );
+      return (
+        options.find((opt) => normalizeLabel(opt.textContent ?? '').includes(targetNorm)) ?? null
+      );
+    };
+    const immediate = findOption();
+    if (immediate) {
+      resolve(immediate);
+      return;
+    }
+    const observer = new MutationObserver(() => {
+      const found = findOption();
+      if (found) {
+        observer.disconnect();
+        resolve(found);
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    setTimeout(() => {
+      observer.disconnect();
+      resolve(findOption());
+    }, 180);
+  });
+
+  if (!option) return false;
+  option.click();
+  await sleep(50);
+  return true;
+}
+
+function isRadioChecked(el: HTMLInputElement): boolean {
+  if (el.checked) return true;
+  const matRadio = el.closest('mat-radio-button, .mdc-radio');
+  if (
+    matRadio &&
+    (matRadio.classList.contains('mat-radio-checked') ||
+      matRadio.classList.contains('mdc-radio--checked'))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function clickRadioTarget(el: HTMLInputElement): void {
+  const target = el.closest<HTMLElement>('mat-radio-button, .mdc-form-field, label') ?? el;
+  target.click();
+  if (!isRadioChecked(el)) {
+    el.click();
+  }
 }
 
 function resolveTargetInput(
@@ -820,7 +1053,7 @@ function resolveTargetInput(
   tier1Keys: string[],
   tier2Labels: string[],
 ): { input: HTMLInputElement; tier: 'Tier 1 (Key)' | 'Tier 2 (Label)' } | null {
-  // Tier 1: Explicit formcontrolname / data-itd-field / id / name dictionary keys
+  // Tier 1: Explicit formcontrolname / data-itd-field / name / id / aria-label dictionary keys
   for (const key of tier1Keys) {
     const escaped = key.replace(/"/g, '\\"');
     const selectors = [
@@ -828,28 +1061,41 @@ function resolveTargetInput(
       `input[data-itd-field="${escaped}"]`,
       `input[name="${escaped}"]`,
       `input[id="${escaped}"]`,
+      `input[aria-label*="${escaped}" i]`,
     ];
     for (const sel of selectors) {
       const candidate = scopeRoot.querySelector(sel);
-      if (isEditableVisibleInput(candidate)) {
+      if (isEditableVisibleInput(candidate) && candidate.type !== 'radio' && candidate.type !== 'checkbox') {
         return { input: candidate, tier: 'Tier 1 (Key)' };
       }
     }
   }
 
-  // Tier 2: Exact normalized statutory label text matched to visible non-readonly input in same row
-  const rows = Array.from(
-    scopeRoot.querySelectorAll('[data-itd-row], .itd-field-row, tr, label'),
+  // Tier 2: Smallest matching container with strictly 1 visible editable non-readonly input
+  const containers = Array.from(
+    scopeRoot.querySelectorAll<HTMLElement>(
+      'mat-form-field, [data-itd-row], .itd-field-row, tr, .form-group, .row, .card-body, label',
+    ),
   );
   for (const labelNeedle of tier2Labels) {
     const normNeedle = normalizeLabel(labelNeedle);
-    for (const row of rows) {
-      const rowText = normalizeLabel(row.textContent ?? '');
-      if (!rowText.includes(normNeedle)) continue;
-      const inputs = Array.from(row.querySelectorAll('input')).filter(isEditableVisibleInput);
+    let bestMatch: { input: HTMLInputElement; score: number } | null = null;
+    for (const container of containers) {
+      const text = normalizeLabel(container.textContent ?? '');
+      if (!text.includes(normNeedle)) continue;
+      const inputs = Array.from(container.querySelectorAll('input')).filter(
+        (el): el is HTMLInputElement =>
+          isEditableVisibleInput(el) && el.type !== 'radio' && el.type !== 'checkbox',
+      );
       if (inputs.length === 1) {
-        return { input: inputs[0], tier: 'Tier 2 (Label)' };
+        const score = text.length;
+        if (!bestMatch || score < bestMatch.score) {
+          bestMatch = { input: inputs[0], score };
+        }
       }
+    }
+    if (bestMatch) {
+      return { input: bestMatch.input, tier: 'Tier 2 (Label)' };
     }
   }
 
@@ -937,8 +1183,15 @@ interface InternalFieldSpec {
 }
 
 function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFieldSpec[] {
-  const { salary, houseProperty, capitalGains, otherSources, deductionsVIA, taxesPaid } =
-    payload.schedules;
+  const {
+    salary,
+    houseProperty,
+    business,
+    capitalGains,
+    otherSources,
+    deductionsVIA,
+    taxesPaid,
+  } = payload.schedules;
   const specs: InternalFieldSpec[] = [
     {
       id: 'regime-opt-out',
@@ -1046,6 +1299,79 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         value: houseProperty.homeLoanInterest24b,
         tier1Keys: ['hpInterest24b', 'interestPayable24b'],
         tier2Labels: ['24(b)', 'interest payable on borrowed capital'],
+      });
+  }
+
+  if (business && business.active) {
+    if (business.grossReceipts44ADA > 0)
+      specs.push({
+        id: 'bp-44ada-gross',
+        scheduleKey: 'business',
+        label: 'Gross Receipts u/s 44ADA',
+        kind: 'number',
+        value: business.grossReceipts44ADA,
+        tier1Keys: ['bpGrossReceipts44ADA', 'grossReceipts44ADA', 'totalGrossReceipts44ADA'],
+        tier2Labels: ['gross receipts u/s 44ada', 'gross receipts 44ada'],
+      });
+    if (business.deemedProfit44ADA > 0)
+      specs.push({
+        id: 'bp-44ada-profit',
+        scheduleKey: 'business',
+        label: 'Presumptive Income u/s 44ADA',
+        kind: 'number',
+        value: business.deemedProfit44ADA,
+        tier1Keys: ['bpDeemedProfit44ADA', 'deemedProfit44ADA', 'presumptiveIncome44ADA'],
+        tier2Labels: ['presumptive income u/s 44ada', 'deemed profit 44ada'],
+      });
+    if (business.digitalTurnover44AD > 0)
+      specs.push({
+        id: 'bp-44ad-digital',
+        scheduleKey: 'business',
+        label: '6% Digital Turnover u/s 44AD',
+        kind: 'number',
+        value: business.digitalTurnover44AD,
+        tier1Keys: ['bpDigitalTurnover44AD', 'digitalTurnover44AD', 'digitalReceipts44AD'],
+        tier2Labels: ['6% digital turnover 44ad', 'digital turnover u/s 44ad'],
+      });
+    if (business.cashTurnover44AD > 0)
+      specs.push({
+        id: 'bp-44ad-cash',
+        scheduleKey: 'business',
+        label: '8% Other Turnover u/s 44AD',
+        kind: 'number',
+        value: business.cashTurnover44AD,
+        tier1Keys: ['bpCashTurnover44AD', 'cashTurnover44AD', 'cashReceipts44AD'],
+        tier2Labels: ['8% other turnover 44ad', 'cash turnover u/s 44ad'],
+      });
+    if (business.fnoNetProfit !== 0)
+      specs.push({
+        id: 'bp-fno',
+        scheduleKey: 'business',
+        label: 'F&O / Non-Speculative Profit',
+        kind: 'number',
+        value: business.fnoNetProfit,
+        tier1Keys: ['bpFnoNetProfit', 'fnoNetProfit', 'nonSpeculativeProfit'],
+        tier2Labels: ['f&o / non-speculative profit', 'non-speculative business'],
+      });
+    if (business.intradaySpeculativeProfit !== 0)
+      specs.push({
+        id: 'bp-intraday',
+        scheduleKey: 'business',
+        label: 'Speculative Activity / Intraday',
+        kind: 'number',
+        value: business.intradaySpeculativeProfit,
+        tier1Keys: ['bpIntradayProfit', 'intradaySpeculativeProfit', 'speculativeProfit'],
+        tier2Labels: ['speculative activity / intraday', 'speculative business'],
+      });
+    if (business.regularBooksProfit !== 0)
+      specs.push({
+        id: 'bp-regular',
+        scheduleKey: 'business',
+        label: 'Regular Books Net Profit',
+        kind: 'number',
+        value: business.regularBooksProfit,
+        tier1Keys: ['bpRegularProfit', 'regularBooksProfit', 'profitBeforeTaxBP'],
+        tier2Labels: ['regular books net profit', 'profit before tax bp'],
       });
   }
 
@@ -1254,23 +1580,61 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
   return specs;
 }
 
+const UNSAFE_BUTTON_WORDS = /\b(delete|cancel|back|submit|remove|reset|proceed to e-verify)\b/i;
+
 async function ensureScheduleExpanded(
   containerRoot: HTMLElement,
   scheduleKey: AutofillScheduleKey,
-): Promise<HTMLElement> {
+): Promise<{ scope: HTMLElement; schedulePresent: boolean }> {
   const section = containerRoot.querySelector<HTMLElement>(
     `[data-itd-schedule="${scheduleKey}"]`,
   );
-  if (!section) return containerRoot;
+  if (!section) {
+    return { scope: containerRoot, schedulePresent: false };
+  }
 
-  const toggleBtn = section.querySelector<HTMLButtonElement>(
-    'button[aria-expanded="false"]',
+  const toggleBtn = section.querySelector<HTMLElement>(
+    'button[aria-expanded="false"], mat-expansion-panel-header[aria-expanded="false"]',
   );
   if (toggleBtn) {
     toggleBtn.click();
-    await sleep(40);
+    await sleep(50);
   }
-  return section;
+
+  // Live ITD read-only summary card gate: safely click "Edit" if no editable inputs are mounted yet
+  const editableInputs = Array.from(section.querySelectorAll('input')).filter(
+    (el): el is HTMLInputElement => isEditableVisibleInput(el) && el.type !== 'radio',
+  );
+  if (editableInputs.length === 0 && scheduleKey !== 'regime') {
+    const editBtn = Array.from(section.querySelectorAll<HTMLButtonElement>('button')).find(
+      (btn) => {
+        const txt = normalizeLabel(btn.textContent ?? '');
+        if (!txt || UNSAFE_BUTTON_WORDS.test(txt)) return false;
+        return txt === 'edit' || txt === 'edit details' || txt === 'add details';
+      },
+    );
+    if (editBtn) {
+      editBtn.click();
+      await new Promise<void>((resolve) => {
+        const observer = new MutationObserver(() => {
+          const mounted = Array.from(section.querySelectorAll('input')).some((el) =>
+            isEditableVisibleInput(el),
+          );
+          if (mounted) {
+            observer.disconnect();
+            resolve();
+          }
+        });
+        observer.observe(section, { childList: true, subtree: true });
+        setTimeout(() => {
+          observer.disconnect();
+          resolve();
+        }, 150);
+      });
+    }
+  }
+
+  return { scope: section, schedulePresent: true };
 }
 
 async function waitForNewSec10Row(
@@ -1331,7 +1695,8 @@ export async function runDomAutofill(
 
   for (let idx = 0; idx < specs.length; idx++) {
     const spec = specs[idx];
-    const scope = await ensureScheduleExpanded(containerRoot, spec.scheduleKey);
+    const { scope, schedulePresent } = await ensureScheduleExpanded(containerRoot, spec.scheduleKey);
+    const hasNamedSchedules = containerRoot.querySelector('[data-itd-schedule]') !== null;
 
     if (spec.kind === 'radio') {
       const targetVal = String(spec.value);
@@ -1339,7 +1704,10 @@ export async function runDomAutofill(
         scope.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
       );
       const targetRadio = radios.find(
-        (r) => r.value.toLowerCase() === targetVal.toLowerCase(),
+        (r) =>
+          r.value.toLowerCase() === targetVal.toLowerCase() ||
+          normalizeLabel(r.closest('mat-radio-button, label')?.textContent ?? '') ===
+            targetVal.toLowerCase(),
       );
       if (!targetRadio) {
         const entry: AutofillEntryResult = {
@@ -1350,6 +1718,7 @@ export async function runDomAutofill(
           readbackValue: '',
           status: 'action-required',
           tier: 'Unresolved',
+          onActiveScreen: !hasNamedSchedules || schedulePresent,
           message: 'Regime opt-out radio control not visible on active screen.',
         };
         entries.push(entry);
@@ -1364,9 +1733,10 @@ export async function runDomAutofill(
           scheduleKey: spec.scheduleKey,
           label: spec.label,
           targetValue: targetVal,
-          readbackValue: targetRadio.checked ? targetVal : 'Unchecked',
+          readbackValue: isRadioChecked(targetRadio) ? targetVal : 'Unchecked',
           status: 'dry-run-match',
           tier: 'Radio',
+          onActiveScreen: true,
           message: `Matched Regime radio "${targetVal}" (Dry-Run — no change applied).`,
         };
         entries.push(entry);
@@ -1375,7 +1745,7 @@ export async function runDomAutofill(
         continue;
       }
 
-      const prevCheckedRadio = radios.find((r) => r.checked);
+      const prevCheckedRadio = radios.find((r) => isRadioChecked(r));
       if (prevCheckedRadio) {
         undoSnapshot.push({
           element: prevCheckedRadio,
@@ -1385,10 +1755,10 @@ export async function runDomAutofill(
         });
       }
 
-      targetRadio.click();
-      await sleep(50);
+      clickRadioTarget(targetRadio);
+      await sleep(60);
 
-      const verified = targetRadio.checked;
+      const verified = isRadioChecked(targetRadio);
       decorateElement(
         targetRadio,
         verified ? 'verified' : 'mismatch',
@@ -1402,6 +1772,7 @@ export async function runDomAutofill(
         readbackValue: verified ? targetVal : 'Unchecked',
         status: verified ? 'verified' : 'mismatch',
         tier: 'Radio',
+        onActiveScreen: true,
         message: verified
           ? `Verified Regime Opt-Out = ${targetVal}.`
           : 'Radio toggle did not persist after click.',
@@ -1419,13 +1790,20 @@ export async function runDomAutofill(
       );
       let row = existingRows.find((r) => {
         const sel = r.querySelector<HTMLSelectElement>('select');
-        return sel && sel.value === spec.exemptionCode;
+        if (sel && sel.value === spec.exemptionCode) return true;
+        const matSel = r.querySelector<HTMLElement>('mat-select, [role="combobox"]');
+        return Boolean(
+          matSel &&
+            normalizeLabel(matSel.textContent ?? '').includes(normalizeLabel(spec.exemptionCode!)),
+        );
       });
 
       if (!row && !dryRun) {
         const emptyRow = existingRows.find((r) => {
           const sel = r.querySelector<HTMLSelectElement>('select');
-          return sel && (!sel.value || sel.value === '');
+          if (sel && (!sel.value || sel.value === '')) return true;
+          const matSel = r.querySelector<HTMLElement>('mat-select, [role="combobox"]');
+          return Boolean(matSel && !normalizeLabel(matSel.textContent ?? '').includes('10('));
         });
         if (emptyRow) {
           row = emptyRow;
@@ -1458,6 +1836,7 @@ export async function runDomAutofill(
             readbackValue: 'Preview',
             status: 'dry-run-match',
             tier: 'Dropdown+Input',
+            onActiveScreen: true,
             message: `Will select ${spec.exemptionCode} and enter ${formatINR(Number(targetStr))}.`,
           };
           entries.push(entry);
@@ -1476,6 +1855,7 @@ export async function runDomAutofill(
           readbackValue: '',
           status: 'action-required',
           tier: 'Unresolved',
+          onActiveScreen: !hasNamedSchedules || schedulePresent,
           message: `Click "+ Add Another" under Sec 10 Exemptions, pick ${spec.exemptionCode}, and enter ${targetStr}.`,
         };
         entries.push(entry);
@@ -1484,8 +1864,9 @@ export async function runDomAutofill(
       }
 
       const selectEl = row.querySelector<HTMLSelectElement>('select');
+      const matSelectEl = row.querySelector<HTMLElement>('mat-select, [role="combobox"]');
       const amountEl = row.querySelector<HTMLInputElement>('input');
-      if (!selectEl || !amountEl) {
+      if ((!selectEl && !matSelectEl) || !amountEl) {
         const entry: AutofillEntryResult = {
           id: spec.id,
           scheduleKey: spec.scheduleKey,
@@ -1494,6 +1875,7 @@ export async function runDomAutofill(
           readbackValue: '',
           status: 'action-required',
           tier: 'Unresolved',
+          onActiveScreen: true,
           message: `Sec 10 row missing dropdown or amount box for ${spec.exemptionCode}.`,
         };
         entries.push(entry);
@@ -1501,24 +1883,31 @@ export async function runDomAutofill(
         continue;
       }
 
-      undoSnapshot.push({
-        element: selectEl,
-        kind: 'select',
-        previousValue: selectEl.value,
-      });
+      if (selectEl) {
+        undoSnapshot.push({
+          element: selectEl,
+          kind: 'select',
+          previousValue: selectEl.value,
+        });
+      }
       undoSnapshot.push({
         element: amountEl,
         kind: 'input',
         previousValue: amountEl.value,
       });
 
-      const selectedOk = setReactiveSelectValue(selectEl, spec.exemptionCode);
+      const selectedOk = selectEl
+        ? setReactiveSelectValue(selectEl, spec.exemptionCode)
+        : await setMaterialSelectValue(matSelectEl!, spec.exemptionCode);
       await sleep(40);
       setReactiveInputValue(amountEl, targetStr);
-      await sleep(50);
+      await sleep(60);
 
-      const readback = amountEl.value.replace(/[^0-9.-]/g, '');
-      const verified = selectedOk && selectEl.value === spec.exemptionCode && readback === targetStr;
+      const parsedReadback = parseNormalizedIntegerReadback(amountEl.value);
+      const readback = parsedReadback !== null ? String(parsedReadback) : amountEl.value.trim();
+      const dropdownMatched = selectEl ? selectEl.value === spec.exemptionCode : selectedOk;
+      const verified =
+        selectedOk && dropdownMatched && amountEl.value.trim() !== '' && readback === targetStr;
       decorateElement(
         amountEl,
         verified ? 'verified' : 'mismatch',
@@ -1532,6 +1921,7 @@ export async function runDomAutofill(
         readbackValue: readback,
         status: verified ? 'verified' : 'mismatch',
         tier: 'Dropdown+Input',
+        onActiveScreen: true,
         message: verified
           ? `Selected ${spec.exemptionCode} & verified ${formatINR(Number(targetStr))}.`
           : `Expected ${spec.exemptionCode} = ${targetStr}, readback "${readback}".`,
@@ -1546,6 +1936,7 @@ export async function runDomAutofill(
     const targetStr = String(Math.round(Number(spec.value)));
     const resolved = resolveTargetInput(scope, spec.tier1Keys, spec.tier2Labels);
     if (!resolved) {
+      const onScreen = !hasNamedSchedules || schedulePresent;
       const entry: AutofillEntryResult = {
         id: spec.id,
         scheduleKey: spec.scheduleKey,
@@ -1554,7 +1945,10 @@ export async function runDomAutofill(
         readbackValue: '',
         status: 'action-required',
         tier: 'Unresolved',
-        message: `Open matching ITD schedule or fill ${formatINR(Number(targetStr))} manually.`,
+        onActiveScreen: onScreen,
+        message: onScreen
+          ? `Open matching ITD schedule or fill ${formatINR(Number(targetStr))} manually.`
+          : `Queued for another ITD schedule screen (${formatINR(Number(targetStr))}).`,
       };
       entries.push(entry);
       options?.onProgress?.(entry, idx + 1, specs.length);
@@ -1571,6 +1965,7 @@ export async function runDomAutofill(
         readbackValue: resolved.input.value || '0',
         status: 'dry-run-match',
         tier: resolved.tier,
+        onActiveScreen: true,
         message: `Matched via ${resolved.tier} (Dry-Run).`,
       };
       entries.push(entry);
@@ -1586,10 +1981,11 @@ export async function runDomAutofill(
     });
 
     setReactiveInputValue(resolved.input, targetStr);
-    await sleep(50);
+    await sleep(60);
 
-    const readback = resolved.input.value.replace(/[^0-9.-]/g, '');
-    const verified = readback === targetStr;
+    const parsedReadback = parseNormalizedIntegerReadback(resolved.input.value);
+    const readback = parsedReadback !== null ? String(parsedReadback) : resolved.input.value.trim();
+    const verified = resolved.input.value.trim() !== '' && readback === targetStr;
     decorateElement(
       resolved.input,
       verified ? 'verified' : 'mismatch',
@@ -1603,6 +1999,7 @@ export async function runDomAutofill(
       readbackValue: readback,
       status: verified ? 'verified' : 'mismatch',
       tier: resolved.tier,
+      onActiveScreen: true,
       message: verified
         ? `Verified readback ${formatINR(Number(targetStr))} via ${resolved.tier}.`
         : `Readback "${readback}" did not match target "${targetStr}".`,
@@ -1615,14 +2012,19 @@ export async function runDomAutofill(
   const verifiedCount = entries.filter(
     (e) => e.status === 'verified' || e.status === 'dry-run-match',
   ).length;
+  const queuedOtherScreens = entries.filter(
+    (e) => e.status === 'action-required' && e.onActiveScreen === false,
+  ).length;
   const errorCount = entries.filter((e) => e.status === 'mismatch').length;
   const actionRequired = entries.filter(
-    (e) => e.status === 'action-required' || e.status === 'mismatch',
+    (e) => (e.status === 'action-required' && e.onActiveScreen !== false) || e.status === 'mismatch',
   );
 
   return {
     mode: dryRun ? 'dry-run' : 'live',
     verifiedCount,
+    verifiedOnScreen: verifiedCount,
+    queuedOtherScreens,
     totalTargetCount: entries.length,
     errorCount,
     actionRequiredCount: actionRequired.length,

@@ -101,6 +101,11 @@ export function FilingCopilotModule({
     [state, result, profileName],
   );
 
+  const safeLiveBridgeJson = useMemo(
+    () => JSON.stringify(signedPayload).replace(/</g, '\\u003c'),
+    [signedPayload],
+  );
+
   const mirrorSteps = useMemo(
     () => buildItdMirrorSteps(state, result, profileName),
     [state, result, profileName],
@@ -181,7 +186,13 @@ export function FilingCopilotModule({
   const win = winKey === 'old' ? result.oldRegime : result.newRegime;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 max-w-full overflow-x-hidden">
+      {/* Zero-Click Tab Sync Payload Bridge for TAX CALC. Companion Extension v1.2 */}
+      <script
+        type="application/json"
+        id="tax-calc-live-bridge-payload"
+        dangerouslySetInnerHTML={{ __html: safeLiveBridgeJson }}
+      />
       {/* Module Hero Header */}
       <div className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -251,7 +262,7 @@ export function FilingCopilotModule({
               },
               {
                 id: 'sandbox',
-                label: '4. Test Autofill Sandbox',
+                label: '4. Autofill Sandbox',
                 sub: 'Live Mock ITD Portal',
                 icon: FlaskConical,
               },
@@ -708,46 +719,70 @@ export function FilingCopilotModule({
               </button>
             </div>
 
-            {/* Card B: Download Manifest V3 Extension ZIP */}
+            {/* Card B: Download Manifest V3 Extension ZIP (collapsed helper on mobile/standalone PWA) */}
             <div className="flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
-              <div>
-                <div className="micro-label text-[10px] text-[var(--accent)]">
-                  STEP 2 · READY-TO-UNZIP MANIFEST V3 EXTENSION
+              {/* Mobile/Tablet Collapsed Helper (<1024px) */}
+              <details className="lg:hidden">
+                <summary className="cursor-pointer list-none font-display text-[12px] font-bold tracking-wider text-[var(--accent)] uppercase min-h-[40px] flex items-center justify-between gap-2">
+                  <span>Desktop Companion Extension (.ZIP)</span>
+                  <span className="text-[10px] font-semibold text-[var(--text-secondary)]">Tap to expand</span>
+                </summary>
+                <div className="mt-3 space-y-3 border-t border-[var(--border)] pt-3">
+                  <p className="text-[12px] text-[var(--text-secondary)]">
+                    Chrome/Edge Manifest V3 extensions require a desktop browser. On mobile, use{' '}
+                    <strong className="text-[var(--text-primary)]">Mode 1 (1-Click Raw Copy)</strong> or{' '}
+                    <strong className="text-[var(--text-primary)]">Mode 2 (Prefill Merger)</strong> directly.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleDownloadExtension}
+                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2.5 font-display text-[11px] font-bold tracking-wider text-[var(--accent)] uppercase"
+                  >
+                    <Download className="h-4 w-4" strokeWidth={1.75} />
+                    DOWNLOAD EXTENSION (.ZIP)
+                  </button>
                 </div>
-                <h3 className="mt-1 font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                  Download Chrome / Edge Extension (.ZIP)
-                </h3>
-                <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-                  Built directly in browser memory with zero external servers. Includes{' '}
-                  <code className="font-semibold">manifest.json</code>,{' '}
-                  <code className="font-semibold">popup.html/js</code>,{' '}
-                  <code className="font-semibold">contentScript.js</code> (Angular/React 3-tier DOM
-                  engine), and <code className="font-semibold">README_INSTALL.txt</code>.
-                </p>
+              </details>
 
-                <ol className="mt-3 space-y-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3 text-[12px] text-[var(--text-primary)]">
-                  <li>
-                    <strong>1.</strong> Unzip <span className="font-mono text-[11px]">TAX_CALC_ITD_Autofill_Extension_MV3.zip</span>.
-                  </li>
-                  <li>
-                    <strong>2.</strong> Open <span className="font-mono text-[11px]">chrome://extensions</span> (or{' '}
-                    <span className="font-mono text-[11px]">edge://extensions</span>) &amp; enable{' '}
-                    <strong>Developer mode</strong>.
-                  </li>
-                  <li>
-                    <strong>3.</strong> Click <strong>Load unpacked</strong> &amp; select the extracted folder.
-                  </li>
-                </ol>
+              {/* Desktop Full Card (lg+) */}
+              <div className="hidden lg:flex lg:flex-col lg:justify-between lg:h-full">
+                <div>
+                  <div className="micro-label text-[10px] text-[var(--accent)]">
+                    STEP 2 · MANIFEST V3 EXTENSION v1.2
+                  </div>
+                  <h3 className="mt-1 font-display text-[15px] font-extrabold text-[var(--text-primary)]">
+                    Download Chrome / Edge Extension (.ZIP)
+                  </h3>
+                  <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
+                    Zero-click tab sync, Shadow DOM floating dock with screen-aware counters,{' '}
+                    <code className="font-semibold">[Fill -&gt;]</code> Tap-to-Fill fallback, and full
+                    Angular Material + Business/F&amp;O parity.
+                  </p>
+
+                  <ol className="mt-3 space-y-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3 text-[12px] text-[var(--text-primary)]">
+                    <li>
+                      <strong>1.</strong> Unzip <span className="font-mono text-[11px]">TAX_CALC_ITD_Autofill_Extension_MV3.zip</span>.
+                    </li>
+                    <li>
+                      <strong>2.</strong> Open <span className="font-mono text-[11px]">chrome://extensions</span> (or{' '}
+                      <span className="font-mono text-[11px]">edge://extensions</span>) &amp; enable{' '}
+                      <strong>Developer mode</strong>.
+                    </li>
+                    <li>
+                      <strong>3.</strong> Click <strong>Load unpacked</strong> &amp; select the extracted folder.
+                    </li>
+                  </ol>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadExtension}
+                  className="mt-4 inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2.5 font-display text-[11px] font-bold tracking-wider text-[var(--accent)] uppercase hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
+                >
+                  <Download className="h-4 w-4" strokeWidth={1.75} />
+                  DOWNLOAD CHROME / EDGE EXTENSION (.ZIP)
+                </button>
               </div>
-
-              <button
-                type="button"
-                onClick={handleDownloadExtension}
-                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2.5 font-display text-[11px] font-bold tracking-wider text-[var(--accent)] uppercase hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
-              >
-                <Download className="h-4 w-4" strokeWidth={1.75} />
-                DOWNLOAD CHROME / EDGE EXTENSION (.ZIP)
-              </button>
             </div>
           </div>
 
