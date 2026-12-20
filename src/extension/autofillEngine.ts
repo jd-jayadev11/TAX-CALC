@@ -973,6 +973,7 @@ export function setReactiveInputValue(el: HTMLInputElement, rawValue: number | s
   el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: '0' }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
   el.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
+  el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
 }
 
 export function setReactiveSelectValue(el: HTMLSelectElement, code: string): boolean {
@@ -996,6 +997,7 @@ export function setReactiveSelectValue(el: HTMLSelectElement, code: string): boo
   el.dispatchEvent(new Event('input', { bubbles: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
   el.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
+  el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
   return el.value === matchingOption.value;
 }
 

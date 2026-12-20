@@ -229,7 +229,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.ok(paths.includes('tax-calc-itd-autofill/contentScript.js'));
     assert.ok(paths.includes('tax-calc-itd-autofill/README_INSTALL.txt'));
 
-    // Verify Manifest V3 schema, v3.0.0 version & scoped permissions
+    // Verify Manifest V3 schema, v3.2.0 version & scoped permissions
     const manifestEntry = files.find((f) => f.path.endsWith('manifest.json'))!;
     const manifest = JSON.parse(String(manifestEntry.content)) as {
       manifest_version: number;
@@ -239,13 +239,13 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       action: { default_title: string };
     };
     assert.equal(manifest.manifest_version, 3);
-    assert.equal(manifest.version, '3.0.0');
-    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v3.0');
+    assert.equal(manifest.version, '3.2.0');
+    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v3.2');
     assert.deepEqual(manifest.permissions, ['activeTab', 'scripting', 'storage', 'clipboardRead']);
     assert.ok(manifest.host_permissions.includes('https://eportal.incometax.gov.in/*'));
     assert.ok(!manifest.host_permissions.includes('<all_urls>'));
 
-    // Security & v3.0 capability checks in extension JS/HTML files
+    // Security & v3.2 capability checks in extension JS/HTML files
     const popupHtml = String(files.find((f) => f.path.endsWith('popup.html'))!.content);
     const popupJs = String(files.find((f) => f.path.endsWith('popup.js'))!.content);
     const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
@@ -254,9 +254,12 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.doesNotThrow(() => new Function(popupJs));
     assert.doesNotThrow(() => new Function(contentJs));
 
-    assert.equal(popupHtml.includes('MV3 AUTO-PILOT v3.0'), true);
+    assert.equal(popupHtml.includes('MV3 AUTO-PILOT V3.2'), true);
     assert.equal(popupHtml.includes('btn-autopilot'), true);
-    assert.equal(popupJs.includes('TAX_CALC_AUTOPILOT'), true);
+    assert.equal(popupHtml.includes('fonts.googleapis.com/css2?family=Montserrat'), true);
+    assert.equal(popupJs.includes('TAX_CALC_AUTOPILOT_START'), true);
+    assert.equal(popupJs.includes('TAX_CALC_AUTOPILOT_STOP'), true);
+    assert.equal(popupJs.includes("'taxesPaid'"), true);
     assert.equal(popupJs.includes('innerHTML'), false);
     assert.equal(contentJs.includes('innerHTML'), false);
     assert.equal(contentJs.includes('event.origin !== window.location.origin'), true);
@@ -274,7 +277,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('resolveBySchemaDotPath'), true);
     assert.equal(contentJs.includes('fo-schedules-summary'), true);
     assert.equal(contentJs.includes('AUTO-FILL ACTIVE SCHEDULES'), true);
-    assert.equal(contentJs.includes('Auto-Save Sub-Cards'), true);
+    assert.equal(contentJs.includes('AUTO-SAVE: '), true);
     assert.equal(contentJs.includes('UPDATED PREFILL'), true);
     assert.equal(contentJs.includes('iconEdit'), true);
     assert.equal(contentJs.includes('addDetailsButton'), true);
@@ -285,7 +288,44 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('NatOfBus44ADA'), true);
     assert.equal(contentJs.includes('UsrDeductUndChapVIA.Section80C'), true);
 
-    // v3.0 Hands-Free Live ITD Portal Auto-Pilot Choreographer checks
+    // v3.2 Security-Guard, Zero Hash Mutation, Exact 3922.js/2130.js/9417.js Selectors & UI Parity checks
+    assert.equal(/location\.hash\s*=/.test(contentJs), false);
+    assert.equal(/location\.href\s*=/.test(contentJs), false);
+    assert.equal(contentJs.includes('history.pushState'), false);
+    assert.equal(contentJs.includes('isSessionEnded'), true);
+    assert.equal(contentJs.includes('dispatchFullClick'), true);
+    assert.equal(contentJs.includes('mousedown'), true);
+    assert.equal(contentJs.includes('mouseup'), true);
+    assert.equal(contentJs.includes('focusout'), true);
+    assert.equal(contentJs.includes('getElementsByName'), true);
+    assert.equal(contentJs.includes('lib-schedules-summary-dashboard'), true);
+    assert.equal(contentJs.includes('normal-button-primary'), true);
+    assert.equal(contentJs.includes('2(22)(e)'), true);
+    assert.equal(contentJs.includes('2(22)(f)'), true);
+    assert.equal(contentJs.includes('provident'), true);
+    assert.equal(contentJs.includes('app-schedules'), true);
+    assert.equal(contentJs.includes('app-schedulecgfor23'), true);
+    assert.equal(contentJs.includes('app-schedulevda'), true);
+    assert.equal(contentJs.includes('PARTA_PL'), true);
+    assert.equal(contentJs.includes("['regime', 'salary', 'houseProperty', 'business', 'capitalGains', 'otherSources', 'deductionsVIA', 'taxesPaid']"), true);
+    assert.equal(contentJs.includes("k !== 'regime'"), true);
+    assert.equal(contentJs.includes('due to security reasons'), true);
+    assert.equal(contentJs.includes('session has expired'), true);
+    assert.equal(contentJs.includes('AUTO-PILOT STOPPED (PORTAL SESSION ENDED)'), true);
+    assert.equal(contentJs.includes('clickReturnSummaryTile'), true);
+    assert.equal(contentJs.includes('returnToSummarySafely'), true);
+    assert.equal(contentJs.includes('visitedPanels'), true);
+    assert.equal(contentJs.includes('back to summary'), true);
+    assert.equal(contentJs.includes('lib-breadcrumbs'), true);
+    assert.equal(contentJs.includes('TAX CALC. AUTO-PILOT V3.2'), true);
+    assert.equal(contentJs.includes('READY V3.2'), true);
+    assert.equal(contentJs.includes('fonts.googleapis.com/css2?family=Montserrat'), true);
+    assert.equal(contentJs.includes("'taxesPaid'"), true);
+    assert.equal(contentJs.includes('TAX_CALC_AUTOPILOT_START'), true);
+    assert.equal(contentJs.includes('TAX_CALC_AUTOPILOT_STOP'), true);
+    assert.equal(contentJs.includes('STORAGE_AUTOSAVE_KEY'), true);
+
+    // v3.0+ Auto-Pilot route hint & companion checks
     assert.equal(contentJs.includes('__TAX_CALC_AUTOPILOT_V3__'), true);
     assert.equal(contentJs.includes('runHandsFreeAutoPilot'), true);
     assert.equal(contentJs.includes('hashchange'), true);
