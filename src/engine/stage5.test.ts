@@ -229,7 +229,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.ok(paths.includes('tax-calc-itd-autofill/contentScript.js'));
     assert.ok(paths.includes('tax-calc-itd-autofill/README_INSTALL.txt'));
 
-    // Verify Manifest V3 schema, v3.2.0 version & scoped permissions
+    // Verify Manifest V3 schema, v3.3.1 version & scoped permissions
     const manifestEntry = files.find((f) => f.path.endsWith('manifest.json'))!;
     const manifest = JSON.parse(String(manifestEntry.content)) as {
       manifest_version: number;
@@ -239,13 +239,13 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       action: { default_title: string };
     };
     assert.equal(manifest.manifest_version, 3);
-    assert.equal(manifest.version, '3.2.0');
-    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v3.2');
+    assert.equal(manifest.version, '3.3.1');
+    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v3.3.1');
     assert.deepEqual(manifest.permissions, ['activeTab', 'scripting', 'storage', 'clipboardRead']);
     assert.ok(manifest.host_permissions.includes('https://eportal.incometax.gov.in/*'));
     assert.ok(!manifest.host_permissions.includes('<all_urls>'));
 
-    // Security & v3.2 capability checks in extension JS/HTML files
+    // Security & v3.3.1 capability checks in extension JS/HTML files
     const popupHtml = String(files.find((f) => f.path.endsWith('popup.html'))!.content);
     const popupJs = String(files.find((f) => f.path.endsWith('popup.js'))!.content);
     const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
@@ -254,7 +254,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.doesNotThrow(() => new Function(popupJs));
     assert.doesNotThrow(() => new Function(contentJs));
 
-    assert.equal(popupHtml.includes('MV3 AUTO-PILOT V3.2'), true);
+    assert.equal(popupHtml.includes('MV3 AUTO-PILOT V3.3.1'), true);
     assert.equal(popupHtml.includes('btn-autopilot'), true);
     assert.equal(popupHtml.includes('fonts.googleapis.com/css2?family=Montserrat'), true);
     assert.equal(popupJs.includes('TAX_CALC_AUTOPILOT_START'), true);
@@ -288,10 +288,27 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('NatOfBus44ADA'), true);
     assert.equal(contentJs.includes('UsrDeductUndChapVIA.Section80C'), true);
 
-    // v3.2 Security-Guard, Zero Hash Mutation, Exact 3922.js/2130.js/9417.js Selectors & UI Parity checks
+    // v3.3.1 Inner-schedule sub-card, API hydration, multi-column climber & Security-Guard checks
     assert.equal(/location\.hash\s*=/.test(contentJs), false);
     assert.equal(/location\.href\s*=/.test(contentJs), false);
     assert.equal(contentJs.includes('history.pushState'), false);
+    assert.equal(contentJs.includes('waitForScheduleReady'), true);
+    assert.equal(contentJs.includes('fillCurrentScheduleWithSubCards'), true);
+    assert.equal(contentJs.includes('resolveByRowClimber'), true);
+    assert.equal(contentJs.includes('waitForSubFormSaveReturn'), true);
+    assert.equal(contentJs.includes('clickSubCardCancelOrBack'), true);
+    assert.equal(contentJs.includes('collectSubCardGates'), true);
+    assert.equal(contentJs.includes('buildTargetGateMatchers'), true);
+    assert.equal(contentJs.includes('normal applicable rates'), true);
+    assert.equal(contentJs.includes('special rates'), true);
+    assert.equal(contentJs.includes('no account'), true);
+    assert.equal(contentJs.includes('DividendIncOthThan'), true);
+    assert.equal(contentJs.includes('SavBank'), true);
+    assert.equal(contentJs.includes('TermDeposit'), true);
+    assert.equal(contentJs.includes('GrsReceipt'), true);
+    assert.equal(contentJs.includes('GrossRent'), true);
+    assert.equal(contentJs.includes('10(11)'), true);
+    assert.equal(contentJs.includes('10(12)'), true);
     assert.equal(contentJs.includes('isSessionEnded'), true);
     assert.equal(contentJs.includes('dispatchFullClick'), true);
     assert.equal(contentJs.includes('mousedown'), true);
@@ -317,8 +334,8 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('visitedPanels'), true);
     assert.equal(contentJs.includes('back to summary'), true);
     assert.equal(contentJs.includes('lib-breadcrumbs'), true);
-    assert.equal(contentJs.includes('TAX CALC. AUTO-PILOT V3.2'), true);
-    assert.equal(contentJs.includes('READY V3.2'), true);
+    assert.equal(contentJs.includes('TAX CALC. AUTO-PILOT V3.3.1'), true);
+    assert.equal(contentJs.includes('READY V3.3.1'), true);
     assert.equal(contentJs.includes('fonts.googleapis.com/css2?family=Montserrat'), true);
     assert.equal(contentJs.includes("'taxesPaid'"), true);
     assert.equal(contentJs.includes('TAX_CALC_AUTOPILOT_START'), true);
@@ -345,7 +362,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('scheduleos/scheduleos-scheduleos_gr5'), true);
     assert.equal(contentJs.includes('scheduleos/scheduleos-scheduleos_gr73'), true);
     assert.equal(contentJs.includes('schedule80d'), true);
-    assert.equal(contentJs.includes('schedulevia_gr7'), true);
+    assert.equal(contentJs.includes('schedulevia'), true);
     assert.equal(contentJs.includes('14001'), true);
     assert.equal(contentJs.includes('2025-04-10'), true);
     assert.equal(contentJs.includes('After 31st Jan 2018'), true);
