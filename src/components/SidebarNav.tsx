@@ -6,12 +6,16 @@ import {
   Coins,
   Compass,
   FileSpreadsheet,
+  GitCompareArrows,
+  Globe2,
   Home,
+  LayoutDashboard,
   Receipt,
   Send,
   ShieldCheck,
   TrendingUp,
   UploadCloud,
+  Users,
 } from 'lucide-react';
 import { EntityType, HeadBadges, NavTabId } from '../engine/types';
 import { formatINRCompact } from '../utils/formatters';
@@ -22,6 +26,9 @@ interface NavBadgeContext {
   itrForm: string;
   advanceTaxBadge: string;
   advisoryCount: number;
+  globalBadge?: string;
+  reconMismatchCount?: number;
+  profileCount?: number;
 }
 
 interface NavItem {
@@ -33,6 +40,13 @@ interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
+  {
+    id: 'overview',
+    label: 'OVERVIEW',
+    shortLabel: 'Home',
+    icon: LayoutDashboard,
+    getBadge: () => ({ text: 'LIVE', accent: true }),
+  },
   {
     id: 'salary',
     label: 'SALARY',
@@ -96,6 +110,41 @@ export const NAV_ITEMS: NavItem[] = [
     }),
   },
   {
+    id: 'global-assets',
+    label: 'GLOBAL & CFL',
+    shortLabel: 'Global',
+    icon: Globe2,
+    getBadge: (ctx) => ({
+      text: ctx.globalBadge || 'FA/AL',
+      accent: Boolean(ctx.globalBadge && ctx.globalBadge !== '0'),
+      muted: !ctx.globalBadge || ctx.globalBadge === '0',
+    }),
+  },
+  {
+    id: 'reconciliation',
+    label: 'AIS RECONCILE',
+    shortLabel: 'Match',
+    icon: GitCompareArrows,
+    getBadge: (ctx) => ({
+      text:
+        ctx.reconMismatchCount && ctx.reconMismatchCount > 0
+          ? `${ctx.reconMismatchCount} DIFF`
+          : 'SYNC',
+      accent: Boolean(ctx.reconMismatchCount && ctx.reconMismatchCount > 0),
+      muted: !ctx.reconMismatchCount,
+    }),
+  },
+  {
+    id: 'family-hub',
+    label: 'FAMILY HUB',
+    shortLabel: 'Family',
+    icon: Users,
+    getBadge: (ctx) => ({
+      text: `${ctx.profileCount ?? 1} PROF`,
+      accent: (ctx.profileCount ?? 1) > 1,
+    }),
+  },
+  {
     id: 'advisory',
     label: 'SMART ADVISORY',
     shortLabel: 'Advisory',
@@ -137,6 +186,9 @@ interface SidebarNavProps {
   itrForm: string;
   advanceTaxBadge: string;
   advisoryCount: number;
+  globalBadge?: string;
+  reconMismatchCount?: number;
+  profileCount?: number;
 }
 
 export function DesktopSidebarNav({
@@ -147,6 +199,9 @@ export function DesktopSidebarNav({
   itrForm,
   advanceTaxBadge,
   advisoryCount,
+  globalBadge,
+  reconMismatchCount,
+  profileCount,
 }: SidebarNavProps) {
   const ctx: NavBadgeContext = {
     badges,
@@ -154,6 +209,9 @@ export function DesktopSidebarNav({
     itrForm,
     advanceTaxBadge,
     advisoryCount,
+    globalBadge,
+    reconMismatchCount,
+    profileCount,
   };
 
   return (
@@ -162,63 +220,106 @@ export function DesktopSidebarNav({
       className="no-print hidden lg:flex lg:w-[264px] lg:shrink-0 lg:flex-col lg:sticky lg:top-[105px] lg:h-[calc(100vh-120px)]"
     >
       <div className="theme-surface flex max-h-full flex-col overflow-y-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-2">
-        <div className="px-3 pt-2 pb-2.5 micro-label text-[10px] text-[var(--text-secondary)]">
-          Income Heads &amp; Schedules
-        </div>
-        <nav className="flex flex-col gap-0.5">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            const badge = item.getBadge(ctx);
-            const isNonZero = badge.text !== '₹0' && !badge.muted;
+        <nav className="flex flex-col gap-3">
+          {(
+            [
+              { heading: 'WORKSPACE', ids: ['overview'] },
+              {
+                heading: 'INCOME & DEDUCTIONS',
+                ids: [
+                  'salary',
+                  'house-property',
+                  'business',
+                  'capital-gains',
+                  'other-sources',
+                  'deductions',
+                  'taxes-paid',
+                ],
+              },
+              {
+                heading: 'PLANNING & FILING',
+                ids: [
+                  'advance-tax',
+                  'global-assets',
+                  'reconciliation',
+                  'family-hub',
+                  'advisory',
+                  'import',
+                  'filing-copilot',
+                  'computation',
+                ],
+              },
+            ] as { heading: string; ids: NavTabId[] }[]
+          ).map((group, groupIdx) => (
+            <div
+              key={group.heading}
+              className={
+                groupIdx > 0
+                  ? 'border-t border-[var(--border)]/60 pt-2.5 flex flex-col gap-0.5'
+                  : 'flex flex-col gap-0.5'
+              }
+            >
+              <div className="px-2.5 pb-1 micro-label text-[9.5px] tracking-[0.12em] text-[var(--text-secondary)]">
+                {group.heading}
+              </div>
+              {group.ids
+                .map((id) => NAV_ITEMS.find((n) => n.id === id))
+                .filter((it): it is NavItem => Boolean(it))
+                .map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  const badge = item.getBadge(ctx);
+                  const isNonZero = badge.text !== '₹0' && !badge.muted;
 
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectTab(item.id)}
-                aria-current={active ? 'page' : undefined}
-                className={`group relative flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2.5 py-2.5 text-left transition-colors ${
-                  active
-                    ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-[var(--accent)]"
-                  />
-                )}
-                <span className="flex items-center gap-2 min-w-0">
-                  <Icon
-                    className={`h-4 w-4 shrink-0 ${
-                      active
-                        ? 'text-[var(--accent)]'
-                        : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
-                    }`}
-                    strokeWidth={1.75}
-                  />
-                  <span className="font-display text-[10.5px] font-bold tracking-[0.04em] whitespace-nowrap">
-                    {item.label}
-                  </span>
-                </span>
-                <span
-                  className={`shrink-0 tabular-nums ${
-                    badge.accent
-                      ? 'font-display text-[10px] font-bold tracking-wider text-[var(--accent)]'
-                      : isNonZero
-                        ? active
-                          ? 'text-[11px] font-semibold text-[var(--accent)]'
-                          : 'text-[11px] font-semibold text-[var(--text-primary)]'
-                        : 'text-[10.5px] font-semibold text-[var(--text-secondary)]/60'
-                  }`}
-                >
-                  {badge.text}
-                </span>
-              </button>
-            );
-          })}
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectTab(item.id)}
+                      aria-current={active ? 'page' : undefined}
+                      className={`group relative flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left transition-colors ${
+                        active
+                          ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[var(--accent)]"
+                        />
+                      )}
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Icon
+                          className={`h-4 w-4 shrink-0 ${
+                            active
+                              ? 'text-[var(--accent)]'
+                              : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
+                          }`}
+                          strokeWidth={1.75}
+                        />
+                        <span className="font-display text-[10.5px] font-bold tracking-[0.04em] whitespace-nowrap">
+                          {item.label}
+                        </span>
+                      </span>
+                      <span
+                        className={`shrink-0 tabular-nums ${
+                          badge.accent
+                            ? 'font-display text-[10px] font-bold tracking-wider text-[var(--accent)]'
+                            : isNonZero
+                              ? active
+                                ? 'text-[11px] font-semibold text-[var(--accent)]'
+                                : 'text-[11px] font-semibold text-[var(--text-primary)]'
+                              : 'text-[10.5px] font-semibold text-[var(--text-secondary)]/60'
+                        }`}
+                      >
+                        {badge.text}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+          ))}
         </nav>
       </div>
 
@@ -238,6 +339,9 @@ export function MobileHorizontalNav({
   itrForm,
   advanceTaxBadge,
   advisoryCount,
+  globalBadge,
+  reconMismatchCount,
+  profileCount,
 }: SidebarNavProps) {
   const ctx: NavBadgeContext = {
     badges,
@@ -245,6 +349,9 @@ export function MobileHorizontalNav({
     itrForm,
     advanceTaxBadge,
     advisoryCount,
+    globalBadge,
+    reconMismatchCount,
+    profileCount,
   };
 
   return (
@@ -298,9 +405,9 @@ const MOBILE_BOTTOM_TABS: {
   label: string;
   icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }[] = [
+  { id: 'overview', label: 'Home', icon: LayoutDashboard },
   { id: 'salary', label: 'Salary', icon: Briefcase },
-  { id: 'deductions', label: 'Deduct', icon: ShieldCheck },
-  { id: 'import', label: 'Import', icon: UploadCloud },
+  { id: 'family-hub', label: 'Family', icon: Users },
   { id: 'filing-copilot', label: 'Co-Pilot', icon: Send },
   { id: 'computation', label: 'Sheet', icon: FileSpreadsheet },
 ];

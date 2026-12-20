@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tax-calc-ty2026-27-v4';
+const CACHE_NAME = 'tax-calc-ty2026-27-v5';
 const APP_SHELL_URLS = [
   '/',
   '/index.html',

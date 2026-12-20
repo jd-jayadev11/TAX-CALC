@@ -10,15 +10,21 @@ import {
   HousePropertyItem,
   NavTabId,
   PropertyType,
+  ReconciliationSources,
   ResidentialStatus,
   TaxInputState,
   ThemeId,
   ThemeMode,
+  WhatIfScenario,
 } from './engine/types';
 import { createEmptyTaxState, DEMO_PERSONAS } from './engine/presets';
 import { calculateTaxes } from './engine/taxEngine';
 import { calculateAdvanceTax } from './engine/advanceTaxEngine';
 import { generateSmartAdvisory } from './engine/advisoryEngine';
+import {
+  computeGlobalAssetsSummary,
+  computeReconciliationReport,
+} from './engine/stage6Engine';
 import {
   addVaultProfile,
   deleteVaultProfile,
@@ -46,6 +52,7 @@ import {
   SandboxPinUnlockModal,
   ShareLinkModal,
 } from './components/ShareLinkModal';
+import { OverviewDashboardModule } from './components/modules/OverviewDashboardModule';
 import { SalaryModule } from './components/modules/SalaryModule';
 import { HousePropertyModule } from './components/modules/HousePropertyModule';
 import { BusinessModule } from './components/modules/BusinessModule';
@@ -54,6 +61,10 @@ import { OtherSourcesModule } from './components/modules/OtherSourcesModule';
 import { DeductionsModule } from './components/modules/DeductionsModule';
 import { TaxesPaidModule } from './components/modules/TaxesPaidModule';
 import { AdvanceTaxModule } from './components/modules/AdvanceTaxModule';
+import { GlobalAssetsModule } from './components/modules/GlobalAssetsModule';
+import { ReconciliationModule } from './components/modules/ReconciliationModule';
+import { FamilyHubModule } from './components/modules/FamilyHubModule';
+import { PrintableFamilyPacket } from './components/PrintableFamilyPacket';
 import { AdvisoryModule } from './components/modules/AdvisoryModule';
 import { ImportHubModule } from './components/modules/ImportHubModule';
 import { FilingCopilotModule } from './components/modules/FilingCopilotModule';
@@ -78,7 +89,7 @@ function clearUrlHash() {
 
 export default function App() {
   const [vault, setVault] = useState<FamilyVaultState>(() => loadVaultFromStorage());
-  const [activeTab, setActiveTab] = useState<NavTabId>('salary');
+  const [activeTab, setActiveTab] = useState<NavTabId>('overview');
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
   // Stage 4: Zero-Server Share & Safe Read-Only Sandbox Mode
@@ -146,6 +157,51 @@ export default function App() {
     () => generateSmartAdvisory(taxState, result),
     [taxState, result],
   );
+  const globalSummary = useMemo(
+    () => computeGlobalAssetsSummary(taxState, result),
+    [taxState, result],
+  );
+  const reconReport = useMemo(
+    () => computeReconciliationReport(taxState, result),
+    [taxState, result],
+  );
+  const globalBadge = globalSummary.scheduleAlRequired
+    ? 'AL!'
+    : globalSummary.scheduleFaRequired
+      ? 'FA'
+      : (taxState.cflLedger?.length ?? 0) > 0
+        ? `${taxState.cflLedger!.length} CFL`
+        : '0';
+
+  const handleSaveScenario = (scenario: WhatIfScenario) => {
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      savedScenarios: [...(prev.savedScenarios ?? []).slice(0, 2), scenario],
+    }));
+  };
+
+  const handleDeleteScenario = (id: string) => {
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      savedScenarios: (prev.savedScenarios ?? []).filter((s) => s.id !== id),
+    }));
+  };
+
+  const handleUpdateReconciliation = (next: ReconciliationSources) => {
+    updateActiveTaxState((prev) => ({ ...prev, reconciliation: next }));
+  };
+
+  const handlePrintFamilyPacket = () => {
+    if (typeof window === 'undefined') return;
+    document.body.classList.add('print-mode-family-packet');
+    const cleanup = () => {
+      document.body.classList.remove('print-mode-family-packet');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    setTimeout(cleanup, 1500);
+  };
 
   // Helper to mutate active profile's taxState cleanly (strictly no-op in Read-Only Sandbox Mode)
   const updateActiveTaxState = (
@@ -596,6 +652,9 @@ export default function App() {
         itrForm={result.itr.form}
         advanceTaxBadge={advanceTaxBadge}
         advisoryCount={advisoryReport.opportunityCount}
+        globalBadge={globalBadge}
+        reconMismatchCount={reconReport.mismatchCount}
+        profileCount={vault.profiles.length}
       />
 
       {/* 3-Pane Institutional Workspace */}
@@ -608,9 +667,26 @@ export default function App() {
           itrForm={result.itr.form}
           advanceTaxBadge={advanceTaxBadge}
           advisoryCount={advisoryReport.opportunityCount}
+          globalBadge={globalBadge}
+          reconMismatchCount={reconReport.mismatchCount}
+          profileCount={vault.profiles.length}
         />
 
         <main className="min-w-0 flex-1">
+          {activeTab === 'overview' && (
+            <OverviewDashboardModule
+              profileName={displayProfileName}
+              profileCount={vault.profiles.length}
+              state={taxState}
+              result={result}
+              advisoryCount={advisoryReport.opportunityCount}
+              onNavigateTab={setActiveTab}
+              onSaveScenario={handleSaveScenario}
+              onDeleteScenario={handleDeleteScenario}
+              onPrintFamilyPacket={handlePrintFamilyPacket}
+            />
+          )}
+
           {activeTab === 'salary' && (
             <SalaryModule
               state={taxState}
@@ -732,6 +808,32 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'global-assets' && (
+            <GlobalAssetsModule
+              state={taxState}
+              result={result}
+              onUpdateState={(updater) => updateActiveTaxState(updater)}
+            />
+          )}
+
+          {activeTab === 'reconciliation' && (
+            <ReconciliationModule
+              state={taxState}
+              result={result}
+              onUpdateReconciliation={handleUpdateReconciliation}
+              onNavigateTab={setActiveTab}
+            />
+          )}
+
+          {activeTab === 'family-hub' && (
+            <FamilyHubModule
+              profiles={vault.profiles}
+              activeProfileId={vault.activeProfileId}
+              onSelectProfile={handleSelectProfile}
+              onPrintFamilyPacket={handlePrintFamilyPacket}
+            />
+          )}
+
           {activeTab === 'advisory' && (
             <AdvisoryModule
               state={taxState}
@@ -799,6 +901,8 @@ export default function App() {
         }}
         onCancel={handleExitSandbox}
       />
+
+      <PrintableFamilyPacket profiles={vault.profiles} />
 
       <OfflineStatusToast />
     </div>

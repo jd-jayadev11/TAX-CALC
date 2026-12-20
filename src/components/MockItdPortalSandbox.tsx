@@ -107,6 +107,42 @@ const EMPTY_FORM: SandboxFormValues = {
   tpAdvanceTax: '',
 };
 
+const CBDT_SCHEMA_NAME_MAP: Partial<Record<keyof SandboxFormValues, string>> = {
+  salarySec17_1: 'Salaries.Salary',
+  perquisitesSec17_2: 'Salaries.ValueOfPerquisites',
+  profitsSec17_3: 'Salaries.ProfitsInLieuOfSalary',
+  profTax16_iii: 'TaxOnEmployment',
+  hpGrossRent: 'PropertyDetails.0.GrossRentReceived',
+  hpMunicipalTax: 'PropertyDetails.0.TaxPaidlocalAuth',
+  hpInterest24b: 'PropertyDetails.0.InterestPayable',
+  bpGrossReceipts44ADA: 'NatOfBus44ADA.GrsReceipt',
+  bpDeemedProfit44ADA: 'NatOfBus44ADA.PresumptiveInc44ADA',
+  bpDigitalTurnover44AD: 'NatOfBus44AD.GrsTrnovrBank',
+  bpCashTurnover44AD: 'NatOfBus44AD.GrsTrnovrAnyOthMode',
+  bpFnoNetProfit: 'BusinessIncOthThanSpec',
+  bpIntradayProfit: 'SpeculativeInc.NetPLFromSpecBus',
+  bpRegularProfit: 'ProfitBeforeTax',
+  cgStcg111A: 'ShortTermCapGainFor23.EquityMFonSTT',
+  cgLtcg112A: 'LongTermCapGain23.SaleOfEquityShareUs112A',
+  cgOtherLtcg112: 'LongTermCapGain23.SaleofLandBuildDtls',
+  cgCryptoVda: 'ScheduleVDADtls.0.ConsdRecv',
+  osSavingsInterest: 'IncOthThanOwnRaceHorse.InterestGross.FromSavBank',
+  osDepositInterest: 'IncOthThanOwnRaceHorse.InterestGross.FromTermDeposit',
+  osDividends: 'IncOthThanOwnRaceHorse.DividendGross',
+  osFamilyPension: 'IncOthThanOwnRaceHorse.FamilyPension',
+  ded80C: 'UsrDeductUndChapVIA.Section80C',
+  ded80CCD1B: 'UsrDeductUndChapVIA.Section80CCD1B',
+  ded80CCD2: 'UsrDeductUndChapVIA.Section80CCD2',
+  ded80D: 'UsrDeductUndChapVIA.Section80D',
+  ded80E: 'UsrDeductUndChapVIA.Section80E',
+  ded80TTA: 'UsrDeductUndChapVIA.Section80TTA',
+  ded80TTB: 'UsrDeductUndChapVIA.Section80TTB',
+  ded80G: 'UsrDeductUndChapVIA.Section80G',
+  tpTdsSalary: 'TDSonSalary.0.TotalTDSSal',
+  tpTdsOther: 'TDSOthThanSalaryDtls.0.AmtClaimed',
+  tpAdvanceTax: 'ScheduleIT.TaxPayment.0.Amt',
+};
+
 const toNum = (s: string) => {
   const n = Number(String(s || '').replace(/[^0-9.-]/g, ''));
   return Number.isFinite(n) ? n : 0;
@@ -893,20 +929,24 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
                     <td className="py-2 text-right">
                       <span
                         className={`inline-block rounded px-2 py-0.5 font-display text-[9.5px] font-bold tracking-wider uppercase ${
-                          e.status === 'verified'
-                            ? 'bg-[var(--success-soft)] text-[var(--success)]'
-                            : e.status === 'dry-run-match'
-                              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                              : 'bg-[var(--warning-soft)] text-[var(--warning)]'
+                          e.status === 'verified' && e.prefillUpdated
+                            ? 'bg-[var(--warning-soft)] text-[var(--warning)]'
+                            : e.status === 'verified'
+                              ? 'bg-[var(--success-soft)] text-[var(--success)]'
+                              : e.status === 'dry-run-match'
+                                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                                : 'bg-[var(--warning-soft)] text-[var(--warning)]'
                         }`}
                       >
-                        {e.status === 'verified'
-                          ? 'VERIFIED MATCH'
-                          : e.status === 'dry-run-match'
-                            ? 'DRY-RUN MATCH'
-                            : e.status === 'mismatch'
-                              ? 'MISMATCH'
-                              : 'ACTION NEEDED'}
+                        {e.status === 'verified' && e.prefillUpdated
+                          ? `UPDATED PREFILL (${e.previousPrefillValue ? formatINR(Number(e.previousPrefillValue)) : 'Old'})`
+                          : e.status === 'verified'
+                            ? 'VERIFIED MATCH'
+                            : e.status === 'dry-run-match'
+                              ? 'DRY-RUN MATCH'
+                              : e.status === 'mismatch'
+                                ? 'MISMATCH'
+                                : 'ACTION NEEDED'}
                       </span>
                     </td>
                   </tr>
@@ -972,10 +1012,11 @@ function SandboxInputRow({
   onChange,
 }: {
   label: string;
-  fieldKey: string;
+  fieldKey: keyof SandboxFormValues;
   value: string;
   onChange: (val: string) => void;
 }) {
+  const schemaName = CBDT_SCHEMA_NAME_MAP[fieldKey] ?? fieldKey;
   return (
     <div
       data-itd-row={fieldKey}
@@ -991,7 +1032,7 @@ function SandboxInputRow({
       </div>
       <input
         id={`sandbox-${fieldKey}`}
-        name={fieldKey}
+        name={schemaName}
         data-itd-field={fieldKey}
         type="text"
         inputMode="numeric"

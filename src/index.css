@@ -346,15 +346,31 @@ th,
     background: #FFFFFF !important;
   }
 
+  body:not(.print-mode-family-packet) .family-packet-print-root {
+    display: none !important;
+  }
+
+  body.print-mode-family-packet #root {
+    display: none !important;
+  }
+
+  body.print-mode-family-packet .family-packet-print-root {
+    display: block !important;
+    width: 100% !important;
+    color: #09090B !important;
+    background: #FFFFFF !important;
+  }
+
   .rent-receipt-card {
     break-inside: avoid;
     page-break-inside: avoid;
   }
 }
 
-/* Always hide printable rent receipts container on screen */
+/* Always hide printable rent receipts & family packet containers on screen */
 @media screen {
-  .rent-receipts-print-root {
+  .rent-receipts-print-root,
+  .family-packet-print-root {
     display: none;
   }
 }

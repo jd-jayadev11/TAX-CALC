@@ -132,9 +132,11 @@ export interface AutofillEntryResult {
   targetValue: string;
   readbackValue: string;
   status: 'verified' | 'dry-run-match' | 'action-required' | 'mismatch';
-  tier: 'Tier 1 (Key)' | 'Tier 2 (Label)' | 'Dropdown+Input' | 'Radio' | 'Unresolved';
+  tier: 'Tier 0 (Schema)' | 'Memory' | 'Tier 1 (Key)' | 'Tier 2 (Label)' | 'Dropdown+Input' | 'Radio' | 'Unresolved';
   message: string;
   onActiveScreen?: boolean;
+  prefillUpdated?: boolean;
+  previousPrefillValue?: string;
 }
 
 export interface UndoSnapshotEntry {
@@ -1048,11 +1050,79 @@ function clickRadioTarget(el: HTMLInputElement): void {
   }
 }
 
+function normalizeSchemaAttr(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/\[\d+\]/g, '')
+    .replace(/\.\d+\./g, '.')
+    .replace(/\.\d+$/g, '')
+    .trim();
+}
+
+/**
+ * Tier-0 Exact CBDT JSON Schema dot-path resolver.
+ * Matches visible editable inputs/selects/mat-selects/mat-radio-groups against
+ * exact or suffix `name` / `id` CBDT schema dot-paths (including indexed array paths like `.0.`).
+ */
+export function resolveBySchemaDotPath(
+  scopeRoot: HTMLElement,
+  dotPathPatterns: string[],
+): HTMLInputElement | null {
+  if (!dotPathPatterns || dotPathPatterns.length === 0) return null;
+
+  const candidates = Array.from(
+    scopeRoot.querySelectorAll<HTMLInputElement>('input'),
+  ).filter(
+    (el): el is HTMLInputElement =>
+      isEditableVisibleInput(el) && el.type !== 'radio' && el.type !== 'checkbox',
+  );
+
+  for (const pattern of dotPathPatterns) {
+    const rawPat = pattern.toLowerCase().trim();
+    const normPat = normalizeSchemaAttr(pattern);
+    if (!rawPat) continue;
+
+    // Pass 1: exact match on name or id
+    const exact = candidates.find((el) => {
+      const n = (el.getAttribute('name') ?? '').toLowerCase().trim();
+      const id = (el.getAttribute('id') ?? '').toLowerCase().trim();
+      return n === rawPat || id === rawPat;
+    });
+    if (exact) return exact;
+
+    // Pass 2: exact dot-path suffix match (normalizing `.0.` / `[0]` indices)
+    const suffix = candidates.find((el) => {
+      const nRaw = (el.getAttribute('name') ?? '').toLowerCase().trim();
+      const idRaw = (el.getAttribute('id') ?? '').toLowerCase().trim();
+      const nNorm = normalizeSchemaAttr(nRaw);
+      const idNorm = normalizeSchemaAttr(idRaw);
+      return (
+        (nRaw && (nRaw.endsWith('.' + rawPat) || nRaw.endsWith(rawPat))) ||
+        (idRaw && (idRaw.endsWith('.' + rawPat) || idRaw.endsWith(rawPat))) ||
+        (nNorm && (nNorm === normPat || nNorm.endsWith('.' + normPat))) ||
+        (idNorm && (idNorm === normPat || idNorm.endsWith('.' + normPat)))
+      );
+    });
+    if (suffix) return suffix;
+  }
+
+  return null;
+}
+
 function resolveTargetInput(
   scopeRoot: HTMLElement,
   tier1Keys: string[],
   tier2Labels: string[],
-): { input: HTMLInputElement; tier: 'Tier 1 (Key)' | 'Tier 2 (Label)' } | null {
+  schemaDotPaths?: string[],
+): { input: HTMLInputElement; tier: 'Tier 0 (Schema)' | 'Tier 1 (Key)' | 'Tier 2 (Label)' } | null {
+  // Tier 0: Exact CBDT JSON Schema dot-path resolver (name / id dot-paths)
+  if (schemaDotPaths && schemaDotPaths.length > 0) {
+    const schemaHit = resolveBySchemaDotPath(scopeRoot, schemaDotPaths);
+    if (schemaHit) {
+      return { input: schemaHit, tier: 'Tier 0 (Schema)' };
+    }
+  }
+
   // Tier 1: Explicit formcontrolname / data-itd-field / name / id / aria-label dictionary keys
   for (const key of tier1Keys) {
     const escaped = key.replace(/"/g, '\\"');
@@ -1144,7 +1214,7 @@ function decorateElement(
   badge.textContent = badgeText;
   badge.style.display = 'inline-flex';
   badge.style.alignItems = 'center';
-  badge.style.marginLeft = '8px';
+  badge.style.marginLeft = '0';
   badge.style.padding = '2px 7px';
   badge.style.borderRadius = '4px';
   badge.style.fontSize = '10px';
@@ -1153,7 +1223,12 @@ function decorateElement(
   badge.style.fontFamily = "'Montserrat', sans-serif";
   badge.style.fontVariantNumeric = 'tabular-nums';
   badge.style.whiteSpace = 'nowrap';
-  if (mode === 'verified') {
+  const isPrefillDiff = mode === 'verified' && badgeText.startsWith('UPDATED PREFILL');
+  if (isPrefillDiff) {
+    badge.style.background = 'rgba(217, 119, 6, 0.14)';
+    badge.style.color = '#b45309';
+    badge.style.border = '1px solid rgba(217, 119, 6, 0.45)';
+  } else if (mode === 'verified') {
     badge.style.background = 'rgba(5, 150, 105, 0.14)';
     badge.style.color = '#059669';
     badge.style.border = '1px solid rgba(5, 150, 105, 0.45)';
@@ -1178,6 +1253,7 @@ interface InternalFieldSpec {
   kind: 'radio' | 'number' | 'sec10-exemption';
   value: number | string;
   exemptionCode?: '10(13A)' | '10(5)';
+  schemaDotPaths?: string[];
   tier1Keys: string[];
   tier2Labels: string[];
 }
@@ -1199,6 +1275,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       label: 'Opting out of New Tax Regime u/s 115BAC(6)',
       kind: 'radio',
       value: payload.optingOutNewRegime,
+      schemaDotPaths: [
+        'FilingStatus.OptOldRegimeCurrAY',
+        'OptOutNewTaxRegime',
+        '115BAC',
+      ],
       tier1Keys: ['optOutNewRegime'],
       tier2Labels: ['opting out of new tax regime', '115bac(6)'],
     },
@@ -1212,6 +1293,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Salary u/s 17(1)',
         kind: 'number',
         value: salary.sec17_1,
+        schemaDotPaths: ['Salaries.Salary', 'Sec17_1'],
         tier1Keys: ['salarySec17_1', 'salary', 'sec17_1'],
         tier2Labels: ['17(1)', 'salary as per provisions'],
       });
@@ -1222,6 +1304,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Perquisites u/s 17(2)',
         kind: 'number',
         value: salary.sec17_2,
+        schemaDotPaths: ['Salaries.ValueOfPerquisites', 'PerquisitesValue'],
         tier1Keys: ['perquisitesSec17_2', 'perquisites', 'sec17_2'],
         tier2Labels: ['17(2)', 'value of perquisites'],
       });
@@ -1232,6 +1315,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Profits in Lieu u/s 17(3)',
         kind: 'number',
         value: salary.sec17_3,
+        schemaDotPaths: ['Salaries.ProfitsInLieuOfSalary'],
         tier1Keys: ['profitsSec17_3', 'profitsInLieu', 'sec17_3'],
         tier2Labels: ['17(3)', 'profits in lieu'],
       });
@@ -1243,6 +1327,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         kind: 'sec10-exemption',
         exemptionCode: '10(13A)',
         value: salary.hra10_13A,
+        schemaDotPaths: ['AllwncExemptUs10Dtls.0.SalOthAmount', 'SalOthAmount', 'SalNatureDesc'],
         tier1Keys: ['sec10_13A'],
         tier2Labels: ['10(13A)'],
       });
@@ -1254,6 +1339,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         kind: 'sec10-exemption',
         exemptionCode: '10(5)',
         value: salary.lta10_5,
+        schemaDotPaths: ['AllwncExemptUs10Dtls.1.SalOthAmount', 'SalOthAmount', 'SalNatureDesc'],
         tier1Keys: ['sec10_5'],
         tier2Labels: ['10(5)'],
       });
@@ -1264,6 +1350,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Professional Tax u/s 16(iii)',
         kind: 'number',
         value: salary.professionalTax16_iii,
+        schemaDotPaths: ['ProfessionalTaxUs16iii', 'TaxOnEmployment'],
         tier1Keys: ['profTax16_iii', 'professionalTax', 'sec16_iii'],
         tier2Labels: ['16(iii)', 'professional tax'],
       });
@@ -1277,6 +1364,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Annual Value / Gross Rent',
         kind: 'number',
         value: houseProperty.grossRent,
+        schemaDotPaths: [
+          'PropertyDetails.0.GrossRentReceived',
+          'GrossRentReceived',
+          'AnnualOfLetableValue',
+        ],
         tier1Keys: ['hpGrossRent', 'grossRentReceived'],
         tier2Labels: ['annual value / gross rent', 'gross rent'],
       });
@@ -1287,6 +1379,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Municipal Taxes Paid',
         kind: 'number',
         value: houseProperty.municipalTaxes,
+        schemaDotPaths: ['PropertyDetails.0.TaxPaidlocalAuth', 'TaxPaidlocalAuth'],
         tier1Keys: ['hpMunicipalTax', 'taxPaidLocalAuth'],
         tier2Labels: ['municipal taxes', 'local authorities'],
       });
@@ -1297,6 +1390,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: '24(b) Home Loan Interest',
         kind: 'number',
         value: houseProperty.homeLoanInterest24b,
+        schemaDotPaths: ['PropertyDetails.0.InterestPayable', 'InterestPayable'],
         tier1Keys: ['hpInterest24b', 'interestPayable24b'],
         tier2Labels: ['24(b)', 'interest payable on borrowed capital'],
       });
@@ -1310,6 +1404,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Gross Receipts u/s 44ADA',
         kind: 'number',
         value: business.grossReceipts44ADA,
+        schemaDotPaths: [
+          'NatOfBus44ADA.GrsReceipt',
+          'PARTA_PL_Gr293.GrsReceipt',
+          'GrossReceipts',
+        ],
         tier1Keys: ['bpGrossReceipts44ADA', 'grossReceipts44ADA', 'totalGrossReceipts44ADA'],
         tier2Labels: ['gross receipts u/s 44ada', 'gross receipts 44ada'],
       });
@@ -1320,6 +1419,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Presumptive Income u/s 44ADA',
         kind: 'number',
         value: business.deemedProfit44ADA,
+        schemaDotPaths: [
+          'NatOfBus44ADA.PresumptiveInc44ADA',
+          'PresumptiveInc44ADA',
+          'TotPresumptiveInc44ADA',
+        ],
         tier1Keys: ['bpDeemedProfit44ADA', 'deemedProfit44ADA', 'presumptiveIncome44ADA'],
         tier2Labels: ['presumptive income u/s 44ada', 'deemed profit 44ada'],
       });
@@ -1330,6 +1434,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: '6% Digital Turnover u/s 44AD',
         kind: 'number',
         value: business.digitalTurnover44AD,
+        schemaDotPaths: [
+          'NatOfBus44AD.GrsTrnovrBank',
+          'PARTA_PL_Gr269.GrsTrnovrBank',
+          'GrsTrnovrBank',
+        ],
         tier1Keys: ['bpDigitalTurnover44AD', 'digitalTurnover44AD', 'digitalReceipts44AD'],
         tier2Labels: ['6% digital turnover 44ad', 'digital turnover u/s 44ad'],
       });
@@ -1340,6 +1449,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: '8% Other Turnover u/s 44AD',
         kind: 'number',
         value: business.cashTurnover44AD,
+        schemaDotPaths: [
+          'NatOfBus44AD.GrsTrnovrAnyOthMode',
+          'PARTA_PL_Gr269.GrsTrnovrAnyOthMode',
+          'GrsTrnovrAnyOthMode',
+        ],
         tier1Keys: ['bpCashTurnover44AD', 'cashTurnover44AD', 'cashReceipts44AD'],
         tier2Labels: ['8% other turnover 44ad', 'cash turnover u/s 44ad'],
       });
@@ -1350,6 +1464,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'F&O / Non-Speculative Profit',
         kind: 'number',
         value: business.fnoNetProfit,
+        schemaDotPaths: ['BusinessIncOthThanSpec', 'BusinessIncOthThanSpec.NetPLBusOthThanSpec'],
         tier1Keys: ['bpFnoNetProfit', 'fnoNetProfit', 'nonSpeculativeProfit'],
         tier2Labels: ['f&o / non-speculative profit', 'non-speculative business'],
       });
@@ -1360,6 +1475,13 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Speculative Activity / Intraday',
         kind: 'number',
         value: business.intradaySpeculativeProfit,
+        schemaDotPaths: [
+          'SpeculativeInc.NetPLFromSpecBus',
+          'NetPLFromSpecBus',
+          'SpeculativeInc',
+          'IntraDay',
+          'TurnOverSpecAct',
+        ],
         tier1Keys: ['bpIntradayProfit', 'intradaySpeculativeProfit', 'speculativeProfit'],
         tier2Labels: ['speculative activity / intraday', 'speculative business'],
       });
@@ -1370,6 +1492,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Regular Books Net Profit',
         kind: 'number',
         value: business.regularBooksProfit,
+        schemaDotPaths: ['ProfitBeforeTax', 'PresumptiveInc44AD'],
         tier1Keys: ['bpRegularProfit', 'regularBooksProfit', 'profitBeforeTaxBP'],
         tier2Labels: ['regular books net profit', 'profit before tax bp'],
       });
@@ -1383,6 +1506,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'STCG u/s 111A (20% Equity)',
         kind: 'number',
         value: capitalGains.stcg111A,
+        schemaDotPaths: [
+          'ShortTermCapGainFor23.EquityMFonSTT',
+          'EquityMFonSTT',
+          'SaleOnOtherAssets',
+        ],
         tier1Keys: ['cgStcg111A', 'stcg111A'],
         tier2Labels: ['111a', 'short-term equity'],
       });
@@ -1393,6 +1521,12 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'LTCG u/s 112A (12.5% Listed Equity)',
         kind: 'number',
         value: capitalGains.ltcg112A,
+        schemaDotPaths: [
+          'LongTermCapGain23.SaleOfEquityShareUs112A',
+          'SaleOfEquityShareUs112A',
+          'Schedule112ADtls.0.FullValueConsd',
+          'Schedule112ADtls',
+        ],
         tier1Keys: ['cgLtcg112A', 'ltcg112A'],
         tier2Labels: ['112a', 'long-term equity'],
       });
@@ -1403,6 +1537,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Other LTCG u/s 112 (Property/Gold)',
         kind: 'number',
         value: capitalGains.otherLtcg112 + capitalGains.realEstateLtcg,
+        schemaDotPaths: [
+          'LongTermCapGain23.SaleofLandBuildDtls',
+          'SaleofLandBuildDtls',
+          'Proviso112Applicable',
+        ],
         tier1Keys: ['cgOtherLtcg112', 'otherLtcg112'],
         tier2Labels: ['other ltcg u/s 112', 'property / gold ltcg'],
       });
@@ -1413,6 +1552,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'VDA / Crypto u/s 115BBH (30%)',
         kind: 'number',
         value: capitalGains.cryptoVda,
+        schemaDotPaths: ['ScheduleVDADtls.0.ConsdRecv', 'ScheduleVDADtls.ConsdRecv', 'ScheduleVDADtls'],
         tier1Keys: ['cgCryptoVda', 'vda115BBH'],
         tier2Labels: ['115bbh', 'virtual digital assets'],
       });
@@ -1426,6 +1566,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Savings Bank Interest',
         kind: 'number',
         value: otherSources.savingsInterest,
+        schemaDotPaths: [
+          'IncOthThanOwnRaceHorse.InterestGross.FromSavBank',
+          'InterestGross.FromSavBank',
+          'SavBankInt',
+        ],
         tier1Keys: ['osSavingsInterest', 'savingsBankInterest'],
         tier2Labels: ['savings bank interest', 'saving bank'],
       });
@@ -1436,6 +1581,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Deposit Interest (FD / RD / Bond)',
         kind: 'number',
         value: otherSources.depositInterest,
+        schemaDotPaths: [
+          'IncOthThanOwnRaceHorse.InterestGross.FromTermDeposit',
+          'InterestGross.FromTermDeposit',
+          'DepositInt',
+        ],
         tier1Keys: ['osDepositInterest', 'depositInterest'],
         tier2Labels: ['deposit interest', 'fd / rd'],
       });
@@ -1446,6 +1596,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Dividend Income',
         kind: 'number',
         value: otherSources.dividends,
+        schemaDotPaths: [
+          'IncOthThanOwnRaceHorse.DividendGross',
+          'DividendGross',
+          'DividendIncOthThan222e',
+        ],
         tier1Keys: ['osDividends', 'dividendIncome'],
         tier2Labels: ['dividend income'],
       });
@@ -1456,6 +1611,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Family Pension',
         kind: 'number',
         value: otherSources.familyPension,
+        schemaDotPaths: ['IncOthThanOwnRaceHorse.FamilyPension', 'FamilyPension'],
         tier1Keys: ['osFamilyPension', 'familyPension'],
         tier2Labels: ['family pension'],
       });
@@ -1469,6 +1625,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Sec 80C Investments',
         kind: 'number',
         value: deductionsVIA.sec80C,
+        schemaDotPaths: ['UsrDeductUndChapVIA.Section80C', 'Section80C'],
         tier1Keys: ['ded80C', 'sec80C'],
         tier2Labels: ['80c'],
       });
@@ -1479,6 +1636,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Sec 80CCD(1B) Self NPS',
         kind: 'number',
         value: deductionsVIA.sec80CCD1B,
+        schemaDotPaths: ['UsrDeductUndChapVIA.Section80CCD1B', 'Section80CCD1B', 'PRANDtls'],
         tier1Keys: ['ded80CCD1B', 'sec80CCD1B'],
         tier2Labels: ['80ccd(1b)'],
       });
@@ -1489,6 +1647,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Sec 80CCD(2) Employer NPS',
         kind: 'number',
         value: deductionsVIA.sec80CCD2,
+        schemaDotPaths: [
+          'UsrDeductUndChapVIA.Section80CCD2',
+          'Section80CCD2',
+          'Section80CCDEmployer',
+        ],
         tier1Keys: ['ded80CCD2', 'sec80CCD2'],
         tier2Labels: ['80ccd(2)'],
       });
@@ -1499,6 +1662,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Sec 80D Health Insurance',
         kind: 'number',
         value: deductionsVIA.sec80D,
+        schemaDotPaths: [
+          'UsrDeductUndChapVIA.Section80D',
+          'Section80D',
+          'Sec80DSelfFamSrCtznHealth',
+        ],
         tier1Keys: ['ded80D', 'sec80D'],
         tier2Labels: ['80d'],
       });
@@ -1509,6 +1677,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Sec 80E Education Loan',
         kind: 'number',
         value: deductionsVIA.sec80E,
+        schemaDotPaths: ['UsrDeductUndChapVIA.Section80E', 'Section80E', 'Schedule80EDtls'],
         tier1Keys: ['ded80E', 'sec80E'],
         tier2Labels: ['80e'],
       });
@@ -1519,6 +1688,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Sec 80TTA Savings Interest',
         kind: 'number',
         value: deductionsVIA.sec80TTA,
+        schemaDotPaths: ['UsrDeductUndChapVIA.Section80TTA', 'Section80TTA'],
         tier1Keys: ['ded80TTA', 'sec80TTA'],
         tier2Labels: ['80tta'],
       });
@@ -1529,6 +1699,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Sec 80TTB Senior Interest',
         kind: 'number',
         value: deductionsVIA.sec80TTB,
+        schemaDotPaths: ['UsrDeductUndChapVIA.Section80TTB', 'Section80TTB'],
         tier1Keys: ['ded80TTB', 'sec80TTB'],
         tier2Labels: ['80ttb'],
       });
@@ -1539,6 +1710,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Sec 80G Donations',
         kind: 'number',
         value: deductionsVIA.sec80G,
+        schemaDotPaths: ['UsrDeductUndChapVIA.Section80G', 'Section80G'],
         tier1Keys: ['ded80G', 'sec80G'],
         tier2Labels: ['80g'],
       });
@@ -1552,6 +1724,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'TDS on Salary (Schedule TDS1)',
         kind: 'number',
         value: taxesPaid.tdsSalary,
+        schemaDotPaths: ['TDSonSalary.0.TotalTDSSal', 'TotalTDSSal', 'TDSonSalary'],
         tier1Keys: ['tpTdsSalary', 'tdsSalary'],
         tier2Labels: ['tds on salary', 'schedule tds1'],
       });
@@ -1562,6 +1735,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'TDS Other Than Salary (TDS2)',
         kind: 'number',
         value: taxesPaid.tdsOther,
+        schemaDotPaths: ['TDSOthThanSalaryDtls.0.AmtClaimed', 'TDSOthThanSalaryDtls'],
         tier1Keys: ['tpTdsOther', 'tdsOther'],
         tier2Labels: ['tds other than salary', 'tds2'],
       });
@@ -1572,6 +1746,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Advance / Self-Assessment Tax',
         kind: 'number',
         value: taxesPaid.advanceAndSelfAssessment,
+        schemaDotPaths: ['ScheduleIT.TaxPayment.0.Amt', 'TaxPayment.0.Amt', 'ScheduleIT'],
         tier1Keys: ['tpAdvanceTax', 'advanceTaxPaid'],
         tier2Labels: ['advance / self-assessment', 'challan 280'],
       });
@@ -1700,15 +1875,20 @@ export async function runDomAutofill(
 
     if (spec.kind === 'radio') {
       const targetVal = String(spec.value);
+      const shortVal = targetVal.toLowerCase() === 'yes' ? 'y' : 'n';
       const radios = Array.from(
         scope.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
       );
-      const targetRadio = radios.find(
-        (r) =>
-          r.value.toLowerCase() === targetVal.toLowerCase() ||
-          normalizeLabel(r.closest('mat-radio-button, label')?.textContent ?? '') ===
-            targetVal.toLowerCase(),
-      );
+      const targetRadio = radios.find((r) => {
+        const valLower = r.value.toLowerCase();
+        const lblText = normalizeLabel(r.closest('mat-radio-button, label')?.textContent ?? '');
+        return (
+          valLower === targetVal.toLowerCase() ||
+          valLower === shortVal ||
+          lblText === targetVal.toLowerCase() ||
+          lblText.startsWith(targetVal.toLowerCase() + ' ')
+        );
+      });
       if (!targetRadio) {
         const entry: AutofillEntryResult = {
           id: spec.id,
@@ -1932,9 +2112,9 @@ export async function runDomAutofill(
       continue;
     }
 
-    // Standard Numeric Field — 3-Tier Deterministic Resolver
+    // Standard Numeric Field — 4-Tier Deterministic Resolver (Tier 0 Schema Dot-Path first)
     const targetStr = String(Math.round(Number(spec.value)));
-    const resolved = resolveTargetInput(scope, spec.tier1Keys, spec.tier2Labels);
+    const resolved = resolveTargetInput(scope, spec.tier1Keys, spec.tier2Labels, spec.schemaDotPaths);
     if (!resolved) {
       const onScreen = !hasNamedSchedules || schedulePresent;
       const entry: AutofillEntryResult = {
@@ -1974,10 +2154,15 @@ export async function runDomAutofill(
       continue;
     }
 
+    const previousRaw = resolved.input.value;
+    const previousNum = parseNormalizedIntegerReadback(previousRaw);
+    const hadDifferentPrefill =
+      previousNum !== null && previousNum !== 0 && String(previousNum) !== targetStr;
+
     undoSnapshot.push({
       element: resolved.input,
       kind: 'input',
-      previousValue: resolved.input.value,
+      previousValue: previousRaw,
     });
 
     setReactiveInputValue(resolved.input, targetStr);
@@ -1986,10 +2171,15 @@ export async function runDomAutofill(
     const parsedReadback = parseNormalizedIntegerReadback(resolved.input.value);
     const readback = parsedReadback !== null ? String(parsedReadback) : resolved.input.value.trim();
     const verified = resolved.input.value.trim() !== '' && readback === targetStr;
+    const badgeLabel = !verified
+      ? 'MISMATCH'
+      : hadDifferentPrefill
+        ? `UPDATED PREFILL: ${formatINR(previousNum!)} -> ${formatINR(Number(targetStr))}`
+        : `FILLED: ${formatINR(Number(targetStr))}`;
     decorateElement(
       resolved.input,
       verified ? 'verified' : 'mismatch',
-      verified ? `FILLED: ${formatINR(Number(targetStr))}` : 'MISMATCH',
+      badgeLabel,
     );
     const entry: AutofillEntryResult = {
       id: spec.id,
@@ -2000,9 +2190,13 @@ export async function runDomAutofill(
       status: verified ? 'verified' : 'mismatch',
       tier: resolved.tier,
       onActiveScreen: true,
-      message: verified
-        ? `Verified readback ${formatINR(Number(targetStr))} via ${resolved.tier}.`
-        : `Readback "${readback}" did not match target "${targetStr}".`,
+      prefillUpdated: verified && hadDifferentPrefill,
+      previousPrefillValue: hadDifferentPrefill ? String(previousNum!) : undefined,
+      message: !verified
+        ? `Readback "${readback}" did not match target "${targetStr}".`
+        : hadDifferentPrefill
+          ? `UPDATED PREFILL: ${formatINR(previousNum!)} -> ${formatINR(Number(targetStr))} via ${resolved.tier}.`
+          : `Verified readback ${formatINR(Number(targetStr))} via ${resolved.tier}.`,
     };
     entries.push(entry);
     options?.onProgress?.(entry, idx + 1, specs.length);

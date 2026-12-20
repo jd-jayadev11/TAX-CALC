@@ -198,7 +198,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.ok(paths.includes('tax-calc-itd-autofill/contentScript.js'));
     assert.ok(paths.includes('tax-calc-itd-autofill/README_INSTALL.txt'));
 
-    // Verify Manifest V3 schema, v1.2.0 version & scoped permissions
+    // Verify Manifest V3 schema, v2.0.0 version & scoped permissions
     const manifestEntry = files.find((f) => f.path.endsWith('manifest.json'))!;
     const manifest = JSON.parse(String(manifestEntry.content)) as {
       manifest_version: number;
@@ -207,14 +207,19 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       host_permissions: string[];
     };
     assert.equal(manifest.manifest_version, 3);
-    assert.equal(manifest.version, '1.2.0');
+    assert.equal(manifest.version, '2.0.0');
     assert.deepEqual(manifest.permissions, ['activeTab', 'scripting', 'storage', 'clipboardRead']);
     assert.ok(manifest.host_permissions.includes('https://eportal.incometax.gov.in/*'));
     assert.ok(!manifest.host_permissions.includes('<all_urls>'));
 
-    // Security & v1.2 capability checks in extension JS files
+    // Security & v2.0 capability checks in extension JS files
     const popupJs = String(files.find((f) => f.path.endsWith('popup.js'))!.content);
     const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
+
+    // Ensure generated extension scripts parse with zero syntax errors
+    assert.doesNotThrow(() => new Function(popupJs));
+    assert.doesNotThrow(() => new Function(contentJs));
+
     assert.equal(popupJs.includes('innerHTML'), false);
     assert.equal(contentJs.includes('innerHTML'), false);
     assert.equal(contentJs.includes('event.origin !== window.location.origin'), true);
@@ -227,6 +232,22 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('FILLED ON THIS SCREEN'), true);
     assert.equal(contentJs.includes('QUEUED OTHER'), true);
     assert.equal(contentJs.includes('UNSAFE_BUTTON_WORDS'), true);
+
+    // v2.0 Tier-0 CBDT JSON Schema dot-path & stateful queue runner checks
+    assert.equal(contentJs.includes('resolveBySchemaDotPath'), true);
+    assert.equal(contentJs.includes('__TAX_CALC_ITD_QUEUE_V2__'), true);
+    assert.equal(contentJs.includes('fo-schedules-summary'), true);
+    assert.equal(contentJs.includes('AUTO-FILL ACTIVE SCHEDULES'), true);
+    assert.equal(contentJs.includes('Auto-Save Sub-Cards'), true);
+    assert.equal(contentJs.includes('UPDATED PREFILL'), true);
+    assert.equal(contentJs.includes('iconEdit'), true);
+    assert.equal(contentJs.includes('addDetailsButton'), true);
+    assert.equal(contentJs.includes('deleteButtonDark'), true);
+    assert.equal(contentJs.includes('confirm'), true);
+    assert.equal(contentJs.includes('Salaries.Salary'), true);
+    assert.equal(contentJs.includes('ScheduleVDADtls'), true);
+    assert.equal(contentJs.includes('NatOfBus44ADA'), true);
+    assert.equal(contentJs.includes('UsrDeductUndChapVIA.Section80C'), true);
 
     // Verify PKWARE Local Header, Central Directory, and EOCD signatures in built ZIP
     const zipBytes = buildZipArchive(files);

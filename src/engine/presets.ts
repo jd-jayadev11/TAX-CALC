@@ -179,6 +179,21 @@ export function createEmptyTaxState(): TaxInputState {
       },
       challans: [],
     },
+    foreignAssets: [],
+    foreignIncome: [],
+    scheduleAL: {
+      immovablePropertyCost: 0,
+      jewelleryBullion: 0,
+      vehiclesYachtsAircraft: 0,
+      bankDepositsAndCash: 0,
+      sharesAndSecurities: 0,
+      insurancePolicies: 0,
+      loansAndAdvancesGiven: 0,
+      totalLiabilities: 0,
+    },
+    cflLedger: [],
+    reconciliation: {},
+    savedScenarios: [],
   };
 }
 

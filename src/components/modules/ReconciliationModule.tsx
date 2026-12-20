@@ -1,0 +1,286 @@
+import React, { useMemo } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Minus,
+  FilePlus2,
+  UploadCloud,
+} from 'lucide-react';
+import {
+  NavTabId,
+  ReconciliationSources,
+  TaxComparisonResult,
+  TaxInputState,
+} from '../../engine/types';
+import { computeReconciliationReport } from '../../engine/stage6Engine';
+import { formatINR } from '../../utils/formatters';
+
+interface ReconciliationModuleProps {
+  state: TaxInputState;
+  result: TaxComparisonResult;
+  onUpdateReconciliation: (next: ReconciliationSources) => void;
+  onNavigateTab: (tab: NavTabId) => void;
+}
+
+export function ReconciliationModule({
+  state,
+  result,
+  onUpdateReconciliation,
+  onNavigateTab,
+}: ReconciliationModuleProps) {
+  const report = useMemo(() => computeReconciliationReport(state, result), [state, result]);
+  const recon = state.reconciliation ?? {};
+
+  const updateSourceField = (
+    source: 'form16' | 'ais' | 'broker',
+    field: 'grossSalary' | 'dividends' | 'interest' | 'stcg111A' | 'ltcg112A' | 'tdsTotal',
+    value: string,
+  ) => {
+    const num = Math.max(0, Number(value.replace(/[^0-9.]/g, '')) || 0);
+    const existing = recon[source] ?? {
+      sourceLabel: source === 'form16' ? 'Form 16' : source === 'ais' ? 'AIS / TIS' : 'Broker P&L',
+      capturedAt: new Date().toISOString(),
+      grossSalary: 0,
+      dividends: 0,
+      interest: 0,
+      stcg111A: 0,
+      ltcg112A: 0,
+      tdsTotal: 0,
+    };
+    onUpdateReconciliation({
+      ...recon,
+      [source]: {
+        ...existing,
+        [field]: num,
+        capturedAt: new Date().toISOString(),
+      },
+    });
+  };
+
+  const handleLoadSampleDiff = () => {
+    const now = new Date().toISOString();
+    onUpdateReconciliation({
+      form16: {
+        sourceLabel: 'Sample Form 16',
+        capturedAt: now,
+        grossSalary: result.newRegime.grossSalary || 2_400_000,
+        dividends: 0,
+        interest: 0,
+        stcg111A: 0,
+        ltcg112A: 0,
+        tdsTotal: Math.max(0, state.taxesPaid.tdsSalary || 340_000),
+      },
+      ais: {
+        sourceLabel: 'Sample AIS / TIS',
+        capturedAt: now,
+        grossSalary: result.newRegime.grossSalary || 2_400_000,
+        dividends: (state.otherSources.dividends || 28_000) + 6_500, // intentional mismatch
+        interest: (state.otherSources.savingsInterest + state.otherSources.fdRdBondInterest || 56_000) + 4_200,
+        stcg111A: state.capitalGains.stcg111A || 120_000,
+        ltcg112A: state.capitalGains.ltcg112A || 280_000,
+        tdsTotal: (state.taxesPaid.tdsSalary + state.taxesPaid.tdsOther) || 340_000,
+      },
+      broker: {
+        sourceLabel: 'Sample Broker P&L',
+        capturedAt: now,
+        grossSalary: 0,
+        dividends: state.otherSources.dividends || 28_000,
+        interest: 0,
+        stcg111A: state.capitalGains.stcg111A || 120_000,
+        ltcg112A: state.capitalGains.ltcg112A || 280_000,
+        tdsTotal: 0,
+      },
+    });
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="micro-label text-[10px] text-[var(--accent)]">
+            PRE-FILING AUDIT · SEC 143(1) PROTECTION
+          </div>
+          <h1 className="mt-1 font-display text-[22px] font-extrabold tracking-tight text-[var(--text-primary)]">
+            AIS vs Form 16 Reconciliation
+          </h1>
+          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+            Compare your entered tax figures against imported Form 16, AIS/TIS, and Broker Tax P&amp;L to catch discrepancies before filing.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleLoadSampleDiff}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)] whitespace-nowrap"
+          >
+            <FilePlus2 className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+            Load Sample Diff
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('import')}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90 whitespace-nowrap"
+          >
+            <UploadCloud className="h-3.5 w-3.5" strokeWidth={1.75} />
+            Import Hub
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
+          <div className="micro-label text-[10px] text-[var(--text-secondary)]">Sources Linked</div>
+          <div className="mt-1 font-display text-[22px] font-extrabold text-[var(--text-primary)] tabular-nums">
+            {report.readySourcesCount}/3
+          </div>
+          <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+            Form 16 · AIS/TIS · Broker P&amp;L
+          </div>
+        </div>
+        <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
+          <div className="micro-label text-[10px] text-[var(--text-secondary)]">Matched Heads</div>
+          <div className="mt-1 font-display text-[22px] font-extrabold text-[var(--success)] tabular-nums">
+            {report.matchedCount}
+          </div>
+          <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">Variance ≤ ₹100 rounding</div>
+        </div>
+        <div
+          className={`rounded-[var(--radius-card)] border p-4 ${
+            report.mismatchCount > 0
+              ? 'border-[var(--danger)]/40 bg-[var(--danger-soft)]'
+              : 'border-[var(--border)] bg-[var(--bg-surface)]'
+          }`}
+        >
+          <div
+            className={`micro-label text-[10px] ${
+              report.mismatchCount > 0 ? 'text-[var(--danger)]' : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            Active Mismatches
+          </div>
+          <div
+            className={`mt-1 font-display text-[22px] font-extrabold tabular-nums ${
+              report.mismatchCount > 0 ? 'text-[var(--danger)]' : 'text-[var(--text-primary)]'
+            }`}
+          >
+            {report.mismatchCount}
+          </div>
+          <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+            {report.mismatchCount > 0 ? 'Review before submitting ITR' : 'Clean across compared sources'}
+          </div>
+        </div>
+      </div>
+
+      {/* Comparison Matrix */}
+      <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-[12px]">
+            <thead className="border-b border-[var(--border)] bg-[var(--bg-elevated)]">
+              <tr className="font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] uppercase">
+                <th className="px-3.5 py-3">Income / Credit Head</th>
+                <th className="px-2.5 py-3 text-right">Entered</th>
+                <th className="px-2.5 py-3 text-right">Form 16</th>
+                <th className="px-2.5 py-3 text-right">AIS / TIS</th>
+                <th className="px-2.5 py-3 text-right">Broker P&amp;L</th>
+                <th className="px-3.5 py-3 text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)] tabular-nums">
+              {report.rows.map((row) => {
+                const canForm16 = row.key === 'grossSalary' || row.key === 'tdsTotal';
+                const canBroker =
+                  row.key === 'dividends' || row.key === 'stcg111A' || row.key === 'ltcg112A';
+                return (
+                  <React.Fragment key={row.key}>
+                    <tr className="align-middle hover:bg-[var(--bg-canvas)]/50">
+                      <td className="px-3.5 py-3">
+                        <div className="font-semibold text-[var(--text-primary)] whitespace-nowrap">{row.label}</div>
+                        <div className="text-[10.5px] text-[var(--text-secondary)]">{row.sectionTag}</div>
+                      </td>
+                      <td className="px-2.5 py-3 text-right font-semibold text-[var(--text-primary)] whitespace-nowrap">
+                        {formatINR(row.entered)}
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right">
+                        {canForm16 ? (
+                          <input
+                            type="number"
+                            aria-label={`${row.label} Form 16`}
+                            value={row.form16 ?? ''}
+                            onChange={(e) => updateSourceField('form16', row.key, e.target.value)}
+                            placeholder="—"
+                            className="w-24 rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-1 text-right text-[11.5px] tabular-nums focus:border-[var(--accent)] focus:outline-none"
+                          />
+                        ) : (
+                          <span className="text-[var(--text-secondary)]/50">N/A</span>
+                        )}
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right">
+                        <input
+                          type="number"
+                          aria-label={`${row.label} AIS`}
+                          value={row.ais ?? ''}
+                          onChange={(e) => updateSourceField('ais', row.key, e.target.value)}
+                          placeholder="—"
+                          className="w-24 rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-1 text-right text-[11.5px] tabular-nums focus:border-[var(--accent)] focus:outline-none"
+                        />
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right">
+                        {canBroker ? (
+                          <input
+                            type="number"
+                            aria-label={`${row.label} Broker`}
+                            value={row.broker ?? ''}
+                            onChange={(e) => updateSourceField('broker', row.key, e.target.value)}
+                            placeholder="—"
+                            className="w-24 rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-1 text-right text-[11.5px] tabular-nums focus:border-[var(--accent)] focus:outline-none"
+                          />
+                        ) : (
+                          <span className="text-[var(--text-secondary)]/50">N/A</span>
+                        )}
+                      </td>
+                      <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                        {row.status === 'matched' && (
+                          <span className="inline-flex items-center gap-1 font-display text-[10px] font-bold text-[var(--success)] uppercase">
+                            <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2} />
+                            Match
+                          </span>
+                        )}
+                        {row.status === 'minor-diff' && (
+                          <span className="inline-flex items-center gap-1 font-display text-[10px] font-bold text-[var(--accent)] uppercase">
+                            <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2} />
+                            ±₹{Math.round(row.maxDiff)}
+                          </span>
+                        )}
+                        {row.status === 'mismatch' && (
+                          <span className="inline-flex items-center gap-1 font-display text-[10px] font-bold text-[var(--danger)] uppercase">
+                            <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2} />
+                            Diff {formatINR(row.maxDiff)}
+                          </span>
+                        )}
+                        {(row.status === 'single-source' || row.status === 'empty') && (
+                          <span className="inline-flex items-center gap-1 font-display text-[10px] font-bold text-[var(--text-secondary)] uppercase">
+                            <Minus className="h-3.5 w-3.5" strokeWidth={2} />
+                            {row.status === 'empty' ? 'Empty' : 'Unchecked'}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                    {row.status === 'mismatch' && (
+                      <tr className="bg-[var(--danger-soft)]/50">
+                        <td colSpan={6} className="px-3.5 py-1.5 text-[11px] font-medium text-[var(--danger)]">
+                          {row.hint}
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

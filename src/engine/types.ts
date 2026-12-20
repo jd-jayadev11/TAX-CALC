@@ -6,6 +6,7 @@ export type ResidentialStatus = 'resident' | 'nri';
 export type AgeBracket = 'under60' | '60to79' | '80plus';
 
 export type NavTabId =
+  | 'overview'
   | 'salary'
   | 'house-property'
   | 'business'
@@ -14,6 +15,9 @@ export type NavTabId =
   | 'deductions'
   | 'taxes-paid'
   | 'advance-tax'
+  | 'global-assets'
+  | 'reconciliation'
+  | 'family-hub'
   | 'advisory'
   | 'import'
   | 'filing-copilot'
@@ -209,6 +213,95 @@ export interface TaxInputState {
   deductions: DeductionsInput;
   taxesPaid: TaxesPaidInput;
   advanceTax: AdvanceTaxInput;
+  // Stage 6: Global Assets, Schedule AL, CFL Ledger, Reconciliation & What-If Scenarios (optional for backwards compatibility)
+  foreignAssets?: ForeignAssetEntry[];
+  foreignIncome?: ForeignIncomeEntry[];
+  scheduleAL?: ScheduleALInput;
+  cflLedger?: CflLedgerEntry[];
+  reconciliation?: ReconciliationSources;
+  savedScenarios?: WhatIfScenario[];
+}
+
+export type ForeignAssetType = 'rsu' | 'espp' | 'equity' | 'bank' | 'other';
+
+export interface ForeignAssetEntry {
+  id: string;
+  country: string;
+  custodian: string;
+  assetType: ForeignAssetType;
+  description: string;
+  acquisitionDate: string; // YYYY-MM-DD
+  peakBalanceInr: number;
+  closingBalanceInr: number;
+  grossProceedsInr: number;
+}
+
+export type ForeignIncomeHead = 'dividend' | 'capital-gains' | 'salary' | 'interest';
+
+export interface ForeignIncomeEntry {
+  id: string;
+  country: string;
+  head: ForeignIncomeHead;
+  grossIncomeInr: number;
+  foreignTaxPaidInr: number;
+  dtaaArticle: string;
+}
+
+export interface ScheduleALInput {
+  immovablePropertyCost: number;
+  jewelleryBullion: number;
+  vehiclesYachtsAircraft: number;
+  bankDepositsAndCash: number;
+  sharesAndSecurities: number;
+  insurancePolicies: number;
+  loansAndAdvancesGiven: number;
+  totalLiabilities: number;
+}
+
+export type CflLossHead =
+  | 'house-property'
+  | 'stcl'
+  | 'ltcl'
+  | 'business-non-spec'
+  | 'speculative';
+
+export interface CflLedgerEntry {
+  id: string;
+  assessmentYear: string; // e.g., 'AY 2025-26'
+  head: CflLossHead;
+  originalLoss: number;
+  setOffPreviously: number;
+}
+
+export interface SourceComparisonSnapshot {
+  sourceLabel: string;
+  capturedAt: string;
+  grossSalary: number;
+  dividends: number;
+  interest: number;
+  stcg111A: number;
+  ltcg112A: number;
+  tdsTotal: number;
+}
+
+export interface ReconciliationSources {
+  form16?: SourceComparisonSnapshot;
+  ais?: SourceComparisonSnapshot;
+  broker?: SourceComparisonSnapshot;
+}
+
+export interface WhatIfScenario {
+  id: string;
+  name: string;
+  savedAt: string;
+  recommendedRegime: 'new' | 'old' | 'equal';
+  newTaxLiability: number;
+  oldTaxLiability: number;
+  bestTaxLiability: number;
+  effectiveTaxRate: number;
+  grossTotalIncome: number;
+  totalDeductionsOld: number;
+  netTaxPayable: number;
 }
 
 export interface HraExemptionBreakdown {

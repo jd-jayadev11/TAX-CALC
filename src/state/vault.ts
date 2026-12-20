@@ -148,6 +148,16 @@ export function sanitizeTaxState(raw: unknown, fallbackEntityType: EntityType = 
           }))
         : [],
     },
+    foreignAssets: Array.isArray(src.foreignAssets) ? src.foreignAssets : [],
+    foreignIncome: Array.isArray(src.foreignIncome) ? src.foreignIncome : [],
+    scheduleAL: {
+      ...empty.scheduleAL!,
+      ...(src.scheduleAL && typeof src.scheduleAL === 'object' ? src.scheduleAL : {}),
+    },
+    cflLedger: Array.isArray(src.cflLedger) ? src.cflLedger : [],
+    reconciliation:
+      src.reconciliation && typeof src.reconciliation === 'object' ? src.reconciliation : {},
+    savedScenarios: Array.isArray(src.savedScenarios) ? src.savedScenarios.slice(0, 3) : [],
   };
 }
 

@@ -445,5 +445,36 @@ export function applyImportPreviewToTaxState(
     }
   }
 
+  // Auto-record import source snapshot for AIS vs Form 16 vs Broker Reconciliation Matrix
+  if (selectedRows.length > 0) {
+    const sumByTarget = (field: ImportTargetField) =>
+      selectedRows
+        .filter((r) => r.targetField === field && !r.informationalOnly)
+        .reduce((s, r) => s + r.amount, 0);
+
+    const snapshot = {
+      sourceLabel: preview.detectedBroker || preview.sourceTitle,
+      capturedAt: new Date().toISOString(),
+      grossSalary: sumByTarget('salary.basicDa') + sumByTarget('salary.perquisites'),
+      dividends: sumByTarget('otherSources.dividends'),
+      interest: sumByTarget('otherSources.savingsInterest') + sumByTarget('otherSources.fdRdBondInterest'),
+      stcg111A: sumByTarget('capitalGains.stcg111A'),
+      ltcg112A: sumByTarget('capitalGains.ltcg112A'),
+      tdsTotal:
+        sumByTarget('taxesPaid.tdsSalary') +
+        sumByTarget('taxesPaid.tdsOther') +
+        sumByTarget('taxesPaid.tcsCollected'),
+    };
+
+    const existingRecon = next.reconciliation ?? {};
+    if (preview.source === 'form16') {
+      next.reconciliation = { ...existingRecon, form16: snapshot };
+    } else if (preview.source === 'ais' || preview.source === 'itr-prefill') {
+      next.reconciliation = { ...existingRecon, ais: snapshot };
+    } else if (preview.source === 'zerodha' || preview.source === 'universal-broker') {
+      next.reconciliation = { ...existingRecon, broker: snapshot };
+    }
+  }
+
   return next;
 }
