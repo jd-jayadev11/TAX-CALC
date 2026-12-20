@@ -181,6 +181,37 @@ describe('Stage 5: Signed Autofill Payload, Integrity Checksum & 5-Step ITD Mirr
     assert.equal(parseNormalizedIntegerReadback('0.00'), 0);
     assert.equal(parseNormalizedIntegerReadback('   '), null);
   });
+
+  it('populates real estate and crypto sale/cost pairs in capitalGains payload with valid checksum', () => {
+    const st = createEmptyTaxState();
+    st.capitalGains.realEstate.enabled = true;
+    st.capitalGains.realEstate.acquiredBeforeJuly23_2024 = true;
+    st.capitalGains.realEstate.saleConsideration = 9_500_000;
+    st.capitalGains.realEstate.purchaseCost = 4_000_000;
+    st.capitalGains.realEstate.indexedCost = 7_600_000;
+    st.capitalGains.cryptoSaleValue = 450_000;
+    st.capitalGains.cryptoAcquisitionCost = 200_000;
+
+    const result = calculateTaxes(st);
+    const payload = buildSignedAutofillPayload(st, result, 'INVESTOR');
+    const win =
+      result.recommendedRegime === 'old' ? result.oldRegime : result.newRegime;
+    const expectedCost =
+      win.specialBreakdown.realEstateComparison.chosenMethod === '20-indexed'
+        ? 7_600_000
+        : 4_000_000;
+
+    assert.equal(payload.schedules.capitalGains.realEstateSaleConsideration, 9_500_000);
+    assert.equal(payload.schedules.capitalGains.realEstatePurchaseCost, expectedCost);
+    assert.equal(payload.schedules.capitalGains.cryptoSaleValue, 450_000);
+    assert.equal(payload.schedules.capitalGains.cryptoAcquisitionCost, 200_000);
+    assert.equal(verifySignedPayload(payload).ok, true);
+
+    // Tampering with raw sale/cost must invalidate checksum
+    const tampered = structuredClone(payload);
+    tampered.schedules.capitalGains.cryptoSaleValue += 1;
+    assert.equal(verifySignedPayload(tampered).ok, false);
+  });
 });
 
 describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager', () => {
@@ -198,21 +229,24 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.ok(paths.includes('tax-calc-itd-autofill/contentScript.js'));
     assert.ok(paths.includes('tax-calc-itd-autofill/README_INSTALL.txt'));
 
-    // Verify Manifest V3 schema, v2.0.0 version & scoped permissions
+    // Verify Manifest V3 schema, v3.0.0 version & scoped permissions
     const manifestEntry = files.find((f) => f.path.endsWith('manifest.json'))!;
     const manifest = JSON.parse(String(manifestEntry.content)) as {
       manifest_version: number;
       version: string;
       permissions: string[];
       host_permissions: string[];
+      action: { default_title: string };
     };
     assert.equal(manifest.manifest_version, 3);
-    assert.equal(manifest.version, '2.0.0');
+    assert.equal(manifest.version, '3.0.0');
+    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v3.0');
     assert.deepEqual(manifest.permissions, ['activeTab', 'scripting', 'storage', 'clipboardRead']);
     assert.ok(manifest.host_permissions.includes('https://eportal.incometax.gov.in/*'));
     assert.ok(!manifest.host_permissions.includes('<all_urls>'));
 
-    // Security & v2.0 capability checks in extension JS files
+    // Security & v3.0 capability checks in extension JS/HTML files
+    const popupHtml = String(files.find((f) => f.path.endsWith('popup.html'))!.content);
     const popupJs = String(files.find((f) => f.path.endsWith('popup.js'))!.content);
     const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
 
@@ -220,6 +254,9 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.doesNotThrow(() => new Function(popupJs));
     assert.doesNotThrow(() => new Function(contentJs));
 
+    assert.equal(popupHtml.includes('MV3 AUTO-PILOT v3.0'), true);
+    assert.equal(popupHtml.includes('btn-autopilot'), true);
+    assert.equal(popupJs.includes('TAX_CALC_AUTOPILOT'), true);
     assert.equal(popupJs.includes('innerHTML'), false);
     assert.equal(contentJs.includes('innerHTML'), false);
     assert.equal(contentJs.includes('event.origin !== window.location.origin'), true);
@@ -233,9 +270,8 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('QUEUED OTHER'), true);
     assert.equal(contentJs.includes('UNSAFE_BUTTON_WORDS'), true);
 
-    // v2.0 Tier-0 CBDT JSON Schema dot-path & stateful queue runner checks
+    // v2.0 Tier-0 CBDT JSON Schema dot-path & safety checks
     assert.equal(contentJs.includes('resolveBySchemaDotPath'), true);
-    assert.equal(contentJs.includes('__TAX_CALC_ITD_QUEUE_V2__'), true);
     assert.equal(contentJs.includes('fo-schedules-summary'), true);
     assert.equal(contentJs.includes('AUTO-FILL ACTIVE SCHEDULES'), true);
     assert.equal(contentJs.includes('Auto-Save Sub-Cards'), true);
@@ -248,6 +284,31 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('ScheduleVDADtls'), true);
     assert.equal(contentJs.includes('NatOfBus44ADA'), true);
     assert.equal(contentJs.includes('UsrDeductUndChapVIA.Section80C'), true);
+
+    // v3.0 Hands-Free Live ITD Portal Auto-Pilot Choreographer checks
+    assert.equal(contentJs.includes('__TAX_CALC_AUTOPILOT_V3__'), true);
+    assert.equal(contentJs.includes('runHandsFreeAutoPilot'), true);
+    assert.equal(contentJs.includes('hashchange'), true);
+    assert.equal(contentJs.includes('isStepExecuting'), true);
+    assert.equal(contentJs.includes('lib-loader'), true);
+    assert.equal(contentJs.includes('lib-custom-popup-dialog'), true);
+    assert.equal(contentJs.includes('lib-general-disclaimer-dialog'), true);
+    assert.equal(contentJs.includes('STOP AUTO-PILOT'), true);
+    assert.equal(contentJs.includes('AUTO-PILOT COMPLETE'), true);
+    assert.equal(contentJs.includes('parta_pl/parta_pl-parta_pl_gr293'), true);
+    assert.equal(contentJs.includes('parta_pl/parta_pl-parta_pl_gr269'), true);
+    assert.equal(contentJs.includes('parta_pl/parta_pl-nobooksofaccpl'), true);
+    assert.equal(contentJs.includes('itr3schedulebp'), true);
+    assert.equal(contentJs.includes('schedulevda/schedulevda-schedulevdadtls/0'), true);
+    assert.equal(contentJs.includes('schedule112a/schedule112a-schedule112adtls/0'), true);
+    assert.equal(contentJs.includes('schedulecgfor23/schedulecgfor23-shorttermcapgainfor23-equitymfonstt/0'), true);
+    assert.equal(contentJs.includes('scheduleos/scheduleos-scheduleos_gr5'), true);
+    assert.equal(contentJs.includes('scheduleos/scheduleos-scheduleos_gr73'), true);
+    assert.equal(contentJs.includes('schedule80d'), true);
+    assert.equal(contentJs.includes('schedulevia_gr7'), true);
+    assert.equal(contentJs.includes('14001'), true);
+    assert.equal(contentJs.includes('2025-04-10'), true);
+    assert.equal(contentJs.includes('After 31st Jan 2018'), true);
 
     // Verify PKWARE Local Header, Central Directory, and EOCD signatures in built ZIP
     const zipBytes = buildZipArchive(files);

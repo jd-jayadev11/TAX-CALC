@@ -50,9 +50,13 @@ export interface SignedAutofillPayload {
       stcg111A: number;
       ltcg112A: number;
       realEstateLtcg: number;
+      realEstateSaleConsideration: number;
+      realEstatePurchaseCost: number;
       otherLtcg112: number;
       debtOtherStcg: number;
       cryptoVda: number;
+      cryptoSaleValue: number;
+      cryptoAcquisitionCost: number;
       exemptionsTotal: number;
     };
     otherSources: {
@@ -383,9 +387,18 @@ export function buildSignedAutofillPayload(
         stcg111A: Math.round(sp.stcg111ATaxable),
         ltcg112A: Math.round(sp.ltcg112ANetBeforeExemption),
         realEstateLtcg: Math.round(sp.realEstateLtcgTaxable),
+        realEstateSaleConsideration: Math.round(state.capitalGains.realEstate.saleConsideration),
+        realEstatePurchaseCost: Math.round(
+          state.capitalGains.realEstate.acquiredBeforeJuly23_2024 &&
+            sp.realEstateComparison.chosenMethod === '20-indexed'
+            ? state.capitalGains.realEstate.indexedCost
+            : state.capitalGains.realEstate.purchaseCost,
+        ),
         otherLtcg112: Math.round(sp.otherLtcg112Taxable),
         debtOtherStcg: Math.round(win.capitalGainsSlabIncome),
         cryptoVda: Math.round(sp.cryptoTaxable),
+        cryptoSaleValue: Math.round(state.capitalGains.cryptoSaleValue),
+        cryptoAcquisitionCost: Math.round(state.capitalGains.cryptoAcquisitionCost),
         exemptionsTotal: Math.round(sp.exemptions.totalExemptionsApplied),
       },
       otherSources: {

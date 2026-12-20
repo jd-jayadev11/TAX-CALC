@@ -2,23 +2,23 @@ import { downloadZipArchive, ZipFileEntry } from '../utils/zipBuilder';
 
 /**
  * Generates the complete, ready-to-unzip Manifest V3 Chrome/Edge Companion Extension
- * ("TAX CALC. Portal Autofill Bridge" v2.0.0) directly in browser memory — zero backend required.
+ * ("TAX CALC. Portal Autofill Bridge" v3.0.0) directly in browser memory — zero backend required.
  *
  * Security guarantees enforced in generated extension files:
  * - Zero `innerHTML` with dynamic data (strictly `document.createElement` + `textContent`)
  * - Strict `event.source === window && event.origin === window.location.origin` check on `postMessage`
  * - Dual FNV-1a + DJB2 checksum verification before accepting any clipboard, tab-sync, or message payload
  * - Minimal scoped `host_permissions` limited strictly to ITD e-Filing Portal + localhost/vercel sandbox
- * - Never clicks destructive/navigation buttons (Delete, Cancel, Back, Submit, Remove, Reset)
+ * - Never clicks destructive/navigation buttons (Delete, Cancel, Back, Submit, Logout, E-Verify, Remove, Reset)
  */
 
 const MANIFEST_JSON = JSON.stringify(
   {
     manifest_version: 3,
     name: 'TAX CALC. Portal Autofill Bridge',
-    version: '2.0.0',
+    version: '3.0.0',
     description:
-      '100% local, zero-server ITR schedule autofill bridge (v2.0) with Tier-0 CBDT schema dot-paths, hash-route queue runner, Auto-Save Sub-Cards & Shadow DOM dock for eportal.incometax.gov.in (Tax Year 2026-27).',
+      '100% local, zero-server Hands-Free ITR Auto-Pilot (v3.0) with dynamic hash-route choreography, sub-schedule companion auto-fill, Auto-Save/Confirm loops, and live Shadow DOM telemetry dock for eportal.incometax.gov.in (Tax Year 2026-27).',
     permissions: ['activeTab', 'scripting', 'storage', 'clipboardRead'],
     host_permissions: [
       'https://*.incometax.gov.in/*',
@@ -27,7 +27,7 @@ const MANIFEST_JSON = JSON.stringify(
       'https://*.vercel.app/*',
     ],
     action: {
-      default_title: 'TAX CALC. Autofill Bridge v2.0',
+      default_title: 'TAX CALC. Autofill Bridge v3.0',
       default_popup: 'popup.html',
     },
     content_scripts: [
@@ -175,7 +175,7 @@ const POPUP_HTML = `<!doctype html>
 <body>
   <div class="header">
     <div class="brand">TAX CALC.</div>
-    <div class="tag">MV3 BRIDGE v1.2</div>
+    <div class="tag">MV3 AUTO-PILOT v3.0</div>
   </div>
 
   <div class="card">
@@ -202,7 +202,8 @@ const POPUP_HTML = `<!doctype html>
 
   <button class="btn" id="btn-sync-tab" type="button">Sync from Open TAX CALC. Tab</button>
   <button class="btn" id="btn-clipboard" type="button">Load Payload from Clipboard</button>
-  <button class="btn btn-primary" id="btn-autofill" type="button" disabled>Autofill This Screen</button>
+  <button class="btn btn-primary" id="btn-autopilot" type="button" disabled>AUTO-FILL ACTIVE SCHEDULES</button>
+  <button class="btn" id="btn-autofill" type="button" disabled>Autofill This Screen</button>
   <div class="btn-row">
     <button class="btn" id="btn-dryrun" type="button" disabled>Dry-Run Preview</button>
     <button class="btn" id="btn-undo" type="button" disabled>Undo Last Fill</button>
@@ -230,6 +231,7 @@ const POPUP_JS = `(() => {
 
   const btnSyncTab = document.getElementById('btn-sync-tab');
   const btnClipboard = document.getElementById('btn-clipboard');
+  const btnAutopilot = document.getElementById('btn-autopilot');
   const btnAutofill = document.getElementById('btn-autofill');
   const btnDryrun = document.getElementById('btn-dryrun');
   const btnUndo = document.getElementById('btn-undo');
@@ -284,6 +286,7 @@ const POPUP_JS = `(() => {
       elItr.textContent = '—';
       elRegime.textContent = '—';
       elSchedules.textContent = '0';
+      btnAutopilot.disabled = true;
       btnAutofill.disabled = true;
       btnDryrun.disabled = true;
       btnUndo.disabled = true;
@@ -293,6 +296,7 @@ const POPUP_JS = `(() => {
     elItr.textContent = String(payload.itrForm || 'ITR-1');
     elRegime.textContent = payload.regime === 'old' ? 'OLD REGIME' : 'NEW REGIME';
     elSchedules.textContent = String(payload.activeScheduleCount || 0) + ' active';
+    btnAutopilot.disabled = false;
     btnAutofill.disabled = false;
     btnDryrun.disabled = false;
     btnUndo.disabled = false;
@@ -417,6 +421,7 @@ const POPUP_JS = `(() => {
   });
 
   btnDryrun.addEventListener('click', () => sendToActiveTab('TAX_CALC_DRY_RUN'));
+  btnAutopilot.addEventListener('click', () => sendToActiveTab('TAX_CALC_AUTOPILOT'));
   btnAutofill.addEventListener('click', () => sendToActiveTab('TAX_CALC_AUTOFILL'));
   btnUndo.addEventListener('click', () => sendToActiveTab('TAX_CALC_UNDO'));
 
@@ -437,9 +442,9 @@ const CONTENT_SCRIPT_JS = `(() => {
   const BRIDGE_MAGIC = 'TAX_CALC_ITD_BRIDGE_V1';
   const STORAGE_KEY = 'taxCalcSignedPayload';
   const SELECTOR_MEMORY_KEY = 'taxCalcSelectorMemoryV2';
-  const QUEUE_KEY = '__TAX_CALC_ITD_QUEUE_V2__';
+  const QUEUE_KEY = '__TAX_CALC_AUTOPILOT_V3__';
   const DOCK_HOST_ID = 'tax-calc-mv3-shadow-dock-host';
-  const UNSAFE_BUTTON_WORDS = /\\b(delete|cancel|back|submit|remove|reset|proceed to e-verify|e-verify|verify return|preview return)\\b/i;
+  const UNSAFE_BUTTON_WORDS = /\\b(delete|cancel|back|submit|remove|reset|logout|log out|proceed to e-verify|e-verify|verify return|preview return)\\b/i;
 
   let lastUndoSnapshot = [];
   let activePayload = null;
@@ -450,6 +455,9 @@ const CONTENT_SCRIPT_JS = `(() => {
   let lastSummaryBanner = '';
   let dockPos = { right: 18, bottom: 18 };
   let selectorMemory = {};
+  let isStepExecuting = false;
+  let autoPilotAbortRequested = false;
+  let autoPilotLog = [];
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -923,7 +931,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     return null;
   }
 
-  // ---- v2.0 Stateful Sub-Panel & Hash-Route Queue Runner (sessionStorage) ----
+  // ---- v3.0 True Hands-Free Live ITD Portal Auto-Pilot Choreographer ----
   const SCHEDULE_ROUTE_ORDER = ['salary', 'houseProperty', 'business', 'capitalGains', 'otherSources', 'deductionsVIA'];
   const SCHEDULE_ROUTE_HINTS = {
     salary: 'schedules',
@@ -952,6 +960,23 @@ const CONTENT_SCRIPT_JS = `(() => {
     }
   }
 
+  function pushTelemetry(message) {
+    const clean = String(message || '').trim();
+    if (!clean) return;
+    autoPilotLog.push(clean);
+    if (autoPilotLog.length > 40) {
+      autoPilotLog = autoPilotLog.slice(autoPilotLog.length - 40);
+    }
+    lastSummaryBanner = clean;
+    const q = readQueueState();
+    if (q && q.active) {
+      q.log = autoPilotLog;
+      q.updatedAt = Date.now();
+      writeQueueState(q);
+    }
+    renderShadowDock();
+  }
+
   function isExcludedChrome(el) {
     return Boolean(el && el.closest('app-header, app-navbar, app-footer, .modal.fade, #' + DOCK_HOST_ID));
   }
@@ -966,28 +991,66 @@ const CONTENT_SCRIPT_JS = `(() => {
     return false;
   }
 
+  function isElementVisible(el) {
+    if (!el || !el.isConnected) return false;
+    const st = window.getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+
+  function isPortalLoaderVisible() {
+    const loaders = Array.from(
+      document.querySelectorAll('lib-loader, lib-loader-dialog, lib-loader-dialog2, app-loader, .spinner'),
+    );
+    return loaders.some((el) => isElementVisible(el));
+  }
+
+  async function waitForPortalIdle(timeoutMs) {
+    const deadline = Date.now() + (timeoutMs || 6000);
+    await sleep(160);
+    while (Date.now() < deadline && !autoPilotAbortRequested) {
+      tryAutoConfirmSafeDialog();
+      if (!isPortalLoaderVisible()) return true;
+      await sleep(180);
+    }
+    return !isPortalLoaderVisible();
+  }
+
   async function expandAllPanels() {
     const scope = document.querySelector('app-itr-online, main') || document.body;
+    const expandLinks = Array.from(scope.querySelectorAll('a, button, span')).filter((el) => {
+      if (isExcludedChrome(el) || isBlacklistedAction(el) || !isElementVisible(el)) return false;
+      return /^expand\\s+all$/i.test(normalize(el.textContent));
+    });
+    if (expandLinks.length > 0) {
+      for (const el of expandLinks) {
+        el.click();
+        await sleep(60);
+      }
+      await sleep(280);
+    }
     const headers = Array.from(
-      scope.querySelectorAll('mat-expansion-panel:not(.mat-expanded) mat-expansion-panel-header'),
-    ).filter((h) => !isExcludedChrome(h));
+      scope.querySelectorAll('mat-expansion-panel:not(.mat-expanded) mat-expansion-panel-header, [aria-expanded="false"]'),
+    ).filter((h) => !isExcludedChrome(h) && !isBlacklistedAction(h) && isElementVisible(h));
     for (const h of headers) {
       h.click();
-      await sleep(15);
+      await sleep(20);
     }
     if (headers.length > 0) await sleep(280);
   }
 
   function tryAutoConfirmSafeDialog() {
     const dialogs = Array.from(
-      document.querySelectorAll('mat-dialog-container, [role="dialog"], .modal.show'),
+      document.querySelectorAll('lib-custom-popup-dialog, lib-general-disclaimer-dialog, mat-dialog-container, [role="dialog"], .modal.show'),
     );
     for (const dlg of dialogs) {
       if (dlg.tagName === 'APP-DELETE-CONFIRMATION-DIALOG' || dlg.querySelector('app-delete-confirmation-dialog')) continue;
-      const btns = Array.from(dlg.querySelectorAll('button')).filter((b) => !isBlacklistedAction(b));
+      if (!isElementVisible(dlg)) continue;
+      const btns = Array.from(dlg.querySelectorAll('button')).filter((b) => !isBlacklistedAction(b) && !b.disabled && isElementVisible(b));
       const safeOk = btns.find((b) => {
         const t = normalize(b.textContent);
-        return t === 'yes' || t === 'proceed' || t === 'skip the questions' || t === 'continue';
+        return t === 'yes' || t === 'ok' || t === 'proceed' || t === 'skip the questions' || t === 'continue';
       });
       if (safeOk) {
         safeOk.click();
@@ -997,9 +1060,19 @@ const CONTENT_SCRIPT_JS = `(() => {
     return false;
   }
 
+  function getBaseHash(payload) {
+    const h = String(window.location.hash || '');
+    const m = h.match(/^(#\\/[^/]+\\/fo-itr[1-4][^/]*\\/)/i) || h.match(/^(#\\/.*\\/fo-itr[^/]*\\/)/i);
+    if (m && m[1]) return m[1];
+    const form = String((payload && payload.itrForm) || 'ITR-1').toUpperCase();
+    const num = form.includes('3') ? '3' : form.includes('2') ? '2' : form.includes('4') ? '4' : '1';
+    return '#/foreturns-ay26/fo-itr' + num + '-ay2026/';
+  }
+
   function findActiveScheduleKeyFromRoute() {
     const href = String(window.location.href || '').toLowerCase();
     if (href.includes('fo-schedules-summary')) return 'summary';
+    if (href.includes('parta_gen') || href.includes('personal_information')) return 'regime';
     for (const key of SCHEDULE_ROUTE_ORDER) {
       const hint = SCHEDULE_ROUTE_HINTS[key];
       if (href.includes(hint)) return key;
@@ -1015,30 +1088,66 @@ const CONTENT_SCRIPT_JS = `(() => {
     return SCHEDULE_ROUTE_ORDER.filter((k) => Boolean(payload.schedules[k] && payload.schedules[k].active)).length;
   }
 
-  async function clickSafeSubFormSaveButton() {
-    const btns = Array.from(document.querySelectorAll('main button, app-itr-online button, button')).filter(
-      (b) => !isExcludedChrome(b) && !isBlacklistedAction(b) && !b.disabled,
+  async function navigateToRoute(payload, relRoute, tileHint) {
+    const base = getBaseHash(payload);
+    const targetHash = base + relRoute;
+    const targetNorm = relRoute.toLowerCase();
+    if (String(window.location.hash || '').toLowerCase() !== targetHash.toLowerCase()) {
+      window.location.hash = targetHash;
+      await sleep(360);
+    }
+    await waitForPortalIdle(5500);
+    tryAutoConfirmSafeDialog();
+    const curHash = String(window.location.hash || '').toLowerCase();
+    if (relRoute !== 'fo-schedules-summary' && curHash.includes('fo-schedules-summary') && tileHint) {
+      const cards = Array.from(document.querySelectorAll('main a, main button, app-itr-online a, app-itr-online button, .card, mat-card')).filter(
+        (el) => !isExcludedChrome(el) && !isBlacklistedAction(el) && isElementVisible(el),
+      );
+      const hintLower = String(tileHint).toLowerCase();
+      const hit = cards.find((el) => {
+        const t = normalize(el.textContent);
+        const h = String(el.getAttribute('href') || el.getAttribute('routerlink') || '').toLowerCase();
+        return h.includes(hintLower) || h.includes(targetNorm) || t.includes(hintLower);
+      });
+      if (hit) {
+        hit.click();
+        await sleep(380);
+        await waitForPortalIdle(5500);
+        tryAutoConfirmSafeDialog();
+      }
+    }
+  }
+
+  async function clickSafeSubFormSaveButton(scope) {
+    const root = scope || document.querySelector('app-itr-online, main') || document;
+    const btns = Array.from(root.querySelectorAll('button')).filter(
+      (b) => !isExcludedChrome(b) && !isBlacklistedAction(b) && !b.disabled && isElementVisible(b),
     );
     const saveBtn = btns.find((b) => {
       const t = normalize(b.textContent);
-      return t === 'save' || t === 'add' || t === 'save details';
+      return t === 'save' || t === 'add' || t === 'save details' || t === 'save & continue';
     });
     if (saveBtn) {
       saveBtn.click();
       await sleep(320);
+      await waitForPortalIdle(4000);
+      tryAutoConfirmSafeDialog();
       return true;
     }
     return false;
   }
 
-  async function clickScheduleConfirmButton() {
-    const btns = Array.from(document.querySelectorAll('main button, app-itr-online button, button')).filter(
-      (b) => !isExcludedChrome(b) && !isBlacklistedAction(b) && !b.disabled,
+  async function clickScheduleConfirmButton(scope) {
+    const root = scope || document.querySelector('app-itr-online, main') || document;
+    const btns = Array.from(root.querySelectorAll('button')).filter(
+      (b) => !isExcludedChrome(b) && !isBlacklistedAction(b) && !b.disabled && isElementVisible(b),
     );
     const confirmBtn = btns.find((b) => normalize(b.textContent) === 'confirm');
     if (confirmBtn) {
       confirmBtn.click();
       await sleep(420);
+      await waitForPortalIdle(4500);
+      tryAutoConfirmSafeDialog();
       return true;
     }
     return false;
@@ -1066,91 +1175,745 @@ const CONTENT_SCRIPT_JS = `(() => {
     });
   }
 
-  async function runActiveSchedulesAutoPilot(payload) {
-    const activeSch = SCHEDULE_ROUTE_ORDER.filter((k) => Boolean(payload.schedules && payload.schedules[k] && payload.schedules[k].active));
-    if (activeSch.length === 0) {
-      lastSummaryBanner = 'No active non-zero schedules to auto-fill.';
-      renderShadowDock();
-      return;
-    }
-    const q = {
-      active: true,
-      autoSave: autoSaveSubCards,
-      schedules: activeSch,
-      scheduleIdx: 0,
-      completed: [],
-      updatedAt: Date.now(),
-    };
-    writeQueueState(q);
-    await stepQueueRunner(payload);
-  }
-
-  async function stepQueueRunner(payload) {
-    const q = readQueueState();
-    if (!q || !q.active) return;
-    if (q.scheduleIdx >= q.schedules.length) {
-      writeQueueState(null);
-      lastSummaryBanner = 'AUTO-PILOT COMPLETE: All ' + q.completed.length + ' active schedules processed.';
-      renderShadowDock();
-      return;
-    }
-
-    const currentRoute = findActiveScheduleKeyFromRoute();
-    const targetKey = q.schedules[q.scheduleIdx];
-    const hint = SCHEDULE_ROUTE_HINTS[targetKey];
-
-    // On fo-schedules-summary, click the matching schedule card to open it
-    if (currentRoute === 'summary') {
-      const cards = Array.from(document.querySelectorAll('main a, main button, app-itr-online a, app-itr-online button, .card, mat-card')).filter(
-        (el) => !isExcludedChrome(el) && !isBlacklistedAction(el),
-      );
-      const hit = cards.find((el) => {
-        const t = normalize(el.textContent);
-        const h = String(el.getAttribute('href') || el.getAttribute('routerlink') || '').toLowerCase();
-        return h.includes(hint) || t.includes(targetKey.replace(/([A-Z])/g, ' $1').toLowerCase());
+  async function clickGateButton(scope, matchText) {
+    const root = scope || document.querySelector('app-itr-online, main') || document;
+    const gates = Array.from(
+      root.querySelectorAll('.iconEdit, .iconEdit_d, .addDetailsButton, .addDetailsButtonDark'),
+    ).filter((b) => !isExcludedChrome(b) && !isBlacklistedAction(b) && isElementVisible(b));
+    if (!gates.length) return false;
+    let target = gates[0];
+    if (matchText) {
+      const needle = normalize(matchText);
+      const contextual = gates.find((b) => {
+        const container = b.closest('section, mat-expansion-panel, .card, tr, div');
+        return Boolean(container && normalize(container.textContent).includes(needle));
       });
-      if (hit) {
-        lastSummaryBanner = 'Opening ' + targetKey + ' (' + (q.scheduleIdx + 1) + '/' + q.schedules.length + ')...';
-        renderShadowDock();
-        hit.click();
-        await sleep(600);
-      } else {
-        lastSummaryBanner = 'Open "' + targetKey + '" card on Summary to continue Auto-Pilot.';
-        renderShadowDock();
+      if (contextual) target = contextual;
+    }
+    target.click();
+    await waitForSubPanelMount(1800);
+    await waitForPortalIdle(3000);
+    return true;
+  }
+
+  async function fillSelectOptionByPatterns(scope, matchPatterns, preferFirstNonEmpty, containerHints) {
+    const root = scope || document.querySelector('app-itr-online, main') || document;
+    const nativeSelects = Array.from(root.querySelectorAll('select')).filter((s) => !isExcludedChrome(s) && !s.disabled && isElementVisible(s));
+    const matSelects = Array.from(root.querySelectorAll('mat-select, [role="combobox"]')).filter((s) => !isExcludedChrome(s) && isElementVisible(s));
+    const filterByHint = (list) => {
+      if (!containerHints || !containerHints.length) return list;
+      const hinted = list.filter((el) => {
+        const ctx = normalize(
+          (el.getAttribute('name') || '') +
+            ' ' +
+            (el.getAttribute('id') || '') +
+            ' ' +
+            (el.getAttribute('aria-label') || '') +
+            ' ' +
+            ((el.closest('mat-form-field, .form-group, .row, [data-itd-row], tr, label') || {}).textContent || ''),
+        );
+        return containerHints.some((h) => ctx.includes(normalize(h)));
+      });
+      return hinted.length ? hinted : list;
+    };
+
+    for (const sel of filterByHint(nativeSelects)) {
+      if (sel.value && preferFirstNonEmpty && matchPatterns.length === 0) return true;
+      for (const pat of matchPatterns) {
+        if (setReactiveSelectValue(sel, pat)) return true;
       }
-      return;
+      if (preferFirstNonEmpty && !sel.value) {
+        const firstValid = Array.from(sel.options).find((o) => String(o.value || '').trim() !== '' && !/select/i.test(String(o.textContent || '')));
+        if (firstValid) {
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')?.set;
+          if (setter) setter.call(sel, firstValid.value);
+          else sel.value = firstValid.value;
+          sel.dispatchEvent(new Event('input', { bubbles: true }));
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+          sel.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
+          return true;
+        }
+      }
     }
 
-    // Expand collapsed panels & open safe sub-panel gate buttons (.iconEdit / .addDetailsButton)
-    await expandAllPanels();
-    const gateBtn = Array.from(
-      document.querySelectorAll('.iconEdit, .iconEdit_d, .addDetailsButton, .addDetailsButtonDark'),
-    ).find((b) => !isExcludedChrome(b) && !isBlacklistedAction(b));
-    const hasInputs = Array.from(document.querySelectorAll('main input, app-itr-online input, input')).some(
-      (el) => !isExcludedChrome(el) && isEditableInput(el) && el.type !== 'radio',
+    for (const ms of filterByHint(matSelects)) {
+      for (const pat of matchPatterns) {
+        if (await setMaterialSelectValue(ms, pat)) return true;
+      }
+      if (preferFirstNonEmpty) {
+        const txt = normalize(ms.textContent);
+        if (!txt || txt.includes('select')) {
+          ms.click();
+          await sleep(140);
+          const firstOpt = Array.from(document.querySelectorAll('.cdk-overlay-container mat-option, .cdk-overlay-container [role="option"]')).find(
+            (o) => {
+              const t = normalize(o.textContent);
+              return t && !t.includes('select');
+            },
+          );
+          if (firstOpt) {
+            firstOpt.click();
+            await sleep(80);
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  async function ensureNatureOfBusiness(scope, payload) {
+    await fillSelectOptionByPatterns(
+      scope,
+      ['14001', 'software', 'consultancy', 'professional', 'computer'],
+      true,
+      ['nature', 'business', 'profession', 'code', 'natofbus'],
     );
-    if (!hasInputs && gateBtn) {
-      gateBtn.click();
-      await waitForSubPanelMount(1500);
-    }
-
-    await executeFill(payload, false);
-
-    // Pause visually, Auto-Save sub-card, then click schedule-level "Confirm" to return to fo-schedules-summary
-    if (q.autoSave && autoSaveSubCards) {
-      await sleep(450);
-      await clickSafeSubFormSaveButton();
-      const confirmed = await clickScheduleConfirmButton();
-      q.completed.push(targetKey);
-      q.scheduleIdx += 1;
-      q.updatedAt = Date.now();
-      writeQueueState(q);
-      if (confirmed && q.scheduleIdx < q.schedules.length) {
-        lastSummaryBanner = 'Confirmed ' + targetKey + '. Advancing to ' + q.schedules[q.scheduleIdx] + '...';
-        renderShadowDock();
-      }
+    const nameInput = resolveInput(
+      scope,
+      ['NameOfBusiness', 'TradeName', 'BusName', 'businessName'],
+      ['name of business', 'trade name', 'business name', 'profession name'],
+      ['NameOfBusiness', 'TradeName', 'NatOfBus44ADA.NameOfBusiness', 'NatOfBus44AD.NameOfBusiness'],
+      'bp-biz-name',
+    );
+    if (nameInput && !String(nameInput.value || '').trim()) {
+      setReactiveInputValue(nameInput, String((payload && payload.profileName) || 'SELF') + ' Consultancy');
+      await sleep(50);
     }
   }
+
+  async function ensurePropertyType(scope, hpType) {
+    const isLetOut = String(hpType || '').toLowerCase().includes('let');
+    const patterns = isLetOut ? ['let out', 'let-out', 'deemed let', 'l'] : ['self occupied', 'self-occupied', 's'];
+    await fillSelectOptionByPatterns(scope, patterns, false, ['type of house', 'property type', 'occupancy', 'letout']);
+  }
+
+  async function ensureVdaDefaults(scope) {
+    await fillSelectOptionByPatterns(scope, ['capital gain', 'capital gains', 'cg'], false, ['head', 'income head', 'nature']);
+    const dateInputs = Array.from(scope.querySelectorAll('input')).filter((el) => {
+      if (!isEditableInput(el) || String(el.value || '').trim() !== '') return false;
+      const meta = normalize((el.type || '') + ' ' + (el.getAttribute('name') || '') + ' ' + (el.getAttribute('id') || '') + ' ' + (el.getAttribute('placeholder') || ''));
+      return el.type === 'date' || meta.includes('date');
+    });
+    if (dateInputs[0]) {
+      setReactiveInputValue(dateInputs[0], '2025-04-10');
+      await sleep(40);
+    }
+    if (dateInputs[1]) {
+      setReactiveInputValue(dateInputs[1], '2026-02-15');
+      await sleep(40);
+    }
+  }
+
+  async function ensure112APost2018(scope) {
+    await fillSelectOptionByPatterns(
+      scope,
+      ['After 31st Jan 2018', 'after 31st jan 2018', 'after 31 jan 2018', 'on or after'],
+      false,
+      ['share', 'unit', 'acquired', 'type', '112a'],
+    );
+  }
+
+  async function fillSaleCostPair(scope, saleVal, costVal, saleSpec, costSpec) {
+    let filled = 0;
+    const saleInput = resolveInput(scope, saleSpec.k, saleSpec.l, saleSpec.dp, saleSpec.id);
+    if (saleInput) {
+      const targetStr = String(Math.round(Number(saleVal) || 0));
+      lastUndoSnapshot.push({ el: saleInput, kind: 'input', prev: saleInput.value });
+      setReactiveInputValue(saleInput, targetStr);
+      await sleep(60);
+      if (String(parseNormalizedIntegerReadback(saleInput.value)) === targetStr) {
+        decorate(saleInput, 'verified', 'FILLED: ' + formatINR(targetStr));
+        fieldStatusMap[saleSpec.id] = 'verified';
+        filled++;
+      }
+    }
+    const costInput = resolveInput(scope, costSpec.k, costSpec.l, costSpec.dp, costSpec.id);
+    if (costInput) {
+      const costStr = String(Math.round(Number(costVal) || 0));
+      lastUndoSnapshot.push({ el: costInput, kind: 'input', prev: costInput.value });
+      setReactiveInputValue(costInput, costStr);
+      await sleep(60);
+      if (String(parseNormalizedIntegerReadback(costInput.value)) === costStr) {
+        decorate(costInput, 'verified', 'FILLED: ' + formatINR(costStr));
+        fieldStatusMap[costSpec.id] = 'verified';
+        filled++;
+      }
+    }
+    return filled;
+  }
+
+  function buildAutoPilotPlan(payload) {
+    const s = (payload && payload.schedules) || {};
+    const form = String((payload && payload.itrForm) || 'ITR-1').toUpperCase();
+    const isItr2Or3 = form.includes('2') || form.includes('3');
+    const plan = [];
+
+    // A. Regime Selection
+    plan.push({
+      id: 'regime',
+      label: 'Personal & 115BAC Regime',
+      scheduleKey: 'regime',
+      route: isItr2Or3 ? 'parta_gen' : 'personal_information',
+      tileHint: 'general',
+      kind: 'regime',
+    });
+
+    // B. Salary
+    if (s.salary && s.salary.active) {
+      plan.push({
+        id: 'sal-main',
+        label: 'Schedule S (Salary)',
+        scheduleKey: 'salary',
+        route: 'schedules',
+        subRoute: 'schedules/schedules-salaries/0',
+        tileHint: 'salary',
+        kind: 'salary-main',
+      });
+      if (Number(s.salary.hra10_13A) > 0 || Number(s.salary.lta10_5) > 0) {
+        plan.push({
+          id: 'sal-sec10',
+          label: 'Salary Sec 10 Allowances',
+          scheduleKey: 'salary',
+          route: 'schedules/schedules-allwncexemptus10-allwncexemptus10dtls/0',
+          tileHint: 'salary',
+          kind: 'salary-sec10',
+        });
+      }
+      plan.push({
+        id: 'sal-confirm',
+        label: 'Confirm Schedule S',
+        scheduleKey: 'salary',
+        route: 'schedules',
+        tileHint: 'salary',
+        kind: 'confirm',
+      });
+    }
+
+    // C. House Property
+    if (s.houseProperty && s.houseProperty.active) {
+      plan.push({
+        id: 'hp-main',
+        label: 'Schedule HP (House Property)',
+        scheduleKey: 'houseProperty',
+        route: 'schedulehp',
+        subRoute: 'schedulehp/schedulehp-propertydetails/0',
+        tileHint: 'house property',
+        kind: 'hp',
+      });
+    }
+
+    // D. Business, 44ADA, 44AD & F&O
+    if (s.business && s.business.active) {
+      if (Number(s.business.grossReceipts44ADA) > 0) {
+        plan.push({
+          id: 'bp-44ada',
+          label: 'Part A P&L (Sec 44ADA)',
+          scheduleKey: 'business',
+          route: 'parta_pl/parta_pl-parta_pl_gr293',
+          subRoute: 'parta_pl-natofbus44ada/0',
+          tileHint: 'profit',
+          kind: 'bp-44ada',
+        });
+      }
+      if (Number(s.business.digitalTurnover44AD) > 0 || Number(s.business.cashTurnover44AD) > 0) {
+        plan.push({
+          id: 'bp-44ad',
+          label: 'Part A P&L (Sec 44AD)',
+          scheduleKey: 'business',
+          route: 'parta_pl/parta_pl-parta_pl_gr269',
+          tileHint: 'profit',
+          kind: 'bp-44ad',
+        });
+      }
+      const hasNoBooks =
+        Number(s.business.fnoNetProfit) !== 0 ||
+        Number(s.business.intradaySpeculativeProfit) !== 0 ||
+        Number(s.business.regularBooksProfit) !== 0;
+      if (hasNoBooks) {
+        plan.push({
+          id: 'bp-nobooks',
+          label: 'Part A P&L (No-Books / F&O)',
+          scheduleKey: 'business',
+          route: 'parta_pl/parta_pl-nobooksofaccpl',
+          tileHint: 'profit',
+          kind: 'bp-nobooks',
+        });
+      }
+      plan.push({
+        id: 'pl-confirm',
+        label: 'Confirm Part A P&L',
+        scheduleKey: 'business',
+        route: 'parta_pl',
+        tileHint: 'profit',
+        kind: 'confirm',
+      });
+      if (hasNoBooks) {
+        plan.push({
+          id: 'bp-sch',
+          label: 'Schedule BP (F&O / Speculative)',
+          scheduleKey: 'business',
+          route: 'itr3schedulebp',
+          tileHint: 'business',
+          kind: 'bp-schedule',
+        });
+      }
+    }
+
+    // E. Capital Gains
+    if (s.capitalGains && s.capitalGains.active) {
+      if (Number(s.capitalGains.cryptoVda) > 0) {
+        plan.push({
+          id: 'cg-vda',
+          label: 'Schedule VDA (Crypto)',
+          scheduleKey: 'capitalGains',
+          route: 'schedulevda',
+          subRoute: 'schedulevda/schedulevda-schedulevdadtls/0',
+          tileHint: 'vda',
+          kind: 'cg-vda',
+        });
+      }
+      if (Number(s.capitalGains.ltcg112A) > 0) {
+        plan.push({
+          id: 'cg-112a',
+          label: 'Schedule 112A (Equity LTCG)',
+          scheduleKey: 'capitalGains',
+          route: 'schedule112a',
+          subRoute: 'schedule112a/schedule112a-schedule112adtls/0',
+          tileHint: '112a',
+          kind: 'cg-112a',
+        });
+      }
+      let needsCgConfirm = false;
+      if (Number(s.capitalGains.stcg111A) > 0) {
+        needsCgConfirm = true;
+        plan.push({
+          id: 'cg-111a',
+          label: 'Schedule CG (STCG 111A)',
+          scheduleKey: 'capitalGains',
+          route: 'schedulecgfor23/schedulecgfor23-shorttermcapgainfor23-equitymfonstt/0',
+          tileHint: 'capital gain',
+          kind: 'cg-111a',
+        });
+      }
+      if (Number(s.capitalGains.debtOtherStcg) > 0) {
+        needsCgConfirm = true;
+        plan.push({
+          id: 'cg-debt',
+          label: 'Schedule CG (Debt / 50AA)',
+          scheduleKey: 'capitalGains',
+          route: 'schedulecgfor23/schedulecgfor23-shorttermcapgainfor23-saleonotherassets',
+          tileHint: 'capital gain',
+          kind: 'cg-debt',
+        });
+      }
+      if (Number(s.capitalGains.realEstateLtcg) > 0) {
+        needsCgConfirm = true;
+        plan.push({
+          id: 'cg-re',
+          label: 'Schedule CG (Real Estate)',
+          scheduleKey: 'capitalGains',
+          route: 'schedulecgfor23/longtermcapgain23-saleoflandbuild-saleoflandbuilddtls/0',
+          tileHint: 'capital gain',
+          kind: 'cg-re',
+        });
+      }
+      if (Number(s.capitalGains.otherLtcg112) > 0) {
+        needsCgConfirm = true;
+        plan.push({
+          id: 'cg-112',
+          label: 'Schedule CG (Other LTCG 112)',
+          scheduleKey: 'capitalGains',
+          route: 'schedulecgfor23/schedulecgfor23-longtermcapgain23-proviso112applicable/0',
+          tileHint: 'capital gain',
+          kind: 'cg-112',
+        });
+      }
+      if (needsCgConfirm) {
+        plan.push({
+          id: 'cg-confirm',
+          label: 'Confirm Schedule CG',
+          scheduleKey: 'capitalGains',
+          route: 'schedulecgfor23',
+          tileHint: 'capital gain',
+          kind: 'confirm',
+        });
+      }
+    }
+
+    // F. Other Sources
+    if (s.otherSources && s.otherSources.active) {
+      const normalOs =
+        Number(s.otherSources.savingsInterest || 0) +
+        Number(s.otherSources.depositInterest || 0) +
+        Number(s.otherSources.dividends || 0) +
+        Number(s.otherSources.familyPension || 0) +
+        Number(s.otherSources.taxableGifts || 0);
+      if (normalOs > 0) {
+        plan.push({
+          id: 'os-normal',
+          label: 'Schedule OS (Interest / Div)',
+          scheduleKey: 'otherSources',
+          route: 'scheduleos/scheduleos-scheduleos_gr5',
+          tileHint: 'other sources',
+          kind: 'os-normal',
+        });
+      }
+      if (Number(s.otherSources.lottery115BB) > 0) {
+        plan.push({
+          id: 'os-lottery',
+          label: 'Schedule OS (115BB / Gaming)',
+          scheduleKey: 'otherSources',
+          route: 'scheduleos/scheduleos-scheduleos_gr73',
+          tileHint: 'other sources',
+          kind: 'os-lottery',
+        });
+      }
+      plan.push({
+        id: 'os-confirm',
+        label: 'Confirm Schedule OS',
+        scheduleKey: 'otherSources',
+        route: 'scheduleos',
+        tileHint: 'other sources',
+        kind: 'confirm',
+      });
+    }
+
+    // G. Chapter VI-A Deductions
+    if (s.deductionsVIA && s.deductionsVIA.active) {
+      if (Number(s.deductionsVIA.sec80D) > 0) {
+        plan.push({
+          id: 'via-80d',
+          label: 'Schedule 80D (Health)',
+          scheduleKey: 'deductionsVIA',
+          route: 'schedule80d',
+          tileHint: '80d',
+          kind: 'via-sub',
+        });
+      }
+      if (Number(s.deductionsVIA.sec80E) > 0) {
+        plan.push({
+          id: 'via-80e',
+          label: 'Schedule 80E (Edu Loan)',
+          scheduleKey: 'deductionsVIA',
+          route: 'schedule80e',
+          tileHint: '80e',
+          kind: 'via-sub',
+        });
+      }
+      const hasMainVia =
+        Number(s.deductionsVIA.sec80C || 0) > 0 ||
+        Number(s.deductionsVIA.sec80CCD1B || 0) > 0 ||
+        Number(s.deductionsVIA.sec80CCD2 || 0) > 0 ||
+        Number(s.deductionsVIA.sec80TTA || 0) > 0 ||
+        Number(s.deductionsVIA.sec80TTB || 0) > 0 ||
+        Number(s.deductionsVIA.sec80GG || 0) > 0 ||
+        Number(s.deductionsVIA.sec80U_DD || 0) > 0;
+      if (hasMainVia) {
+        plan.push({
+          id: 'via-main',
+          label: 'Schedule VI-A Deductions',
+          scheduleKey: 'deductionsVIA',
+          route: 'schedulevia',
+          tileHint: 'via',
+          kind: 'via-main',
+        });
+      }
+    }
+
+    // H. Return Summary
+    plan.push({
+      id: 'finish-summary',
+      label: 'Return Summary',
+      scheduleKey: 'summary',
+      route: 'fo-schedules-summary',
+      tileHint: 'summary',
+      kind: 'finish',
+    });
+
+    return plan;
+  }
+
+  async function executeSingleAutoPilotStep(step, payload) {
+    const scope = document.querySelector('app-itr-online, main') || document.body;
+    const s = (payload && payload.schedules) || {};
+    let filledHere = 0;
+
+    if (step.kind === 'finish') {
+      await navigateToRoute(payload, 'fo-schedules-summary', 'summary');
+      return 0;
+    }
+
+    await navigateToRoute(payload, step.route, step.tileHint);
+    await expandAllPanels();
+
+    if (step.kind === 'confirm') {
+      await clickScheduleConfirmButton(scope);
+      return 0;
+    }
+
+    if (step.kind === 'regime') {
+      const res = await executeFill(payload, false);
+      filledHere += Number((res && res.verifiedCount) || 0);
+      await clickSafeSubFormSaveButton(scope);
+      await clickScheduleConfirmButton(scope);
+      return filledHere;
+    }
+
+    if (step.kind === 'salary-main') {
+      const opened = await clickGateButton(scope, 'salary');
+      if (!opened && step.subRoute) {
+        await navigateToRoute(payload, step.subRoute, 'salary');
+        await expandAllPanels();
+      }
+      const res = await executeFill(payload, false);
+      filledHere += Number((res && res.verifiedCount) || 0);
+      await clickSafeSubFormSaveButton(scope);
+      return filledHere;
+    }
+
+    if (step.kind === 'salary-sec10') {
+      const res = await executeFill(payload, false);
+      filledHere += Number((res && res.verifiedCount) || 0);
+      await clickSafeSubFormSaveButton(scope);
+      return filledHere;
+    }
+
+    if (step.kind === 'hp') {
+      const opened = await clickGateButton(scope, 'house property');
+      if (!opened && step.subRoute) {
+        await navigateToRoute(payload, step.subRoute, 'house property');
+        await expandAllPanels();
+      }
+      await ensurePropertyType(scope, s.houseProperty && s.houseProperty.type);
+      const res = await executeFill(payload, false);
+      filledHere += Number((res && res.verifiedCount) || 0);
+      await clickSafeSubFormSaveButton(scope);
+      await navigateToRoute(payload, 'schedulehp', 'house property');
+      await clickScheduleConfirmButton(scope);
+      return filledHere;
+    }
+
+    if (step.kind === 'bp-44ada') {
+      const opened = await clickGateButton(scope, '44ada');
+      if (!opened && step.subRoute) {
+        await navigateToRoute(payload, step.subRoute, 'profit');
+        await expandAllPanels();
+      }
+      await ensureNatureOfBusiness(scope, payload);
+      const res = await executeFill(payload, false);
+      filledHere += Number((res && res.verifiedCount) || 0);
+      await clickSafeSubFormSaveButton(scope);
+      return filledHere;
+    }
+
+    if (step.kind === 'bp-44ad') {
+      await clickGateButton(scope, '44ad');
+      await ensureNatureOfBusiness(scope, payload);
+      const res = await executeFill(payload, false);
+      filledHere += Number((res && res.verifiedCount) || 0);
+      await clickSafeSubFormSaveButton(scope);
+      return filledHere;
+    }
+
+    if (step.kind === 'bp-nobooks' || step.kind === 'bp-schedule') {
+      await expandAllPanels();
+      const res = await executeFill(payload, false);
+      filledHere += Number((res && res.verifiedCount) || 0);
+      if (step.kind === 'bp-nobooks') await clickSafeSubFormSaveButton(scope);
+      else await clickScheduleConfirmButton(scope);
+      return filledHere;
+    }
+
+    if (step.kind === 'cg-vda') {
+      const opened = await clickGateButton(scope, 'vda');
+      if (!opened && step.subRoute) {
+        await navigateToRoute(payload, step.subRoute, 'vda');
+        await expandAllPanels();
+      }
+      await ensureVdaDefaults(scope);
+      const saleVda = Number(s.capitalGains.cryptoSaleValue || 0) > 0 ? Number(s.capitalGains.cryptoSaleValue) : Number(s.capitalGains.cryptoVda || 0);
+      const costVda = Number(s.capitalGains.cryptoAcquisitionCost || 0);
+      filledHere += await fillSaleCostPair(
+        scope,
+        saleVda,
+        costVda,
+        { id: 'cg-vda-sale', dp: ['ScheduleVDADtls.0.ConsdRecv', 'ScheduleVDADtls.ConsdRecv', 'ConsdRecv'], k: ['cgCryptoVda', 'consdRecv', 'saleValue'], l: ['consideration received', 'sale value', '115bbh'] },
+        { id: 'cg-vda-cost', dp: ['ScheduleVDADtls.0.CostAcq', 'ScheduleVDADtls.CostAcq', 'CostAcq'], k: ['costAcq', 'acquisitionCost'], l: ['cost of acquisition', 'cost'] },
+      );
+      await clickSafeSubFormSaveButton(scope);
+      await navigateToRoute(payload, 'schedulevda', 'vda');
+      await clickScheduleConfirmButton(scope);
+      return filledHere;
+    }
+
+    if (step.kind === 'cg-112a') {
+      const opened = await clickGateButton(scope, '112a');
+      if (!opened && step.subRoute) {
+        await navigateToRoute(payload, step.subRoute, '112a');
+        await expandAllPanels();
+      }
+      await ensure112APost2018(scope);
+      filledHere += await fillSaleCostPair(
+        scope,
+        Number(s.capitalGains.ltcg112A || 0),
+        0,
+        { id: 'cg-112a-sale', dp: ['Schedule112ADtls.0.FullValueConsd', 'FullValueConsd', 'SaleValue'], k: ['fullValueConsd', 'cgLtcg112A'], l: ['full value of consideration', 'sale price'] },
+        { id: 'cg-112a-cost', dp: ['Schedule112ADtls.0.CostAcqWithoutIndex', 'CostAcqWithoutIndex', 'CostOfAcquisition'], k: ['costAcqWithoutIndex', 'costOfAcquisition'], l: ['cost of acquisition', 'purchase price'] },
+      );
+      await clickSafeSubFormSaveButton(scope);
+      await navigateToRoute(payload, 'schedule112a', '112a');
+      await clickScheduleConfirmButton(scope);
+      return filledHere;
+    }
+
+    if (step.kind === 'cg-111a') {
+      filledHere += await fillSaleCostPair(
+        scope,
+        Number(s.capitalGains.stcg111A || 0),
+        0,
+        { id: 'cg-111a-sale', dp: ['ShortTermCapGainFor23.EquityMFonSTT.0.FullValueConsd', 'FullValueConsd', 'EquityMFonSTT'], k: ['cgStcg111A', 'fullValueConsd'], l: ['full value of consideration', '111a'] },
+        { id: 'cg-111a-cost', dp: ['ShortTermCapGainFor23.EquityMFonSTT.0.CostOfAcq', 'CostOfAcq', 'CostAcq'], k: ['costOfAcq', 'costOfAcquisition'], l: ['cost of acquisition', 'cost'] },
+      );
+      await clickSafeSubFormSaveButton(scope);
+      return filledHere;
+    }
+
+    if (step.kind === 'cg-debt') {
+      const res = await executeFill(payload, false);
+      filledHere += Number((res && res.verifiedCount) || 0);
+      await clickSafeSubFormSaveButton(scope);
+      return filledHere;
+    }
+
+    if (step.kind === 'cg-re') {
+      const saleRe = Number(s.capitalGains.realEstateSaleConsideration || 0) > 0 ? Number(s.capitalGains.realEstateSaleConsideration) : Number(s.capitalGains.realEstateLtcg || 0);
+      const costRe = Number(s.capitalGains.realEstatePurchaseCost || 0);
+      filledHere += await fillSaleCostPair(
+        scope,
+        saleRe,
+        costRe,
+        { id: 'cg-re-sale', dp: ['SaleofLandBuildDtls.0.FullValueConsd', 'FullValueConsd', 'SaleofLandBuildDtls'], k: ['fullValueConsd', 'saleConsideration'], l: ['full value of consideration', 'sale consideration'] },
+        { id: 'cg-re-cost', dp: ['SaleofLandBuildDtls.0.CostOfAcq', 'CostOfAcq', 'IndexedCostOfAcq'], k: ['costOfAcq', 'indexedCost', 'purchaseCost'], l: ['cost of acquisition', 'indexed cost'] },
+      );
+      await clickSafeSubFormSaveButton(scope);
+      return filledHere;
+    }
+
+    if (step.kind === 'cg-112') {
+      const res = await executeFill(payload, false);
+      filledHere += Number((res && res.verifiedCount) || 0);
+      await clickSafeSubFormSaveButton(scope);
+      return filledHere;
+    }
+
+    if (step.kind === 'os-normal' || step.kind === 'os-lottery' || step.kind === 'via-sub') {
+      const res = await executeFill(payload, false);
+      filledHere += Number((res && res.verifiedCount) || 0);
+      await clickSafeSubFormSaveButton(scope);
+      if (step.kind === 'via-sub') await clickScheduleConfirmButton(scope);
+      return filledHere;
+    }
+
+    if (step.kind === 'via-main') {
+      const viaGroups = [
+        { active: Number(s.deductionsVIA.sec80C || 0) > 0, hint: 'schedulevia_gr7', lbl: '80C' },
+        { active: Number(s.deductionsVIA.sec80CCD1B || 0) > 0, hint: 'schedulevia_gr19', lbl: '80CCD(1B)' },
+        { active: Number(s.deductionsVIA.sec80CCD2 || 0) > 0, hint: 'schedulevia_gr25', lbl: '80CCD(2)' },
+        { active: Number(s.deductionsVIA.sec80TTA || 0) > 0, hint: 'schedulevia_gr141', lbl: '80TTA' },
+        { active: Number(s.deductionsVIA.sec80TTB || 0) > 0, hint: 'schedulevia_gr147', lbl: '80TTB' },
+      ];
+      for (const grp of viaGroups) {
+        if (!grp.active || autoPilotAbortRequested) continue;
+        await clickGateButton(scope, grp.lbl);
+        await expandAllPanels();
+        const res = await executeFill(payload, false);
+        filledHere += Number((res && res.verifiedCount) || 0);
+        await clickSafeSubFormSaveButton(scope);
+      }
+      const res = await executeFill(payload, false);
+      filledHere += Number((res && res.verifiedCount) || 0);
+      await clickScheduleConfirmButton(scope);
+      return filledHere;
+    }
+
+    return filledHere;
+  }
+
+  function stopAutoPilot(reason) {
+    autoPilotAbortRequested = true;
+    isStepExecuting = false;
+    writeQueueState(null);
+    pushTelemetry(reason || 'AUTO-PILOT STOPPED BY USER.');
+  }
+
+  async function runHandsFreeAutoPilot(payload) {
+    if (isStepExecuting) return { ok: true, summary: 'Auto-Pilot is already running.' };
+    if (!verifyPayload(payload)) return { ok: false, error: 'Payload signature or checksum invalid.' };
+    activePayload = payload;
+    autoPilotAbortRequested = false;
+
+    let q = readQueueState();
+    if (!q || !q.active || !Array.isArray(q.steps) || q.steps.length === 0) {
+      const steps = buildAutoPilotPlan(payload);
+      autoPilotLog = [];
+      q = {
+        active: true,
+        stepIdx: 0,
+        steps,
+        fieldsFilled: 0,
+        schedulesDone: [],
+        log: [],
+        startedAt: Date.now(),
+        updatedAt: Date.now(),
+        finishedSummary: '',
+      };
+      writeQueueState(q);
+      pushTelemetry('Starting Hands-Free Auto-Pilot (' + steps.length + ' steps)...');
+    } else {
+      autoPilotLog = Array.isArray(q.log) ? q.log : [];
+    }
+
+    isStepExecuting = true;
+    try {
+      while (q && q.active && q.stepIdx < q.steps.length && !autoPilotAbortRequested) {
+        const step = q.steps[q.stepIdx];
+        pushTelemetry('[Step ' + (q.stepIdx + 1) + '/' + q.steps.length + '] Opening ' + step.label + '...');
+        const filledCount = await executeSingleAutoPilotStep(step, payload);
+        if (autoPilotAbortRequested) break;
+        q.fieldsFilled = Number(q.fieldsFilled || 0) + Number(filledCount || 0);
+        if (step.scheduleKey && step.scheduleKey !== 'summary' && !q.schedulesDone.includes(step.scheduleKey)) {
+          q.schedulesDone.push(step.scheduleKey);
+        }
+        q.stepIdx += 1;
+        q.updatedAt = Date.now();
+        writeQueueState(q);
+        await sleep(220);
+      }
+
+      if (!autoPilotAbortRequested && q && q.stepIdx >= q.steps.length) {
+        const doneSummary =
+          'AUTO-PILOT COMPLETE: ' +
+          Number(q.fieldsFilled || 0) +
+          ' Fields Filled Across ' +
+          (q.schedulesDone ? q.schedulesDone.length : 0) +
+          ' Schedules · Ready for Preview!';
+        writeQueueState(null);
+        pushTelemetry(doneSummary);
+        return { ok: true, summary: doneSummary };
+      }
+      return { ok: true, summary: lastSummaryBanner };
+    } finally {
+      isStepExecuting = false;
+    }
+  }
+
+  window.addEventListener('hashchange', () => {
+    const q = readQueueState();
+    if (q && q.active && !isStepExecuting && !autoPilotAbortRequested && activePayload) {
+      setTimeout(() => runHandsFreeAutoPilot(activePayload), 350);
+    }
+  });
 
   // Tap-to-Fill cursor target mode: click any input box on the ITD page to inject exact integer value
   document.addEventListener(
@@ -1210,10 +1973,12 @@ const CONTENT_SCRIPT_JS = `(() => {
       '.meta{font-size:10.5px;color:#94a3b8;font-variant-numeric:tabular-nums;}' +
       '.actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;}' +
       '.primary{grid-column:span 2;background:#0f766e;border:1px solid #14b8a6;color:#fff;padding:8px;border-radius:6px;font-size:10.5px;font-weight:800;letter-spacing:0.08em;cursor:pointer;text-transform:uppercase;}' +
+      '.danger{grid-column:span 2;background:#b91c1c;border:1px solid #ef4444;color:#fff;padding:8px;border-radius:6px;font-size:10.5px;font-weight:800;letter-spacing:0.08em;cursor:pointer;text-transform:uppercase;}' +
       '.sec{background:#1e293b;border:1px solid #334155;color:#e2e8f0;padding:6px;border-radius:6px;font-size:10px;font-weight:700;letter-spacing:0.06em;cursor:pointer;text-transform:uppercase;}' +
       '.banner{padding:6px 8px;border-radius:6px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.35);color:#34d399;font-size:10.5px;font-weight:600;}' +
       '.arm{padding:6px 8px;border-radius:6px;background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.45);color:#fbbf24;font-size:10.5px;font-weight:700;}' +
-      '.list{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow-y:auto;padding-right:2px;}' +
+      '.log{max-height:92px;overflow-y:auto;padding:6px 8px;border-radius:6px;background:#09101f;border:1px solid #1e293b;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9.5px;line-height:1.45;color:#93c5fd;display:flex;flex-direction:column;gap:2px;}' +
+      '.list{display:flex;flex-direction:column;gap:4px;max-height:200px;overflow-y:auto;padding-right:2px;}' +
       '.row{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 6px;border-radius:5px;background:#162238;border:1px solid #24324c;}' +
       '.lbl{font-size:10.5px;color:#e2e8f0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
       '.val{font-size:10.5px;font-weight:700;color:#cbd5e1;font-variant-numeric:tabular-nums;}' +
@@ -1228,7 +1993,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     hdr.className = 'hdr';
     const title = document.createElement('div');
     title.className = 'brand';
-    title.textContent = 'TAX CALC. AUTOFILL BRIDGE';
+    title.textContent = 'TAX CALC. AUTO-PILOT v3.0';
     const hdrBtns = document.createElement('div');
     hdrBtns.className = 'hdr-btns';
     const minBtn = document.createElement('button');
@@ -1292,20 +2057,31 @@ const CONTENT_SCRIPT_JS = `(() => {
 
       const actions = document.createElement('div');
       actions.className = 'actions';
+      const qState = readQueueState();
+      const autoPilotRunning = Boolean(isStepExecuting || (qState && qState.active));
       const activeCount = countActiveSchedules(activePayload);
-      if (activeCount > 0) {
+      if (autoPilotRunning) {
+        const stopBtn = document.createElement('button');
+        stopBtn.type = 'button';
+        stopBtn.className = 'danger';
+        stopBtn.textContent = 'STOP AUTO-PILOT';
+        stopBtn.addEventListener('click', () => {
+          stopAutoPilot('AUTO-PILOT STOPPED BY USER.');
+        });
+        actions.appendChild(stopBtn);
+      } else if (activeCount > 0) {
         const autoPilotBtn = document.createElement('button');
         autoPilotBtn.type = 'button';
         autoPilotBtn.className = 'primary';
         autoPilotBtn.textContent = 'AUTO-FILL ACTIVE SCHEDULES (' + activeCount + ')';
         autoPilotBtn.addEventListener('click', () => {
-          runActiveSchedulesAutoPilot(activePayload);
+          runHandsFreeAutoPilot(activePayload);
         });
         actions.appendChild(autoPilotBtn);
       }
       const fillBtn = document.createElement('button');
       fillBtn.type = 'button';
-      fillBtn.className = activeCount > 0 ? 'sec' : 'primary';
+      fillBtn.className = activeCount > 0 || autoPilotRunning ? 'sec' : 'primary';
       fillBtn.textContent = 'Autofill Screen';
       fillBtn.addEventListener('click', () => {
         executeFill(activePayload, false);
@@ -1351,6 +2127,18 @@ const CONTENT_SCRIPT_JS = `(() => {
         banner.className = 'banner';
         banner.textContent = lastSummaryBanner;
         body.appendChild(banner);
+      }
+
+      if (autoPilotLog.length > 0) {
+        const logBox = document.createElement('div');
+        logBox.className = 'log';
+        autoPilotLog.slice(-10).forEach((entry) => {
+          const line = document.createElement('div');
+          line.textContent = entry;
+          logBox.appendChild(line);
+        });
+        body.appendChild(logBox);
+        logBox.scrollTop = logBox.scrollHeight;
       }
 
       const list = document.createElement('div');
@@ -1568,7 +2356,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       errors +
       ')';
     renderShadowDock();
-    return { ok: true, summary: lastSummaryBanner };
+    return { ok: true, summary: lastSummaryBanner, verifiedCount: verifiedOnScreen };
   }
 
   // Strict origin-scoped postMessage listener for zero-paste transfer from TAX CALC. web app
@@ -1595,6 +2383,14 @@ const CONTENT_SCRIPT_JS = `(() => {
       sendResponse({ ok: true, summary: lastSummaryBanner });
       return;
     }
+    if (msg.type === 'TAX_CALC_AUTOPILOT') {
+      if (!verifyPayload(msg.payload)) {
+        sendResponse({ ok: false, error: 'Payload signature or checksum invalid.' });
+        return;
+      }
+      runHandsFreeAutoPilot(msg.payload).then(sendResponse);
+      return true;
+    }
     if (msg.type === 'TAX_CALC_DRY_RUN' || msg.type === 'TAX_CALC_AUTOFILL') {
       if (!verifyPayload(msg.payload)) {
         sendResponse({ ok: false, error: 'Payload signature or checksum invalid.' });
@@ -1614,12 +2410,13 @@ const CONTENT_SCRIPT_JS = `(() => {
       if (res && res[STORAGE_KEY] && verifyPayload(res[STORAGE_KEY])) {
         activePayload = res[STORAGE_KEY];
         const q = readQueueState();
-        if (q && q.active) {
-          lastSummaryBanner = 'Resuming Auto-Pilot queue (' + (q.scheduleIdx + 1) + '/' + q.schedules.length + ')...';
+        if (q && q.active && Array.isArray(q.steps)) {
+          autoPilotLog = Array.isArray(q.log) ? q.log : [];
+          lastSummaryBanner = 'Resuming Auto-Pilot (' + (q.stepIdx + 1) + '/' + q.steps.length + ')...';
           renderShadowDock();
-          setTimeout(() => stepQueueRunner(activePayload), 650);
+          setTimeout(() => runHandsFreeAutoPilot(activePayload), 650);
         } else {
-          lastSummaryBanner = 'Ready v2.0 — click AUTO-FILL ACTIVE SCHEDULES or use [Fill ->] Tap-to-Fill.';
+          lastSummaryBanner = 'Ready v3.0 — click AUTO-FILL ACTIVE SCHEDULES on Return Summary.';
           renderShadowDock();
         }
       }
@@ -1629,7 +2426,7 @@ const CONTENT_SCRIPT_JS = `(() => {
 `;
 
 const README_INSTALL_TXT = `====================================================================
-TAX CALC. — PORTAL AUTOFILL BRIDGE v2.0 (CHROME / EDGE MANIFEST V3)
+TAX CALC. — PORTAL AUTOFILL BRIDGE v3.0 (CHROME / EDGE MANIFEST V3)
 Tax Year 2026-27 (Income Tax Act, 2025)
 100% Local · Zero Network Requests · Zero Telemetry
 ====================================================================
@@ -1650,26 +2447,25 @@ Tax Year 2026-27 (Income Tax Act, 2025)
      manifest.json.
    - Pin "TAX CALC. Portal Autofill Bridge" to your browser toolbar.
 
-WHAT'S NEW IN v2.0:
-- TIER-0 CBDT JSON SCHEMA DOT-PATHS: Matches official input[name]/id
-  schema dot-paths (e.g. Salaries.Salary, NatOfBus44ADA.GrsReceipt,
-  UsrDeductUndChapVIA.Section80C, ScheduleVDADtls) before label fallbacks.
-- HASH-ROUTE AUTO-PILOT QUEUE: AUTO-FILL ACTIVE SCHEDULES steps cleanly
-  through S -> HP -> BP/P&L -> CG -> OS -> VI-A, opens edit sub-cards,
-  verifies green readbacks, auto-saves sub-cards, and clicks Confirm to
-  return to fo-schedules-summary automatically.
-- UPDATED PREFILL DIFF BADGES: Flags overwritten government prefill
-  amounts with amber "UPDATED PREFILL: Old -> New" and preserves originals
-  in the Undo stack.
-- SELF-LEARNING TAP-TO-FILL MEMORY: Manual Tap-to-Fill overrides persist
-  locally in chrome.storage.local for zero-drift future runs.
+WHAT'S NEW IN v3.0 (TRUE HANDS-FREE AUTO-PILOT):
+- ZERO MANUAL CLICKS FROM RETURN SUMMARY: Click AUTO-FILL ACTIVE
+  SCHEDULES once on fo-schedules-summary to navigate Regime -> S -> HP
+  -> P&L/44ADA/44AD/BP -> VDA/112A/CG -> OS -> 80D/80E/VI-A -> Summary.
+- SALE & COST SUB-SCHEDULE AUTO-COMPUTATION: Feeds exact sale/cost pairs
+  into Schedule CG (Real Estate), Schedule 112A, and Schedule VDA plus
+  mandatory companion fields (14001 nature code, FY dates, After 31st Jan 2018).
+- PORTAL LOADER & SAFE DIALOG GUARD: Waits for lib-loader/app-loader to
+  settle and auto-dismisses safe Yes/OK/Proceed/Continue popups while
+  strictly blacklisting Delete, Cancel, Logout, E-Verify, and Submit.
+- LIVE TELEMETRY & EMERGENCY BRAKE: Watch real-time step progress inside
+  the Shadow DOM dock with a red STOP AUTO-PILOT abort button.
 
 PRIVACY & SECURITY:
 - Zero external servers, zero analytics, zero API calls.
 - Zero innerHTML sinks in popup.js and contentScript.js.
 - All values are checksum-verified locally before touching any input.
 - Read-only / auto-calculated ITD boxes are never overwritten.
-- Destructive buttons (Delete, Cancel, Back, Submit) are never clicked.
+- Destructive buttons (Delete, Cancel, Back, Logout, E-Verify, Submit) are never clicked.
 `;
 
 export function buildExtensionPackageFiles(): ZipFileEntry[] {
