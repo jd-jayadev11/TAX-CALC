@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCheck,
   Copy,
   Download,
@@ -17,10 +19,13 @@ import {
   Upload,
 } from 'lucide-react';
 import { TaxComparisonResult, TaxInputState } from '../../engine/types';
+import { buildDraftItrJson, resolveItrFormKey } from '../../exporters/itrExporter';
 import {
   createSampleOfficialItdPrefillJson,
   mergeTaxCalcIntoItdPrefill,
   PrefillMergeResult,
+  runLiveFilingReadinessCheck,
+  validateDraftItrJsonIntegrity,
 } from '../../exporters/prefillMerger';
 import {
   buildItdMirrorSteps,
@@ -95,10 +100,32 @@ export function FilingCopilotModule({
 
   // Mode 3: Extension Bridge feedback state
   const [bridgeFeedback, setBridgeFeedback] = useState<string | null>(null);
+  const [showReadinessDrawer, setShowReadinessDrawer] = useState(false);
 
   const signedPayload = useMemo(
     () => buildSignedAutofillPayload(state, result, profileName),
     [state, result, profileName],
+  );
+
+  const liveReadiness = useMemo(
+    () => runLiveFilingReadinessCheck(state, result),
+    [state, result],
+  );
+
+  const draftJson = useMemo(
+    () => buildDraftItrJson(state, result, profileName),
+    [state, result, profileName],
+  );
+
+  const draftIntegrity = useMemo(
+    () => validateDraftItrJsonIntegrity(draftJson, state, result),
+    [draftJson, state, result],
+  );
+
+  const targetFormKey = resolveItrFormKey(result.itr.form);
+  const actionableRules = useMemo(
+    () => liveReadiness.rules.filter((r) => r.status === 'action-needed'),
+    [liveReadiness],
   );
 
   const safeLiveBridgeJson = useMemo(
@@ -187,7 +214,7 @@ export function FilingCopilotModule({
 
   return (
     <div className="space-y-5 max-w-full overflow-x-hidden">
-      {/* Zero-Click Tab Sync Payload Bridge for TAX CALC. Companion Extension v1.2 */}
+      {/* Zero-Click Tab Sync Payload Bridge for TAX CALC. Companion Extension v4.0.1 */}
       <script
         type="application/json"
         id="tax-calc-live-bridge-payload"
@@ -297,6 +324,169 @@ export function FilingCopilotModule({
             );
           })}
         </div>
+      </div>
+
+      {/* Live Pre-Filing Readiness & Draft JSON Integrity Strip (visible across all modes) */}
+      <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            {liveReadiness.actionNeededCount === 0 && draftIntegrity.ok ? (
+              <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-[var(--success)]" strokeWidth={1.85} />
+            ) : (
+              <AlertTriangle
+                className="h-4.5 w-4.5 shrink-0 text-[var(--warning)]"
+                strokeWidth={1.85}
+              />
+            )}
+            <div className="min-w-0">
+              <div className="micro-label text-[9.5px] text-[var(--text-secondary)]">
+                LIVE PRE-FILING CHECK &amp; {targetFormKey} JSON INTEGRITY
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] tabular-nums">
+                <span className="font-semibold text-[var(--success)]">
+                  {liveReadiness.passedCount} Passed
+                </span>
+                <span
+                  className={`font-semibold ${
+                    liveReadiness.actionNeededCount > 0
+                      ? 'text-[var(--warning)]'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {liveReadiness.actionNeededCount} Action Needed
+                </span>
+                <span
+                  className={`font-semibold ${
+                    draftIntegrity.ok ? 'text-[var(--success)]' : 'text-[var(--warning)]'
+                  }`}
+                >
+                  JSON {draftIntegrity.passedCount}/{draftIntegrity.checks.length}{' '}
+                  {draftIntegrity.ok ? 'Balanced' : 'Mismatch'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                downloadJsonFile(
+                  `TAX_CALC_Draft_${targetFormKey}_AY2027_28.json`,
+                  draftJson,
+                )
+              }
+              className="inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--text-primary)] uppercase hover:border-[var(--accent)] whitespace-nowrap"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              DRAFT JSON
+            </button>
+            <button
+              type="button"
+              aria-expanded={showReadinessDrawer}
+              onClick={() => setShowReadinessDrawer((prev) => !prev)}
+              className="inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)]/45 bg-[var(--accent-soft)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--accent)] uppercase hover:border-[var(--accent)] whitespace-nowrap"
+            >
+              {showReadinessDrawer ? (
+                <>
+                  HIDE CHECKS
+                  <ChevronUp className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                </>
+              ) : (
+                <>
+                  VIEW CHECKS
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {showReadinessDrawer && (
+          <div className="border-t border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-3.5 space-y-3">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {/* Actionable Statutory Reminders */}
+              <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-3">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="micro-label text-[9.5px] text-[var(--text-secondary)] whitespace-nowrap">
+                    STATUTORY CHECKS
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMode('merger')}
+                    className="font-display text-[9.5px] font-bold tracking-wider text-[var(--accent)] uppercase hover:underline whitespace-nowrap shrink-0"
+                  >
+                    FULL AUDIT →
+                  </button>
+                </div>
+
+                {actionableRules.length === 0 && liveReadiness.extraAlerts.length === 0 ? (
+                  <div className="flex items-center gap-2 text-[12px] font-semibold text-[var(--success)]">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                    <span>No state-level statutory blockers detected. Verify PAN/IFSC/TAN in Mode 2.</span>
+                  </div>
+                ) : (
+                  <ul className="space-y-2">
+                    {liveReadiness.extraAlerts.map((alert) => (
+                      <li
+                        key={alert.id}
+                        className="rounded border border-[var(--warning)]/40 bg-[var(--warning-soft)]/50 px-2.5 py-2 text-[11.5px]"
+                      >
+                        <div className="font-semibold text-[var(--text-primary)]">
+                          {alert.title}{' '}
+                          <span className="text-[10px] font-bold text-[var(--warning)] uppercase">
+                            · {alert.sectionRef}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[var(--text-secondary)]">{alert.message}</div>
+                      </li>
+                    ))}
+                    {actionableRules.map((rule) => (
+                      <li
+                        key={rule.id}
+                        className="rounded border border-[var(--warning)]/40 bg-[var(--warning-soft)]/50 px-2.5 py-2 text-[11.5px]"
+                      >
+                        <div className="font-semibold text-[var(--text-primary)]">
+                          #{String(rule.ruleNumber).padStart(2, '0')} {rule.title}
+                        </div>
+                        <div className="mt-0.5 text-[var(--text-secondary)]">{rule.message}</div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* Draft JSON Arithmetic Integrity Checks */}
+              <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-3">
+                <div className="micro-label text-[9.5px] text-[var(--text-secondary)] mb-2">
+                  {targetFormKey} DRAFT JSON SUM-BALANCE CHECKS
+                </div>
+                <ul className="space-y-2">
+                  {draftIntegrity.checks.map((chk) => (
+                    <li
+                      key={chk.id}
+                      className="flex items-start gap-2 text-[11.5px]"
+                    >
+                      {chk.ok ? (
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--success)]" strokeWidth={2} />
+                      ) : (
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--warning)]" strokeWidth={2} />
+                      )}
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[var(--text-primary)]">{chk.label}</div>
+                        <div className="text-[var(--text-secondary)]">{chk.detail}</div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              Not-applicable checks and identity/bank rules (PAN, IFSC, TAN, BSR — {liveReadiness.naCount}{' '}
+              total) are skipped here. Load an official ITD Prefill <span className="font-mono">.json</span> in Mode 2 to run the full 25-rule audit.
+            </p>
+          </div>
+        )}
       </div>
 
       {/* ================================================================= */}
@@ -748,15 +938,16 @@ export function FilingCopilotModule({
               <div className="hidden lg:flex lg:flex-col lg:justify-between lg:h-full">
                 <div>
                   <div className="micro-label text-[10px] text-[var(--accent)]">
-                    STEP 2 · MANIFEST V3 EXTENSION v1.2
+                    STEP 2 · MANIFEST V3 EXTENSION v4.0.1
                   </div>
                   <h3 className="mt-1 font-display text-[15px] font-extrabold text-[var(--text-primary)]">
                     Download Chrome / Edge Extension (.ZIP)
                   </h3>
                   <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-                    Zero-click tab sync, Shadow DOM floating dock with screen-aware counters,{' '}
-                    <code className="font-semibold">[Fill -&gt;]</code> Tap-to-Fill fallback, and full
-                    Angular Material + Business/F&amp;O parity.
+                    Hands-free Auto-Pilot v4.0.1 with 4-form orchestration for{' '}
+                    <strong className="text-[var(--text-primary)]">ITR-1/2/3/4</strong>, ScheduleEA10_13A HRA
+                    formula inputs, mandatory 80C ID fill, roll-up confirmation chain, hard GTI confirm guard,
+                    and zero URL-tampering session kill-switch.
                   </p>
 
                   <ol className="mt-3 space-y-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3 text-[12px] text-[var(--text-primary)]">
@@ -793,6 +984,50 @@ export function FilingCopilotModule({
             </div>
           )}
 
+          {/* Pre-Launch Portal Checklist for Safe Live Auto-Pilot */}
+          <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
+            <div className="micro-label text-[10px] text-[var(--text-secondary)]">
+              PRE-LAUNCH PORTAL CHECKLIST (LIVE ITD AUTO-PILOT V4.0.1)
+            </div>
+            <div className="mt-2.5 grid grid-cols-1 gap-2.5 md:grid-cols-3 text-[12px]">
+              <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3">
+                <div className="font-display text-[10.5px] font-extrabold text-[var(--accent)] uppercase">
+                  1. Start Screen
+                </div>
+                <p className="mt-1 text-[var(--text-secondary)]">
+                  Log in on <span className="font-semibold text-[var(--text-primary)]">eportal.incometax.gov.in</span>,
+                  open your draft {result.itr.form}, and stop on <strong className="text-[var(--text-primary)]">Return Summary</strong> before launching Auto-Pilot.
+                </p>
+              </div>
+              <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3">
+                <div className="font-display text-[10.5px] font-extrabold text-[var(--accent)] uppercase">
+                  2. Regime Check
+                </div>
+                <p className="mt-1 text-[var(--text-secondary)]">
+                  {signedPayload.optingOutNewRegime === 'Yes' ? (
+                    <>
+                      Opting into <strong className="text-[var(--text-primary)]">Old Regime</strong>.
+                      If Business/F&amp;O applies, file <strong className="text-[var(--text-primary)]">Form 10-IEA</strong> first so the acknowledgement number is ready.
+                    </>
+                  ) : (
+                    <>
+                      Filing under default <strong className="text-[var(--text-primary)]">New Regime</strong> (no Form 10-IEA required). Confirm Auto-Pilot reads{' '}
+                      <span className="font-mono text-[11px]">{signedPayload.checksum}</span>.
+                    </>
+                  )}
+                </p>
+              </div>
+              <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3">
+                <div className="font-display text-[10.5px] font-extrabold text-[var(--accent)] uppercase">
+                  3. Safe Session Loop
+                </div>
+                <p className="mt-1 text-[var(--text-secondary)]">
+                  Keep the ITD tab active while Auto-Pilot clicks SPA tiles. It never mutates URL hashes and halts immediately if the portal session expires.
+                </p>
+              </div>
+            </div>
+          </div>
+
           {/* Direct Launch Banner to Test Autofill Sandbox */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
             <div className="flex items-center gap-3 min-w-0">
@@ -802,8 +1037,8 @@ export function FilingCopilotModule({
                   Verify Autofill Accuracy Before Opening the Live Portal
                 </div>
                 <div className="text-[12px] text-[var(--text-secondary)]">
-                  Test the sequential 35ms autofill, Sec 10(13A) dropdown selection, 50ms readback check,
-                  and Undo directly on our in-app Mock ITD Portal Sandbox.
+                  Test payload mapping, Sec 10(13A) dropdown selection, readback verification,
+                  and one-click Undo directly on our in-app Mock ITD Portal Sandbox.
                 </div>
               </div>
             </div>

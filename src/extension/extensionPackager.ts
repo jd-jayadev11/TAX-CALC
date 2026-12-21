@@ -2,7 +2,7 @@ import { downloadZipArchive, ZipFileEntry } from '../utils/zipBuilder';
 
 /**
  * Generates the complete, ready-to-unzip Manifest V3 Chrome/Edge Companion Extension
- * ("TAX CALC. Portal Autofill Bridge" v3.6.1) directly in browser memory — zero backend required.
+ * ("TAX CALC. Portal Autofill Bridge" v4.0.1) directly in browser memory — zero backend required.
  *
  * Security guarantees enforced in generated extension files:
  * - Zero `innerHTML` with dynamic data (strictly `document.createElement` + `textContent`)
@@ -18,9 +18,9 @@ const MANIFEST_JSON = JSON.stringify(
   {
     manifest_version: 3,
     name: 'TAX CALC. Portal Autofill Bridge',
-    version: '3.6.1',
+    version: '4.0.1',
     description:
-      '100% local, zero-server All-ITR Auto-Pilot (v3.6.1) with verified ITR-4 (3555.js) literal DOM ID choreography, formula-balanced 44ADA/44AD & B1 save choreography, button.show-content expansion, DEI Financial Particulars zero-fill, hard GTI confirm guard, ITR-1/4 Sequential Waterfall & ITR-2/3 Schedule Matrix engine, and isSessionEnded() kill-switch (Tax Year 2026-27).',
+      '100% local, zero-server All-ITR Auto-Pilot (v4.0.1) covering ITR-1 (7941.js), ITR-2, ITR-3 (2130.js), and ITR-4 (3555.js) with ScheduleEA10_13A HRA formula inputs, Dividend quarterly split, mandatory Schedule80CDtls IdentificationNo, ITR-3 PartA BS No-Account zero-fill, strict boundary Return Summary tile matching, mandatory CYLA->BFLA->CFL->SI->PartB-TI->TaxPaid->PartB-TTI confirmation chain, hard GTI confirm guard, and isSessionEnded() kill-switch (Tax Year 2026-27).',
     permissions: ['activeTab', 'scripting', 'storage', 'clipboardRead'],
     host_permissions: [
       'https://*.incometax.gov.in/*',
@@ -29,7 +29,7 @@ const MANIFEST_JSON = JSON.stringify(
       'https://*.vercel.app/*',
     ],
     action: {
-      default_title: 'TAX CALC. Autofill Bridge v3.6.1',
+      default_title: 'TAX CALC. Autofill Bridge v4.0.1',
       default_popup: 'popup.html',
     },
     content_scripts: [
@@ -223,7 +223,7 @@ const POPUP_HTML = `<!doctype html>
 <body>
   <div class="header">
     <div class="brand">TAX CALC.</div>
-    <div class="tag">MV3 AUTO-PILOT V3.6.1</div>
+    <div class="tag">MV3 AUTO-PILOT V4.0.1</div>
   </div>
 
   <div class="card">
@@ -1227,7 +1227,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     return resolveByRowClimber(scope, tier2Labels, negExclusions, rejectFn);
   }
 
-  // ---- v3.6.1 Verified ITR-4 (3555.js) + All-ITR Dual Engine (Sequential Waterfall + Schedule Matrix) ----
+  // ---- v4.0.1 All-ITR (ITR-1 7941.js / ITR-2 / ITR-3 2130.js / ITR-4 3555.js) Production Auto-Pilot ----
   const SCHEDULE_ROOT_SELECTORS =
     'app-itr-online, app-schedules, app-schedulehp, app-schedulecgfor23, app-schedule112a, app-schedulevda, app-scheduleos, app-schedulevia, app-schedule80d, app-taxpaid, PARTA_PL, main';
   const SCHEDULE_ROUTE_ORDER = ['regime', 'salary', 'houseProperty', 'business', 'capitalGains', 'otherSources', 'deductionsVIA', 'taxesPaid'];
@@ -1242,18 +1242,34 @@ const CONTENT_SCRIPT_JS = `(() => {
   };
   const SCHEDULE_TILE_KEYWORDS = {
     regime: ['part a - general', 'part a-gen', 'personal information'],
-    businessPL: ['part a - p&l', 'part a-p&l', 'profit and loss'],
-    businessBP: ['schedule bp', 'business or profession'],
-    salary: ['schedule s', 'income from salary', 'salaries'],
-    houseProperty: ['schedule hp', 'house property'],
+    businessBS: ['parta bs', 'part a bs', 'part a - balance sheet', 'part a-balance sheet', 'balance sheet'],
+    businessPL: ['part a p & l', 'part a - p&l', 'part a-p&l', 'part a p&l', 'profit and loss'],
+    businessBP: [/\\bschedule\\s+bp\\b/i, /\\bbp\\s+schedule\\s+bp\\b/i, 'business or profession'],
+    salary: [/\\bs\\s+schedule\\s+salary\\b/i, /\\bschedule\\s+salary\\b/i, /\\bschedule\\s+s\\b(?!\\s*(?:i\\b|pec))/i, 'income from salary', 'salaries'],
+    houseProperty: ['schedule hp', 'hp schedule house property', 'house property'],
     cg112A: ['schedule 112a', '112a'],
     cgVDA: ['schedule vda', 'virtual digital'],
     cgMain: ['schedule cg', 'capital gain'],
-    otherSources: ['schedule os', 'other sources'],
-    via80D: ['schedule 80d', '80d'],
-    via80E: ['schedule 80e', '80e'],
-    viaMain: ['schedule vi-a', 'chapter vi-a', 'total deductions'],
+    otherSources: ['schedule os', 'os schedule other sources', 'other sources'],
+    via80C: [/\\bschedule\\s+80c\\b(?!cd|gg)/i, /\\b80c\\b(?!cd|gg)/i],
+    via80D: [/\\bschedule\\s+80d\\b(?!d)/i, /\\b80d\\b(?!d)/i],
+    via80E: [/\\bschedule\\s+80e\\b/i],
+    via80UDD: [/\\bschedule\\s+80u\\b/i, /\\bschedule\\s+80dd\\b/i],
+    viaMain: ['schedule vi-a', 'vi-a schedule vi-a', 'chapter vi-a', 'total deductions'],
     taxesPaid: ['schedule it', 'taxes paid', 'tax paid', 'tds', 'advance tax'],
+    rollupCYLA: [/\\bcyla\\b/i],
+    rollupBFLA: [/\\bbfla\\b/i],
+    rollupCFL: [/\\bcfl\\b/i],
+    rollupSI: [/\\bschedule\\s+si\\b/i, /\\bsi\\s+schedule\\b/i, 'special income'],
+    rollupPartBTI: [/part\\s*b\\s*-?\\s*ti\\b/i],
+    rollupPartBTTI: [/part\\s*b\\s*-?\\s*tti\\b/i],
+  };
+  const SCHEDULE_TILE_EXCLUDES = {
+    salary: [/\\bschedule\\s+si\\b/i, /special\\s+income/i],
+    via80C: [/80ccd/i, /80ggc/i],
+    via80D: [/80dd/i],
+    rollupSI: [/salary/i],
+    rollupPartBTI: [/tti/i],
   };
 
   function readQueueState() {
@@ -1641,13 +1657,50 @@ const CONTENT_SCRIPT_JS = `(() => {
     return 'matrix';
   }
 
-  function inspectReturnSummaryTile(keywords) {
+  function detectActiveItrForm(payload) {
+    const href = String(window.location.href || '');
+    const hash = String(window.location.hash || '');
+    if (/fo-itr1/i.test(hash) || /fo-itr1/i.test(href)) return 'ITR1';
+    if (/fo-itr4/i.test(hash) || /fo-itr4/i.test(href)) return 'ITR4';
+    if (/fo-itr3/i.test(hash) || /fo-itr3/i.test(href)) return 'ITR3';
+    if (/fo-itr2/i.test(hash) || /fo-itr2/i.test(href)) return 'ITR2';
+    const items = collectSummaryTileNodes();
+    const joined = items.map((el) => normalize(el.textContent)).filter((t) => t && t.length < 260).join(' | ');
+    if (joined.includes('gross total income')) {
+      if (joined.includes('disclosure exempt income') || joined.includes('financlpartclrofbusiness')) {
+        return 'ITR4';
+      }
+      if (String((payload && payload.itrForm) || '').toUpperCase().includes('4')) return 'ITR4';
+      return 'ITR1';
+    }
+    if (joined.includes('part a p & l') || joined.includes('part a - p&l') || joined.includes('parta bs') || joined.includes('schedule bp')) {
+      return 'ITR3';
+    }
+    if (joined.includes('schedule cg') || joined.includes('schedule 112a') || joined.includes('part b - ti')) {
+      return 'ITR2';
+    }
+    const f = String((payload && payload.itrForm) || '').toUpperCase();
+    if (f.includes('4')) return 'ITR4';
+    if (f.includes('3')) return 'ITR3';
+    if (f.includes('2')) return 'ITR2';
+    return 'ITR1';
+  }
+
+  function matchTilePattern(txt, pattern) {
+    if (!pattern) return false;
+    if (pattern instanceof RegExp) return pattern.test(txt);
+    return txt.includes(normalize(pattern));
+  }
+
+  function inspectReturnSummaryTile(keywords, excludePatterns) {
     if (!keywords || !keywords.length) return { exists: false, enabled: false, confirmed: false, el: null, text: '' };
     const items = collectSummaryTileNodes();
-    const normKeys = keywords.map((k) => normalize(k));
+    const excludes = Array.isArray(excludePatterns) ? excludePatterns : [];
     const matches = items.filter((el) => {
       const txt = normalize(el.textContent);
-      return txt && txt.length < 240 && normKeys.some((k) => txt.includes(k));
+      if (!txt || txt.length >= 240) return false;
+      if (excludes.some((ex) => matchTilePattern(txt, ex))) return false;
+      return keywords.some((k) => matchTilePattern(txt, k));
     });
     if (!matches.length) return { exists: false, enabled: false, confirmed: false, el: null, text: '' };
     matches.sort((a, b) => normalize(a.textContent).length - normalize(b.textContent).length);
@@ -1660,16 +1713,16 @@ const CONTENT_SCRIPT_JS = `(() => {
     return { exists: true, enabled, confirmed, el: enabled ? target : null, text: txt };
   }
 
-  function findReturnSummaryTile(keywords) {
-    const info = inspectReturnSummaryTile(keywords);
+  function findReturnSummaryTile(keywords, excludePatterns) {
+    const info = inspectReturnSummaryTile(keywords, excludePatterns);
     return info.exists && info.enabled ? info.el : null;
   }
 
-  async function waitForUnlockedReturnSummaryTile(keywords, label, timeoutMs) {
+  async function waitForUnlockedReturnSummaryTile(keywords, label, timeoutMs, excludePatterns) {
     const deadline = Date.now() + (timeoutMs || 4500);
     while (Date.now() < deadline && !autoPilotAbortRequested) {
       if (isSessionEnded()) return { exists: false, enabled: false, confirmed: false, el: null, text: '' };
-      const info = inspectReturnSummaryTile(keywords);
+      const info = inspectReturnSummaryTile(keywords, excludePatterns);
       if (!info.exists) {
         return info;
       }
@@ -1678,19 +1731,19 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
       await sleep(250);
     }
-    const last = inspectReturnSummaryTile(keywords);
+    const last = inspectReturnSummaryTile(keywords, excludePatterns);
     if (last.exists && !last.enabled) {
       pushTelemetry('SKIPPED ' + String(label || 'TILE').toUpperCase() + ' (STILL LOCKED)');
     }
     return last;
   }
 
-  async function clickReturnSummaryTile(keywords, label, waitUnlockMs) {
+  async function clickReturnSummaryTile(keywords, label, waitUnlockMs, excludePatterns) {
     if (isSessionEnded()) return false;
     if (!isOnReturnSummary()) return false;
     const info = waitUnlockMs
-      ? await waitForUnlockedReturnSummaryTile(keywords, label, waitUnlockMs)
-      : inspectReturnSummaryTile(keywords);
+      ? await waitForUnlockedReturnSummaryTile(keywords, label, waitUnlockMs, excludePatterns)
+      : inspectReturnSummaryTile(keywords, excludePatterns);
     if (!info.exists || !info.enabled || !info.el) {
       pushTelemetry('SKIPPED ' + String(label || 'SCHEDULE').toUpperCase() + ' (TILE NOT PRESENT ON SUMMARY)');
       return false;
@@ -2735,13 +2788,92 @@ const CONTENT_SCRIPT_JS = `(() => {
     return verifiedCount;
   }
 
+  async function fillSalaryAllowancesAndHraExact(payload) {
+    if (isSessionEnded() || autoPilotAbortRequested) return 0;
+    const sal = (payload && payload.schedules && payload.schedules.salary) || {};
+    const exemptItems = [
+      { amt: Number(sal.hra10_13A || 0), code: '10(13A)' },
+      { amt: Number(sal.lta10_5 || 0), code: '10(5)' },
+    ].filter((x) => x.amt > 0);
+    let cnt = 0;
+    for (const ex of exemptItems) {
+      if (isSessionEnded() || autoPilotAbortRequested) break;
+      const hasNatureVisible = () =>
+        Boolean(
+          Array.from(
+            document.querySelectorAll('[id*="AllwncExemptUs10Dtls"][id$="SalNatureDesc"], [name$="SalNatureDesc"]'),
+          ).find((el) => isElementVisible(el)),
+        );
+      if (!hasNatureVisible()) {
+        const addBtn = document.querySelector(
+          '[id$="AllwncExemptUs10Dtls_add_lbl"], .addDetailsButton, .addDetailsButtonDark',
+        );
+        if (addBtn && isActionButtonVisible(addBtn) && !isBlacklistedAction(addBtn)) {
+          await clickVisibleButtonWithScroll(addBtn, 320);
+          await waitForPortalIdle(2500);
+          await waitUntilPredicate(hasNatureVisible, 2500);
+        }
+      }
+      const natureOk = await selectLiteralControlByPatterns(
+        ['[id*="AllwncExemptUs10Dtls"][id$="SalNatureDesc"]', '[name$="SalNatureDesc"]'],
+        [ex.code],
+      );
+      if (!natureOk) continue;
+      await sleep(250);
+      if (ex.code === '10(13A)') {
+        const hasFormulaHra = Boolean(
+          document.querySelector(
+            'input[id$="BasicSalary"], input[name$="BasicSalary"], input[id$="ActlHRARecv"], input[name$="ActlHRARecv"], input[id$="ActlRentPaid"], input[name$="ActlRentPaid"]',
+          ),
+        );
+        if (hasFormulaHra) {
+          await selectLiteralControlByPatterns(
+            ['[id$="Placeofwork"]', '[name$="Placeofwork"]'],
+            sal.isMetro ? ['metro'] : ['non-metro', 'non metro', 'other'],
+          );
+          const fillHraField = async (suffix, val) => {
+            const el = document.querySelector('input[id$="' + suffix + '"], input[name$="' + suffix + '"]');
+            if (!el || !isEditableInput(el)) return false;
+            lastUndoSnapshot.push({ el, kind: 'input', prev: el.value });
+            setReactiveInputValue(el, Math.round(Number(val) || 0));
+            await sleep(50);
+            return true;
+          };
+          // Never touch read-only EligbleExmpAllwncUs13A formula box
+          if (await fillHraField('BasicSalary', sal.basicSalary || sal.sec17_1 || 0)) cnt++;
+          await fillHraField('DearnessAllwnc', 0);
+          if (await fillHraField('ActlHRARecv', sal.actualHraReceived || 0)) cnt++;
+          if (await fillHraField('ActlRentPaid', sal.actualRentPaid || 0)) cnt++;
+        }
+      }
+      const amtEl = document.querySelector(
+        'input[id*="AllwncExemptUs10Dtls"][id$="SalOthAmount"], input[name$="SalOthAmount"]',
+      );
+      if (amtEl && isEditableInput(amtEl)) {
+        lastUndoSnapshot.push({ el: amtEl, kind: 'input', prev: amtEl.value });
+        setReactiveInputValue(amtEl, Math.round(ex.amt));
+        await sleep(60);
+        cnt++;
+      }
+      if (autoSaveSubCards && cnt > 0) {
+        const subSave = findSubFormSaveButton(getScheduleRoot());
+        if (subSave) {
+          await clickVisibleButtonWithScroll(subSave, 500);
+          await waitForPortalIdle(2500);
+        }
+      }
+    }
+    return cnt;
+  }
+
   async function fillItr4SalaryExact(payload) {
     if (isSessionEnded() || autoPilotAbortRequested) return 0;
     const sal = (payload && payload.schedules && payload.schedules.salary) || {};
     if (!sal.active) return 0;
     const isSalMounted = () =>
       Boolean(
-        document.getElementById('Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.DtlsSalUsSec171') ||
+        document.getElementById('Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.Salary') ||
+          document.getElementById('Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.DtlsSalUsSec171') ||
           document.getElementById('GrossSalary') ||
           /gross_total_income-income_from_salary/i.test(String(window.location.hash || '')),
       );
@@ -2756,14 +2888,16 @@ const CONTENT_SCRIPT_JS = `(() => {
     }
     let cnt = 0;
     if (Number(sal.sec17_1) > 0) {
-      if (
+      // On ITR-1 (7941.js), DtlsSalUsSec171 can be readOnly -> ALWAYS skip readOnly and target ITR1 Salary
+      const ok17 =
+        (await setLiteralIdValue('Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.Salary', sal.sec17_1, 'sal-17-1')) ||
         (await setLiteralIdValue('Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.DtlsSalUsSec171', sal.sec17_1, 'sal-17-1')) ||
-        (await setLiteralIdValue('GrossSalary', sal.sec17_1, 'sal-17-1'))
-      )
-        cnt++;
+        (await setLiteralIdValue('GrossSalary', sal.sec17_1, 'sal-17-1'));
+      if (ok17) cnt++;
     }
     if (Number(sal.sec17_2) > 0) {
       if (
+        (await setLiteralIdValue('Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.PerquisitesValue', sal.sec17_2, 'sal-17-2')) ||
         (await setLiteralIdValue('Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.PerquisitesValue', sal.sec17_2, 'sal-17-2')) ||
         (await setLiteralIdValue('PerquisitesValue', sal.sec17_2, 'sal-17-2'))
       )
@@ -2771,6 +2905,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     }
     if (Number(sal.sec17_3) > 0) {
       if (
+        (await setLiteralIdValue('Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.ProfitsInSalary', sal.sec17_3, 'sal-17-3')) ||
         (await setLiteralIdValue('Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.ProfitsInSalary', sal.sec17_3, 'sal-17-3')) ||
         (await setLiteralIdValue('ProfitsInSalary', sal.sec17_3, 'sal-17-3'))
       )
@@ -2778,27 +2913,13 @@ const CONTENT_SCRIPT_JS = `(() => {
     }
     if (Number(sal.professionalTax16_iii) > 0) {
       if (
+        (await setLiteralIdValue('Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.ProfessionalTaxUs16iii', sal.professionalTax16_iii, 'sal-pt-16-iii')) ||
         (await setLiteralIdValue('Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.ProfessionalTaxUs16iii', sal.professionalTax16_iii, 'sal-pt-16-iii')) ||
         (await setLiteralIdValue('ProfessionalTaxUs16iii', sal.professionalTax16_iii, 'sal-pt-16-iii'))
       )
         cnt++;
     }
-    const exemptItems = [
-      { amt: Number(sal.hra10_13A || 0), code: '10(13A)' },
-      { amt: Number(sal.lta10_5 || 0), code: '10(5)' },
-    ].filter((x) => x.amt > 0);
-    for (const ex of exemptItems) {
-      const natureOk = await selectLiteralControlByPatterns(
-        ['[id*="AllwncExemptUs10Dtls"][id$="SalNatureDesc"]', '[name$="SalNatureDesc"]'],
-        [ex.code],
-      );
-      const amtEl = document.querySelector('input[id*="AllwncExemptUs10Dtls"][id$="SalOthAmount"], input[name$="SalOthAmount"]');
-      if (natureOk && amtEl && isEditableInput(amtEl)) {
-        setReactiveInputValue(amtEl, Math.round(ex.amt));
-        await sleep(60);
-        cnt++;
-      }
-    }
+    cnt += await fillSalaryAllowancesAndHraExact(payload);
     if (autoSaveSubCards && (cnt > 0 || opened)) {
       await clickSubFormAddOrSaveAndWait(3500, () => !/income_from_salary/i.test(String(window.location.hash || '')));
     }
@@ -2813,11 +2934,13 @@ const CONTENT_SCRIPT_JS = `(() => {
       Boolean(
         document.getElementById('AnnualLetableValue') ||
           document.getElementById('InterestUs24B') ||
-          document.querySelector('[id$="AnnualLetableValue"], [id$="InterestUs24B"]'),
+          document.querySelector('[id$="AnnualLetableValue"], [id$="InterestUs24B"], [id$="IntOnBorwCap"]'),
       );
     let opened = false;
     if (!isHpMounted()) {
-      const hpGate = findGtiSectionGateButton([/income\\s+from\\s+house\\s+property/i, /house\\s+property/i]);
+      const hpGate =
+        document.querySelector('[id$="PropertyDetails_add_lbl"]') ||
+        findGtiSectionGateButton([/income\\s+from\\s+house\\s+property/i, /house\\s+property/i]);
       if (!hpGate) return 0;
       await clickVisibleButtonWithScroll(hpGate, 450);
       await waitForPortalIdle(3500);
@@ -2828,6 +2951,11 @@ const CONTENT_SCRIPT_JS = `(() => {
       ['[id$="IfLetOut"]', '[name$="IfLetOut"]'],
       Number(hp.grossRent) > 0 ? ['let out', 'l'] : ['self occupied', 's'],
     );
+    const shareEl = document.querySelector('input[id$="AsseseeShareProperty"], input[name$="AsseseeShareProperty"]');
+    if (shareEl && isEditableInput(shareEl) && !String(shareEl.value || '').trim()) {
+      setReactiveInputValue(shareEl, '100');
+      await sleep(45);
+    }
     let cnt = 0;
     const fillEnd = async (suffix, val, statusKey) => {
       if (!(Number(val) > 0)) return false;
@@ -2845,11 +2973,48 @@ const CONTENT_SCRIPT_JS = `(() => {
     };
     if (await fillEnd('AnnualLetableValue', hp.grossRent, 'hp-gross-rent')) cnt++;
     if (await fillEnd('LocalTaxes', hp.municipalTaxes, 'hp-muni-tax')) cnt++;
-    if (await fillEnd('InterestUs24B', hp.homeLoanInterest24b, 'hp-24b')) cnt++;
+    if (
+      (await fillEnd('InterestUs24B', hp.homeLoanInterest24b, 'hp-24b')) ||
+      (await fillEnd('IntOnBorwCap', hp.homeLoanInterest24b, 'hp-24b'))
+    )
+      cnt++;
     if (autoSaveSubCards && (cnt > 0 || opened)) {
       await clickSubFormAddOrSaveAndWait(3500);
     }
     return cnt;
+  }
+
+  async function fillDividendQuarterlySplit(dividendTotal) {
+    const amt = Math.round(Number(dividendTotal) || 0);
+    if (!(amt > 0)) return 0;
+    const quarters = [
+      { id: 'Upto15Of6', val: '0' },
+      { id: 'Upto15Of9', val: String(amt) },
+      { id: 'Up16Of9To15Of12', val: '0' },
+      { id: 'Up16Of12To15Of3', val: '0' },
+      { id: 'Up16Of3To31Of3', val: '0' },
+    ];
+    let filled = 0;
+    for (const q of quarters) {
+      const el = document.querySelector(
+        'input[id$="' + q.id + '"], input[name$="' + q.id + '"]',
+      );
+      if (el && isEditableInput(el)) {
+        lastUndoSnapshot.push({ el, kind: 'input', prev: el.value });
+        setReactiveInputValue(el, q.val);
+        await sleep(40);
+        filled++;
+      }
+    }
+    if (filled === 0) {
+      const single = document.querySelector('input[id*="DividendInc.DateRange"], input[name*="DividendInc.DateRange"]');
+      if (single && isEditableInput(single)) {
+        setReactiveInputValue(single, String(amt));
+        await sleep(50);
+        filled++;
+      }
+    }
+    return filled;
   }
 
   async function fillItr4OtherSourcesExact(payload) {
@@ -2857,10 +3022,10 @@ const CONTENT_SCRIPT_JS = `(() => {
     const os = (payload && payload.schedules && payload.schedules.otherSources) || {};
     if (!os.active) return 0;
     const items = [
-      { val: Number(os.savingsInterest || 0), desc: ['savings', 'sav'], key: 'os-savings' },
-      { val: Number(os.depositInterest || 0), desc: ['deposit', 'fd', 'interest'], key: 'os-deposit' },
-      { val: Number(os.dividends || 0), desc: ['dividend', 'div'], key: 'os-dividends' },
-      { val: Number(os.familyPension || 0), desc: ['family pension', 'pension'], key: 'os-family-pension' },
+      { val: Number(os.savingsInterest || 0), desc: ['savings account', 'savings', 'sav'], key: 'os-savings', isDiv: false },
+      { val: Number(os.depositInterest || 0), desc: ['deposit (bank / post office', 'deposit', 'fd'], key: 'os-deposit', isDiv: false },
+      { val: Number(os.dividends || 0), desc: ['dividend', 'div'], key: 'os-dividends', isDiv: true },
+      { val: Number(os.familyPension || 0), desc: ['family pension', 'pension'], key: 'os-family-pension', isDiv: false },
     ].filter((x) => x.val > 0);
     if (items.length === 0) return 0;
     const hasOsFields = () =>
@@ -2868,7 +3033,9 @@ const CONTENT_SCRIPT_JS = `(() => {
         document.querySelector('[id*="OthersIncDtlsOthSrc"], [name*="OthSrcOthAmount"], [id*="DividendInc.DateRange"]'),
       );
     if (!hasOsFields()) {
-      const osGate = findGtiSectionGateButton([/income\\s+from\\s+other\\s+sources/i, /other\\s+sources/i]);
+      const osGate =
+        document.querySelector('[id$="OthersIncDtlsOthSrc_add_lbl"]') ||
+        findGtiSectionGateButton([/income\\s+from\\s+other\\s+sources/i, /other\\s+sources/i]);
       if (!osGate) return 0;
       await clickVisibleButtonWithScroll(osGate, 450);
       await waitForPortalIdle(3500);
@@ -2876,6 +3043,30 @@ const CONTENT_SCRIPT_JS = `(() => {
     }
     let cnt = 0;
     for (const it of items) {
+      if (isSessionEnded() || autoPilotAbortRequested) break;
+      const isNatureOpen = () =>
+        Boolean(
+          Array.from(
+            document.querySelectorAll('[id*="OthersIncDtlsOthSrc"][id$="OthSrcNatureDesc"], [name$="OthSrcNatureDesc"]'),
+          ).find((el) => isElementVisible(el)),
+        );
+      if (!isNatureOpen()) {
+        // Click Edit on matching row if present, else Add Another
+        const matchingRow = Array.from(document.querySelectorAll('tr, .card, mat-expansion-panel')).find((r) => {
+          const t = normalize(r.textContent);
+          return t.length > 4 && t.length < 300 && it.desc.some((d) => t.includes(normalize(d)));
+        });
+        const rowEdit = matchingRow && matchingRow.querySelector('.iconEdit, .iconEdit_d, button');
+        const addAnother = document.querySelector(
+          '[id$="OthersIncDtlsOthSrc_add_lbl"], .addDetailsButton, .addDetailsButtonDark',
+        );
+        const gate = rowEdit && isActionButtonVisible(rowEdit) ? rowEdit : addAnother;
+        if (gate && isActionButtonVisible(gate) && !isBlacklistedAction(gate)) {
+          await clickVisibleButtonWithScroll(gate, 320);
+          await waitForPortalIdle(2500);
+          await waitUntilPredicate(isNatureOpen, 2500);
+        }
+      }
       const natEl = await selectLiteralControlByPatterns(
         ['[id*="OthersIncDtlsOthSrc"][id$="OthSrcNatureDesc"]', '[name$="OthSrcNatureDesc"]'],
         it.desc,
@@ -2883,6 +3074,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       const amtEl = document.querySelector(
         'input[id*="OthersIncDtlsOthSrc"][id$="OthSrcOthAmount"], input[name$="OthSrcOthAmount"]',
       );
+      let rowFilled = false;
       if (natEl && amtEl && isEditableInput(amtEl)) {
         lastUndoSnapshot.push({ el: amtEl, kind: 'input', prev: amtEl.value });
         setReactiveInputValue(amtEl, Math.round(it.val));
@@ -2890,19 +3082,18 @@ const CONTENT_SCRIPT_JS = `(() => {
         decorate(amtEl, 'verified', 'FILLED: ' + formatINR(it.val));
         fieldStatusMap[it.key] = 'verified';
         cnt++;
-        break;
+        rowFilled = true;
       }
-    }
-    if (Number(os.dividends || 0) > 0) {
-      const divInput = document.querySelector('input[id*="DividendInc.DateRange"], input[name*="DividendInc.DateRange"]');
-      if (divInput && isEditableInput(divInput)) {
-        setReactiveInputValue(divInput, Math.round(Number(os.dividends)));
-        await sleep(55);
-        cnt++;
+      if (it.isDiv) {
+        const qCnt = await fillDividendQuarterlySplit(it.val);
+        if (qCnt > 0) {
+          cnt += qCnt;
+          rowFilled = true;
+        }
       }
-    }
-    if (autoSaveSubCards && cnt > 0) {
-      await clickSubFormAddOrSaveAndWait(3500);
+      if (autoSaveSubCards && rowFilled) {
+        await clickSubFormAddOrSaveAndWait(3000);
+      }
     }
     return cnt;
   }
@@ -2947,27 +3138,132 @@ const CONTENT_SCRIPT_JS = `(() => {
     const ltcg = Math.round(Number(cg.ltcg112A || 0));
     if (!(ltcg > 0)) return 0;
     let cnt = 0;
-    if (await setLiteralIdValue('LTCG112A.TotSaleCnsdrn', ltcg, 'cg-112a', '112A SALE: ' + formatINR(ltcg))) cnt++;
-    if (await setLiteralIdValue('LTCG112A.TotCstAcqisn', '0', '', '112A COST: ₹0')) cnt++;
+    if (
+      (await setLiteralIdValue('Gross_Total_Income.ITR1_IncomeDeductions.LTCG112A.TotSaleCnsdrn', ltcg, 'cg-112a', '112A SALE: ' + formatINR(ltcg))) ||
+      (await setLiteralIdValue('LTCG112A.TotSaleCnsdrn', ltcg, 'cg-112a', '112A SALE: ' + formatINR(ltcg)))
+    )
+      cnt++;
+    if (
+      (await setLiteralIdValue('Gross_Total_Income.ITR1_IncomeDeductions.LTCG112A.TotCstAcqisn', '0', '', '112A COST: ₹0')) ||
+      (await setLiteralIdValue('LTCG112A.TotCstAcqisn', '0', '', '112A COST: ₹0'))
+    )
+      cnt++;
     return cnt;
+  }
+
+  async function fillSchedule80CExact(payload) {
+    if (isSessionEnded() || autoPilotAbortRequested) return 0;
+    const d = (payload && payload.schedules && payload.schedules.deductionsVIA) || {};
+    const amt = Math.round(Number(d.sec80C || 0));
+    if (!(amt > 0)) return 0;
+    let filled = 0;
+    // Direct editable UsrSection80C (ITR-4 / ITR-1 direct box)
+    const directId = 'Total_Deductions.ScheduleVIA.Sec80C.UsrSection80C';
+    if (getLiteralInputById(directId) && isEditableInput(getLiteralInputById(directId))) {
+      if (await setLiteralIdValue(directId, amt, 'via-80c', '80C: ' + formatINR(amt))) {
+        filled++;
+      }
+    }
+    // Schedule80CDtls table row requires BOTH Amount AND IdentificationNo on ITR-1/2/3/4
+    const hasRowFields = () =>
+      Boolean(
+        document.querySelector('input[id$="IdentificationNo"], input[name$="IdentificationNo"]') ||
+          (document.querySelector('input[id*="Schedule80CDtls"][id$="Amount"], input[name*="Schedule80CDtls"][name$="Amount"]')),
+      );
+    if (filled === 0) {
+      if (!hasRowFields()) {
+        const addBtn = document.querySelector(
+          '[id$="Schedule80CDtls_add_lbl"], .addDetailsButton, .addDetailsButtonDark',
+        );
+        if (addBtn && isActionButtonVisible(addBtn) && !isBlacklistedAction(addBtn)) {
+          await clickVisibleButtonWithScroll(addBtn, 320);
+          await waitForPortalIdle(2500);
+          await waitUntilPredicate(hasRowFields, 2500);
+        }
+      }
+      const idEl = document.querySelector('input[id*="Schedule80CDtls"][id$="IdentificationNo"], input[id$="IdentificationNo"], input[name$="IdentificationNo"]');
+      if (idEl && isEditableInput(idEl) && !String(idEl.value || '').trim()) {
+        lastUndoSnapshot.push({ el: idEl, kind: 'input', prev: idEl.value });
+        setReactiveInputValue(idEl, '80CINV2026');
+        await sleep(50);
+        decorate(idEl, 'verified', 'ID: 80CINV2026');
+        filled++;
+      }
+      const amtEl = document.querySelector('input[id*="Schedule80CDtls"][id$="Amount"], input[name*="Schedule80CDtls"][name$="Amount"], input[id$="Amount"]');
+      if (amtEl && isEditableInput(amtEl)) {
+        lastUndoSnapshot.push({ el: amtEl, kind: 'input', prev: amtEl.value });
+        setReactiveInputValue(amtEl, String(amt));
+        await sleep(55);
+        decorate(amtEl, 'verified', '80C: ' + formatINR(amt));
+        fieldStatusMap['via-80c'] = 'verified';
+        filled++;
+      }
+    }
+    if (filled > 0 && autoSaveSubCards) {
+      await clickSubFormAddOrSaveAndWait(3000);
+    }
+    return filled;
+  }
+
+  async function fillSchedule80DExact(payload) {
+    if (isSessionEnded() || autoPilotAbortRequested) return 0;
+    const d = (payload && payload.schedules && payload.schedules.deductionsVIA) || {};
+    const amt = Math.round(Number(d.sec80D || 0));
+    if (!(amt > 0)) return 0;
+    await selectLiteralControlByPatterns(
+      ['[id$="SeniorCitizenFlag"]', '[name$="SeniorCitizenFlag"]'],
+      ['no', 'n'],
+    );
+    await selectLiteralControlByPatterns(
+      ['[id$="ParentsSeniorCitizenFlag"]', '[name$="ParentsSeniorCitizenFlag"]'],
+      ['not claiming', 'no', 'n'],
+    );
+    let filled = 0;
+    if (
+      (await setLiteralIdValue('Total_Deductions.ScheduleVIA.Sec80D.Sec80DSelfFamSrCtznHealth.HlthInsPremSlfFam', amt, 'via-80d', '80D: ' + formatINR(amt))) ||
+      (await setLiteralIdValue('HlthInsPremSlfFam', amt, 'via-80d', '80D: ' + formatINR(amt))) ||
+      (await setLiteralIdValue('HealthInsAmt', amt, 'via-80d', '80D: ' + formatINR(amt)))
+    ) {
+      filled++;
+      if (autoSaveSubCards) await clickSubFormAddOrSaveAndWait(3000);
+    }
+    return filled;
   }
 
   async function fillItr4TotalDeductionsExact(payload) {
     if (isSessionEnded() || autoPilotAbortRequested) return 0;
     const d = (payload && payload.schedules && payload.schedules.deductionsVIA) || {};
     if (!d.active) return 0;
+    let totalFilled = 0;
+    if (Number(d.sec80C || 0) > 0) {
+      const gate80C =
+        document.querySelector('[onclick*="Total_Deductions.ScheduleVIA.Sec80C"]') ||
+        findGtiSectionGateButton([/\\b80c\\b(?!cd|gg)/i]);
+      if (gate80C && isActionButtonVisible(gate80C) && !getLiteralInputById('Total_Deductions.ScheduleVIA.Sec80C.UsrSection80C')) {
+        await clickVisibleButtonWithScroll(gate80C, 400);
+        await waitForPortalIdle(2500);
+      }
+      totalFilled += await fillSchedule80CExact(payload);
+    }
+    if (Number(d.sec80D || 0) > 0) {
+      const gate80D =
+        document.querySelector('[onclick*="Total_Deductions.ScheduleVIA.Sec80D"]') ||
+        findGtiSectionGateButton([/\\b80d\\b(?!d)/i]);
+      if (gate80D && isActionButtonVisible(gate80D) && !getLiteralInputById('Total_Deductions.ScheduleVIA.Sec80D.Sec80DSelfFamSrCtznHealth.HlthInsPremSlfFam')) {
+        await clickVisibleButtonWithScroll(gate80D, 400);
+        await waitForPortalIdle(2500);
+      }
+      totalFilled += await fillSchedule80DExact(payload);
+    }
     const mapping = [
-      { key: 'sec80C', panel: 'Sec80C', val: Number(d.sec80C || 0), id: 'Total_Deductions.ScheduleVIA.Sec80C.UsrSection80C', status: 'via-80c' },
       { key: 'sec80CCD1B', panel: 'Sec80CCD1B', val: Number(d.sec80CCD1B || 0), id: 'Total_Deductions.ScheduleVIA.Sec80CCD1B.UsrSection80CCD1B', status: 'via-80ccd1b' },
       { key: 'sec80CCD2', panel: 'Sec80CCD2', val: Number(d.sec80CCD2 || 0), id: 'Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer', status: 'via-80ccd2' },
-      { key: 'sec80D', panel: 'Sec80D', val: Number(d.sec80D || 0), id: 'Total_Deductions.ScheduleVIA.Sec80D.Sec80DSelfFamSrCtznHealth.HlthInsPremSlfFam', status: 'via-80d' },
       { key: 'sec80E', panel: 'Sec80E', val: Number(d.sec80E || 0), id: 'Total_Deductions.ScheduleVIA.Sec80E.UsrSection80E', status: 'via-80e' },
       { key: 'sec80TTA', panel: 'Sec80TTA', val: Number(d.sec80TTA || 0), id: 'Total_Deductions.ScheduleVIA.Sec80TTA.UsrSection80TTA', status: 'via-80tta' },
       { key: 'sec80TTB', panel: 'Sec80TTB', val: Number(d.sec80TTB || 0), id: 'Total_Deductions.ScheduleVIA.Sec80TTB.UsrSection80TTB', status: 'via-80ttb' },
       { key: 'sec80GG', panel: 'Sec80GG', val: Number(d.sec80GG || 0), id: 'Total_Deductions.ScheduleVIA.Sec80GG.UsrSection80GG', status: 'via-80gg' },
       { key: 'sec80U_DD', panel: 'Sec80U', val: Number(d.sec80U_DD || 0), id: 'Total_Deductions.ScheduleVIA.Sec80U.UsrSection80U', status: 'via-80udd' },
     ].filter((m) => m.val > 0);
-    let totalFilled = 0;
     for (const m of mapping) {
       if (isSessionEnded() || autoPilotAbortRequested) break;
       let target = getLiteralInputById(m.id);
@@ -2990,9 +3286,41 @@ const CONTENT_SCRIPT_JS = `(() => {
             await clickSubFormAddOrSaveAndWait(3000, () => !getLiteralInputById(m.id));
           }
         }
+      } else if (m.key === 'sec80E') {
+        const alt = document.querySelector('input[id$="InterestPaid"], input[name$="InterestPaid"], input[id$="Interest80E"], input[name$="Interest80E"]');
+        if (alt && isEditableInput(alt)) {
+          setReactiveInputValue(alt, Math.round(m.val));
+          await sleep(50);
+          decorate(alt, 'verified', '80E: ' + formatINR(m.val));
+          totalFilled++;
+          if (autoSaveSubCards) await clickSubFormAddOrSaveAndWait(3000);
+        }
       }
     }
     return totalFilled;
+  }
+
+  async function fillItr3PartABalanceSheetNoAccount() {
+    if (isSessionEnded() || autoPilotAbortRequested) return 0;
+    await waitForScheduleReady(4500);
+    await expandAllPanels();
+    const root = getScheduleRoot();
+    // Open "No Account Case" panel if present
+    const noAccGate = Array.from(root.querySelectorAll('mat-expansion-panel-header, a, button, .iconEdit, .addDetailsButton')).find((el) => {
+      if (isExcludedChrome(el) || isBlacklistedAction(el) || !isElementVisible(el)) return false;
+      const t = normalize(el.textContent);
+      return t.includes('no account');
+    });
+    if (noAccGate) {
+      await clickVisibleButtonWithScroll(noAccGate, 400);
+      await waitForPortalIdle(3000);
+      await expandAllPanels();
+    }
+    const filled = await fillFinancialParticularsZeros(getScheduleRoot());
+    if (autoSaveSubCards && filled > 0) {
+      await clickSubFormAddOrSaveAndWait(3500);
+    }
+    return filled;
   }
 
   async function ensureNatureOfBusiness(scope, payload, customCodes, customTradeName) {
@@ -3596,35 +3924,105 @@ const CONTENT_SCRIPT_JS = `(() => {
     return plan;
   }
 
+  function buildItr1WaterfallPlan(payload) {
+    void payload;
+    return [
+      {
+        id: 'wf-personal',
+        label: 'Personal Information (115BAC & Employment)',
+        scheduleKey: 'regime',
+        routeHint: 'personal_information',
+        tileKeywords: ['personal information'],
+        kind: 'waterfall-personal',
+      },
+      {
+        id: 'wf-gti',
+        label: 'Gross Total Income (ITR-1 Salary, HP, OS, 112A)',
+        scheduleKey: 'gtiConsolidated',
+        routeHint: 'gross_total_income',
+        tileKeywords: ['gross total income'],
+        kind: 'waterfall-gti',
+      },
+      {
+        id: 'wf-deductions',
+        label: 'Total Deductions (Chapter VI-A & 80C IDs)',
+        scheduleKey: 'deductionsVIA',
+        routeHint: 'total_deductions',
+        tileKeywords: ['total deductions'],
+        kind: 'waterfall-deductions',
+      },
+      {
+        id: 'wf-taxpaid',
+        label: 'Tax Paid (TDS / Challan 280)',
+        scheduleKey: 'taxesPaid',
+        routeHint: 'tax_paid',
+        tileKeywords: ['tax paid', 'taxes paid'],
+        kind: 'waterfall-taxpaid',
+      },
+      {
+        id: 'wf-liability',
+        label: 'Total Tax Liability (Unlock Verification)',
+        scheduleKey: 'taxLiability',
+        routeHint: 'total_tax_liability',
+        tileKeywords: ['total tax liability'],
+        kind: 'waterfall-confirm-only',
+      },
+      {
+        id: 'finish-summary',
+        label: 'Return Summary',
+        scheduleKey: 'summary',
+        routeHint: 'fo-schedules-summary',
+        tileKeywords: ['summary'],
+        kind: 'finish',
+      },
+    ];
+  }
+
   function buildAutoPilotPlan(payload) {
-    if (detectSummaryMode() === 'waterfall') {
+    const activeForm = detectActiveItrForm(payload);
+    if (activeForm === 'ITR1') {
+      return buildItr1WaterfallPlan(payload);
+    }
+    if (activeForm === 'ITR4' || detectSummaryMode() === 'waterfall') {
       return buildWaterfallPlan(payload);
     }
     const s = (payload && payload.schedules) || {};
-    const form = String((payload && payload.itrForm) || 'ITR-1').toUpperCase();
-    const isItr2Or3 = form.includes('2') || form.includes('3');
+    const isItr3 = activeForm === 'ITR3';
     const plan = [];
 
     // A. Regime Selection (+ ITR-3 Part A-Gen Audit Information & Nature of Business prerequisite unlock)
     plan.push({
       id: 'regime',
-      label: form.includes('3')
+      label: isItr3
         ? 'Part A - General (Regime, Audit & Nature)'
-        : 'Personal & 115BAC Regime',
+        : 'Part A - General & 115BAC Regime',
       scheduleKey: 'regime',
-      routeHint: isItr2Or3 ? 'parta_gen' : 'personal_information',
+      routeHint: 'parta_gen',
       tileKeywords: SCHEDULE_TILE_KEYWORDS.regime,
       kind: 'regime',
     });
 
-    // B. Salary
+    // B. ITR-3 Mandatory Balance Sheet (PartA BS) BEFORE Part A P&L
+    if (isItr3 && s.business && s.business.active) {
+      plan.push({
+        id: 'parta-bs',
+        label: 'Part A - Balance Sheet (No Account Case)',
+        scheduleKey: 'business',
+        routeHint: 'parta_bs',
+        tileKeywords: SCHEDULE_TILE_KEYWORDS.businessBS,
+        kind: 'parta-bs',
+      });
+    }
+
+    // C. Salary (strict boundary excludes Schedule SI)
     if (s.salary && s.salary.active) {
       plan.push({
         id: 'sal-main',
-        label: 'Schedule S (Salary)',
+        label: 'Schedule Salary',
         scheduleKey: 'salary',
         routeHint: 'schedules',
         tileKeywords: SCHEDULE_TILE_KEYWORDS.salary,
+        excludeKeywords: SCHEDULE_TILE_EXCLUDES.salary,
         kind: 'salary-main',
       });
     }
@@ -3824,8 +4222,19 @@ const CONTENT_SCRIPT_JS = `(() => {
       });
     }
 
-    // G. Chapter VI-A Deductions
+    // G. Standalone Deduction Tiles BEFORE Schedule VI-A
     if (s.deductionsVIA && s.deductionsVIA.active) {
+      if (Number(s.deductionsVIA.sec80C) > 0) {
+        plan.push({
+          id: 'via-80c-tile',
+          label: 'Schedule 80C (Investments & ID)',
+          scheduleKey: 'deductionsVIA',
+          routeHint: 'schedule80c',
+          tileKeywords: SCHEDULE_TILE_KEYWORDS.via80C,
+          excludeKeywords: SCHEDULE_TILE_EXCLUDES.via80C,
+          kind: 'via-80c-tile',
+        });
+      }
       if (Number(s.deductionsVIA.sec80D) > 0) {
         plan.push({
           id: 'via-80d',
@@ -3833,6 +4242,7 @@ const CONTENT_SCRIPT_JS = `(() => {
           scheduleKey: 'deductionsVIA',
           routeHint: 'schedule80d',
           tileKeywords: SCHEDULE_TILE_KEYWORDS.via80D,
+          excludeKeywords: SCHEDULE_TILE_EXCLUDES.via80D,
           kind: 'via-sub',
         });
       }
@@ -3843,6 +4253,16 @@ const CONTENT_SCRIPT_JS = `(() => {
           scheduleKey: 'deductionsVIA',
           routeHint: 'schedule80e',
           tileKeywords: SCHEDULE_TILE_KEYWORDS.via80E,
+          kind: 'via-sub',
+        });
+      }
+      if (Number(s.deductionsVIA.sec80U_DD) > 0) {
+        plan.push({
+          id: 'via-80udd-tile',
+          label: 'Schedule 80U / 80DD',
+          scheduleKey: 'deductionsVIA',
+          routeHint: 'schedule80u',
+          tileKeywords: SCHEDULE_TILE_KEYWORDS.via80UDD,
           kind: 'via-sub',
         });
       }
@@ -3866,17 +4286,74 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
     }
 
-    // H. Taxes Paid (IT / TDS / TCS)
-    if (s.taxesPaid && s.taxesPaid.active) {
+    // H. Mandatory Computation Roll-Up Confirmation Chain (CYLA -> BFLA -> CFL -> SI -> Part B - TI -> Tax Paid -> Part B - TTI)
+    plan.push({
+      id: 'rollup-cyla',
+      label: 'Confirm Schedule CYLA',
+      scheduleKey: 'rollup',
+      routeHint: 'schedulecyla',
+      tileKeywords: SCHEDULE_TILE_KEYWORDS.rollupCYLA,
+      kind: 'rollup-confirm',
+    });
+    plan.push({
+      id: 'rollup-bfla',
+      label: 'Confirm Schedule BFLA',
+      scheduleKey: 'rollup',
+      routeHint: 'schedulebfla',
+      tileKeywords: SCHEDULE_TILE_KEYWORDS.rollupBFLA,
+      kind: 'rollup-confirm',
+    });
+    const hasActiveLosses = Boolean(
+      s.business &&
+        (Number(s.business.fnoNetProfit || 0) < 0 || Number(s.business.intradaySpeculativeProfit || 0) < 0),
+    );
+    if (hasActiveLosses) {
       plan.push({
-        id: 'taxes-paid',
-        label: 'Schedule IT & TDS (Taxes Paid)',
-        scheduleKey: 'taxesPaid',
-        routeHint: 'taxpaid',
-        tileKeywords: SCHEDULE_TILE_KEYWORDS.taxesPaid,
-        kind: 'taxes-paid',
+        id: 'rollup-cfl',
+        label: 'Confirm Schedule CFL',
+        scheduleKey: 'rollup',
+        routeHint: 'schedulecfl',
+        tileKeywords: SCHEDULE_TILE_KEYWORDS.rollupCFL,
+        kind: 'rollup-confirm',
       });
     }
+    plan.push({
+      id: 'rollup-si',
+      label: 'Confirm Schedule SI',
+      scheduleKey: 'rollup',
+      routeHint: 'schedulesi',
+      tileKeywords: SCHEDULE_TILE_KEYWORDS.rollupSI,
+      excludeKeywords: SCHEDULE_TILE_EXCLUDES.rollupSI,
+      kind: 'rollup-confirm',
+    });
+    plan.push({
+      id: 'rollup-partb-ti',
+      label: 'Confirm Part B - TI',
+      scheduleKey: 'rollup',
+      routeHint: 'partb_ti',
+      tileKeywords: SCHEDULE_TILE_KEYWORDS.rollupPartBTI,
+      excludeKeywords: SCHEDULE_TILE_EXCLUDES.rollupPartBTI,
+      kind: 'rollup-confirm',
+    });
+
+    // Taxes Paid (IT / TDS / TCS)
+    plan.push({
+      id: 'taxes-paid',
+      label: 'Schedule IT & TDS (Taxes Paid)',
+      scheduleKey: 'taxesPaid',
+      routeHint: 'taxpaid',
+      tileKeywords: SCHEDULE_TILE_KEYWORDS.taxesPaid,
+      kind: s.taxesPaid && s.taxesPaid.active ? 'taxes-paid' : 'rollup-confirm',
+    });
+
+    plan.push({
+      id: 'rollup-partb-tti',
+      label: 'Confirm Part B - TTI',
+      scheduleKey: 'rollup',
+      routeHint: 'partb_tti',
+      tileKeywords: SCHEDULE_TILE_KEYWORDS.rollupPartBTTI,
+      kind: 'rollup-confirm',
+    });
 
     // I. Return Summary verification
     plan.push({
@@ -3913,14 +4390,43 @@ const CONTENT_SCRIPT_JS = `(() => {
       return 1;
     }
 
+    // Mandatory computation roll-up tiles: skip if missing or already Confirmed
+    if (step.kind === 'rollup-confirm') {
+      if (isOnReturnSummary()) {
+        const info = inspectReturnSummaryTile(step.tileKeywords || [], step.excludeKeywords);
+        if (!info.exists || info.confirmed) {
+          return 0;
+        }
+        const openedRollup = await clickReturnSummaryTile(step.tileKeywords || [], step.label, 3500, step.excludeKeywords);
+        if (!openedRollup) return 0;
+      }
+      await waitForScheduleReady(4500);
+      if (autoSaveSubCards) await returnToSummarySafely(getScheduleRoot());
+      return 0;
+    }
+
     // Always navigate ONLY through real Angular UI clicks from Return Summary
     if (isOnReturnSummary()) {
       const waitMs = String(step.kind || '').startsWith('waterfall-') ? 4500 : 0;
-      const openedTile = await clickReturnSummaryTile(step.tileKeywords || [], step.label, waitMs);
+      const openedTile = await clickReturnSummaryTile(step.tileKeywords || [], step.label, waitMs, step.excludeKeywords);
       if (!openedTile) return 0;
     }
 
     if (isSessionEnded() || autoPilotAbortRequested) return 0;
+
+    if (step.kind === 'parta-bs') {
+      const bsCount = await fillItr3PartABalanceSheetNoAccount();
+      if (autoSaveSubCards) await returnToSummarySafely(getScheduleRoot());
+      return bsCount;
+    }
+
+    if (step.kind === 'via-80c-tile') {
+      await waitForScheduleReady(4500);
+      await expandAllPanels();
+      const cFilled = await fillSchedule80CExact(payload);
+      if (autoSaveSubCards) await returnToSummarySafely(getScheduleRoot());
+      return cFilled;
+    }
 
     if (step.kind === 'waterfall-confirm-only') {
       await waitForScheduleReady(4500);
@@ -3983,6 +4489,10 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
       if (s.otherSources && s.otherSources.active) {
         gtiFilled += await fillItr4OtherSourcesExact(payload);
+      }
+      // On ITR-1, LTCG u/s 112A lives inside Gross Total Income
+      if (!isItr4 && s.capitalGains && Number(s.capitalGains.ltcg112A || 0) > 0) {
+        gtiFilled += await fillItr4Ltcg112AExact(payload);
       }
 
       const resGti = await fillCurrentScheduleWithSubCards(payload, 'gtiConsolidated', autoSaveSubCards, false);
@@ -4298,7 +4808,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     hdr.className = 'hdr';
     const title = document.createElement('div');
     title.className = 'brand';
-    title.textContent = 'TAX CALC. AUTO-PILOT V3.6.1';
+    title.textContent = 'TAX CALC. AUTO-PILOT V4.0.1';
     const hdrBtns = document.createElement('div');
     hdrBtns.className = 'hdr-btns';
     const minBtn = document.createElement('button');
@@ -4795,8 +5305,8 @@ const CONTENT_SCRIPT_JS = `(() => {
           lastObservedRouteKey = findActiveScheduleKeyFromRoute();
           lastSummaryBanner =
             lastObservedRouteKey === 'summary'
-              ? 'ON RETURN SUMMARY · READY V3.6.1 — CLICK AUTO-FILL ACTIVE SCHEDULES.'
-              : 'READY V3.6.1 — CLICK AUTO-FILL ACTIVE SCHEDULES ON RETURN SUMMARY.';
+              ? 'ON RETURN SUMMARY · READY V4.0.1 — CLICK AUTO-FILL ACTIVE SCHEDULES.'
+              : 'READY V4.0.1 — CLICK AUTO-FILL ACTIVE SCHEDULES ON RETURN SUMMARY.';
           renderShadowDock();
         }
       }
@@ -4817,8 +5327,8 @@ const CONTENT_SCRIPT_JS = `(() => {
           dockAlertAmber = false;
           lastSummaryBanner =
             lastObservedRouteKey === 'summary'
-              ? 'ON RETURN SUMMARY · PAYLOAD SYNCED (V3.6.1).'
-              : 'PAYLOAD SYNCED LIVE (V3.6.1) — READY.';
+              ? 'ON RETURN SUMMARY · PAYLOAD SYNCED (V4.0.1).'
+              : 'PAYLOAD SYNCED LIVE (V4.0.1) — READY.';
           renderShadowDock();
         }
       });
@@ -4828,7 +5338,7 @@ const CONTENT_SCRIPT_JS = `(() => {
 `;
 
 const README_INSTALL_TXT = `====================================================================
-TAX CALC. — PORTAL AUTOFILL BRIDGE V3.6.1 (CHROME / EDGE MANIFEST V3)
+TAX CALC. — PORTAL AUTOFILL BRIDGE V4.0.1 (CHROME / EDGE MANIFEST V3)
 Tax Year 2026-27 (Income Tax Act, 2025)
 100% Local · Zero Network Requests · Zero Telemetry
 ====================================================================
@@ -4849,18 +5359,23 @@ Tax Year 2026-27 (Income Tax Act, 2025)
      manifest.json.
    - Pin "TAX CALC. Portal Autofill Bridge" to your browser toolbar.
 
-WHAT'S NEW IN V3.6.1 (VERIFIED ITR-4 3555.JS EXACT DOM ID AUTO-PILOT):
-- EXACT B1. INCOME FROM BUSINESS & PROFESSION CHOREOGRAPHY: Opens B1,
-  clicks all visible button.show-content ("Show Details") gates, adds
-  missing NatOfBus44ADA/NatOfBus44AD rows, fills sum-balanced literal
-  PersumptiveInc44ADA & PersumptiveInc44AD IDs, and commits Income_From_BP_save.
-- HARD GTI CONFIRM GUARD: Pauses Auto-Pilot with an amber dock alert if
-  business is active but 0 B1 inputs were verified instead of confirming ₹0.
-- EXACT ITR-4 SALARY, HP, OS, DEI, LTCG112A & TOTAL DEDUCTIONS IDs:
-  Zero-fills the 4 mandatory FinanclPartclrOfBusiness fields (SundryCreditors,
-  Inventories, SundryDebtors, CashInHand), LTCG112A.TotSaleCnsdrn, and
-  ScheduleVIA UsrSection80* literal IDs.
-- ZERO URL/HASH MUTATION & isSessionEnded() KILL-SWITCH: Preserved intact.
+WHAT'S NEW IN V4.0.1 (ALL-ITR 1/2/3/4 PRODUCTION AUTO-PILOT):
+- 4-FORM EXACT FLOW ORCHESTRATOR: Detects ITR-1 (5-tile waterfall),
+  ITR-4 (7-tile waterfall), ITR-2 (38-tile matrix), and ITR-3 (59-tile
+  matrix) with strict boundary tile matching (Salary != SI, 80C != 80GGC,
+  Part A P & L spaces handled).
+- SCHEDULE EA 10(13A) HRA FORMULA INPUTS: Fills Placeofwork, BasicSalary,
+  DearnessAllwnc, ActlHRARecv, and ActlRentPaid so EligbleExmpAllwncUs13A
+  auto-computes on ITR-1 & ITR-4; skips readOnly DtlsSalUsSec171 on ITR-1.
+- DIVIDEND QUARTERLY SPLIT & MANDATORY 80C ID FIX: Multi-row Other Sources
+  with Upto15Of9 quarterly balance + Schedule80CDtls IdentificationNo
+  ('80CINV2026') + Amount across all 4 ITR forms.
+- ITR-3 PART A BS & ROLL-UP CONFIRMATION CHAIN: Zero-fills Part A Balance
+  Sheet No Account Case, runs standalone 80C/80D/80E/80U tiles before
+  Schedule VI-A, and auto-confirms CYLA -> BFLA -> CFL -> SI -> PartB-TI
+  -> Tax Paid -> PartB-TTI.
+- PRESERVES 100% OF WORKING ITR-4 (3555.JS) B1 CHOREOGRAPHY, ZERO URL/HASH
+  MUTATIONS, HARD GTI CONFIRM GUARD & isSessionEnded() KILL-SWITCH.
 
 PRIVACY & SECURITY:
 - Zero external servers, zero analytics, zero API calls.

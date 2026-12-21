@@ -24,6 +24,10 @@ export interface SignedAutofillPayload {
       stdDeduction16_ia: number;
       professionalTax16_iii: number;
       netSalary: number;
+      basicSalary: number;
+      actualHraReceived: number;
+      actualRentPaid: number;
+      isMetro: boolean;
     };
     houseProperty: {
       active: boolean;
@@ -270,6 +274,15 @@ export function buildSignedAutofillPayload(
 
   const isHuf = state.profile.entityType === 'huf';
   const salaryActive = !isHuf && win.grossSalary > 0;
+  const basicSalary = isHuf
+    ? 0
+    : Math.round(state.employers.reduce((s, e) => s + (Number(e.basicDa) || 0), 0));
+  const actualHraReceived = isHuf
+    ? 0
+    : Math.round(state.employers.reduce((s, e) => s + (Number(e.hraReceived) || 0), 0));
+  const actualRentPaid =
+    isHuf || !state.hra.enabled ? 0 : Math.round(Number(state.hra.annualRentPaid) || 0);
+  const isMetro = Boolean(!isHuf && state.hra.enabled && state.hra.isMetro);
 
   const grossRent = Math.round(state.properties.reduce((s, p) => s + p.grossAnnualRent, 0));
   const municipalTaxes = Math.round(state.properties.reduce((s, p) => s + p.municipalTaxes, 0));
@@ -395,6 +408,10 @@ export function buildSignedAutofillPayload(
         stdDeduction16_ia: Math.round(win.standardDeduction),
         professionalTax16_iii: Math.round(win.professionalTaxDeduction),
         netSalary: Math.round(win.netSalary),
+        basicSalary,
+        actualHraReceived,
+        actualRentPaid,
+        isMetro,
       },
       houseProperty: {
         active: hpActive,

@@ -2,9 +2,12 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyTaxState, DEMO_PERSONAS } from './presets';
 import { calculateTaxes } from './taxEngine';
+import { buildDraftItrJson } from '../exporters/itrExporter';
 import {
   createSampleOfficialItdPrefillJson,
   mergeTaxCalcIntoItdPrefill,
+  runLiveFilingReadinessCheck,
+  validateDraftItrJsonIntegrity,
 } from '../exporters/prefillMerger';
 import { buildZipArchive, computeCrc32 } from '../utils/zipBuilder';
 import {
@@ -234,6 +237,44 @@ describe('Stage 5: Signed Autofill Payload, Integrity Checksum & 5-Step ITD Mirr
     tampered.schedules.business.liable44AA = false;
     assert.equal(verifySignedPayload(tampered).ok, false);
   });
+
+  it('populates HRA sub-schedule inputs (basicSalary, actualHraReceived, actualRentPaid, isMetro) and hashes them into checksum', () => {
+    const st = createEmptyTaxState();
+    st.employers[0].basicDa = 1_500_000;
+    st.employers[0].hraReceived = 600_000;
+    st.hra.enabled = true;
+    st.hra.annualRentPaid = 480_000;
+    st.hra.isMetro = true;
+
+    const result = calculateTaxes(st);
+    const payload = buildSignedAutofillPayload(st, result, 'SALARIED');
+
+    assert.equal(payload.schedules.salary.basicSalary, 1_500_000);
+    assert.equal(payload.schedules.salary.actualHraReceived, 600_000);
+    assert.equal(payload.schedules.salary.actualRentPaid, 480_000);
+    assert.equal(payload.schedules.salary.isMetro, true);
+    assert.equal(verifySignedPayload(payload).ok, true);
+
+    for (const mutate of [
+      (p: typeof payload) => { p.schedules.salary.basicSalary += 1; },
+      (p: typeof payload) => { p.schedules.salary.actualHraReceived += 1; },
+      (p: typeof payload) => { p.schedules.salary.actualRentPaid += 1; },
+      (p: typeof payload) => { p.schedules.salary.isMetro = false; },
+    ]) {
+      const tampered = structuredClone(payload);
+      mutate(tampered);
+      assert.equal(verifySignedPayload(tampered).ok, false);
+    }
+
+    // HUF taxpayers cannot claim HRA
+    const hufState = structuredClone(st);
+    hufState.profile.entityType = 'huf';
+    const hufPayload = buildSignedAutofillPayload(hufState, calculateTaxes(hufState), 'HUF');
+    assert.equal(hufPayload.schedules.salary.basicSalary, 0);
+    assert.equal(hufPayload.schedules.salary.actualHraReceived, 0);
+    assert.equal(hufPayload.schedules.salary.actualRentPaid, 0);
+    assert.equal(hufPayload.schedules.salary.isMetro, false);
+  });
 });
 
 describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager', () => {
@@ -251,7 +292,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.ok(paths.includes('tax-calc-itd-autofill/contentScript.js'));
     assert.ok(paths.includes('tax-calc-itd-autofill/README_INSTALL.txt'));
 
-    // Verify Manifest V3 schema, v3.6.1 version & scoped permissions
+    // Verify Manifest V3 schema, v4.0.1 version & scoped permissions
     const manifestEntry = files.find((f) => f.path.endsWith('manifest.json'))!;
     const manifest = JSON.parse(String(manifestEntry.content)) as {
       manifest_version: number;
@@ -261,13 +302,13 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       action: { default_title: string };
     };
     assert.equal(manifest.manifest_version, 3);
-    assert.equal(manifest.version, '3.6.1');
-    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v3.6.1');
+    assert.equal(manifest.version, '4.0.1');
+    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v4.0.1');
     assert.deepEqual(manifest.permissions, ['activeTab', 'scripting', 'storage', 'clipboardRead']);
     assert.ok(manifest.host_permissions.includes('https://eportal.incometax.gov.in/*'));
     assert.ok(!manifest.host_permissions.includes('<all_urls>'));
 
-    // Security & v3.6.1 capability checks in extension JS/HTML files
+    // Security & v4.0.1 capability checks in extension JS/HTML files
     const popupHtml = String(files.find((f) => f.path.endsWith('popup.html'))!.content);
     const popupJs = String(files.find((f) => f.path.endsWith('popup.js'))!.content);
     const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
@@ -276,7 +317,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.doesNotThrow(() => new Function(popupJs));
     assert.doesNotThrow(() => new Function(contentJs));
 
-    assert.equal(popupHtml.includes('MV3 AUTO-PILOT V3.6.1'), true);
+    assert.equal(popupHtml.includes('MV3 AUTO-PILOT V4.0.1'), true);
     assert.equal(popupHtml.includes('btn-autopilot'), true);
     assert.equal(popupHtml.includes('fonts.googleapis.com/css2?family=Montserrat'), true);
     assert.equal(popupJs.includes('TAX_CALC_AUTOPILOT_START'), true);
@@ -356,9 +397,49 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('visitedPanels'), true);
     assert.equal(contentJs.includes('back to summary'), true);
     assert.equal(contentJs.includes('lib-breadcrumbs'), true);
-    assert.equal(contentJs.includes('TAX CALC. AUTO-PILOT V3.6.1'), true);
-    assert.equal(contentJs.includes('READY V3.6.1'), true);
-    // v3.6.1 Verified ITR-4 (3555.js) exact literal ID & formula-balance checks
+    assert.equal(contentJs.includes('TAX CALC. AUTO-PILOT V4.0.1'), true);
+    assert.equal(contentJs.includes('READY V4.0.1'), true);
+    // v4.0.1 All-ITR (ITR-1/2/3/4) exact DOM ID, exclude & roll-up chain checks
+    const v401Tokens = [
+      'detectActiveItrForm',
+      'buildItr1WaterfallPlan',
+      'fillSalaryAllowancesAndHraExact',
+      'ScheduleEA10_13A',
+      'Placeofwork',
+      'BasicSalary',
+      'DearnessAllwnc',
+      'ActlHRARecv',
+      'ActlRentPaid',
+      'ITR1_IncomeDeductions.Income_From_Salary.Salary',
+      'AsseseeShareProperty',
+      'fillDividendQuarterlySplit',
+      'Upto15Of6',
+      'Upto15Of9',
+      'Up16Of9To15Of12',
+      'Up16Of12To15Of3',
+      'Up16Of3To31Of3',
+      'fillSchedule80CExact',
+      'Schedule80CDtls',
+      'IdentificationNo',
+      '80CINV2026',
+      'fillSchedule80DExact',
+      'SeniorCitizenFlag',
+      'ParentsSeniorCitizenFlag',
+      'fillItr3PartABalanceSheetNoAccount',
+      'part a p & l',
+      'SCHEDULE_TILE_EXCLUDES',
+      'rollup-confirm',
+      'rollupCYLA',
+      'rollupBFLA',
+      'rollupCFL',
+      'rollupSI',
+      'rollupPartBTI',
+      'rollupPartBTTI',
+    ];
+    for (const token of v401Tokens) {
+      assert.equal(contentJs.includes(token), true, `Missing v4.0.1 token: ${token}`);
+    }
+    // Preserved v3.6.1 Verified ITR-4 (3555.js) exact literal ID & formula-balance checks
     assert.equal(contentJs.includes('GrsTrnOverBank44ADA'), true);
     assert.equal(contentJs.includes('NatOfBus44ADA_add_another'), true);
     assert.equal(contentJs.includes('Income_From_BP_save'), true);
@@ -460,3 +541,177 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(dv.getUint16(zipBytes.length - 12, true), 5); // 5 entries
   });
 });
+
+describe('Filing Accuracy & ITD Portal Reliability Upgrades', () => {
+  it('runLiveFilingReadinessCheck suppresses JSON-only PAN/IFSC/TAN/BSR false positives while flagging real state issues', () => {
+    const state = createEmptyTaxState();
+    state.employers = [
+      {
+        id: 'e1',
+        label: 'Employer 1',
+        basicDa: 20_00_000,
+        hraReceived: 6_00_000,
+        ltaReceived: 0,
+        ltaExempt: 0,
+        specialAllowances: 4_00_000,
+        perquisites: 0,
+        profitsInLieu: 0,
+        employerNps: 0,
+        professionalTax: 2_500,
+      },
+    ];
+    state.business.grossReceipts44ADA = 45_00_000;
+    state.business.profitPercent44ADA = 50;
+    state.hra.enabled = true;
+    state.hra.annualRentPaid = 7_20_000; // ₹60k/month -> 194-IB & Landlord PAN
+    state.hra.landlordPan = '';
+    const result = calculateTaxes(state);
+    const readiness = runLiveFilingReadinessCheck(state, result);
+
+    const panRule = readiness.rules.find((r) => r.id === 'r01-pan')!;
+    const ifscRule = readiness.rules.find((r) => r.id === 'r07-ifsc')!;
+    const tanRule = readiness.rules.find((r) => r.id === 'r09-tan')!;
+    const bsrRule = readiness.rules.find((r) => r.id === 'r10-bsr')!;
+    assert.equal(panRule.status, 'na');
+    assert.equal(ifscRule.status, 'na');
+    assert.equal(tanRule.status, 'na');
+    assert.equal(bsrRule.status, 'na');
+    assert.ok(readiness.naCount >= 9);
+
+    const rentTdsRule = readiness.rules.find((r) => r.id === 'r15-hra-194ib')!;
+    assert.equal(rentTdsRule.status, 'action-needed');
+  });
+
+  it('runLiveFilingReadinessCheck emits Schedule AL reminder when total income exceeds ₹1 Cr and assets are empty', () => {
+    const state = createEmptyTaxState();
+    state.employers = [
+      {
+        id: 'e1',
+        label: 'Exec',
+        basicDa: 1_20_00_000,
+        hraReceived: 0,
+        ltaReceived: 0,
+        ltaExempt: 0,
+        specialAllowances: 0,
+        perquisites: 0,
+        profitsInLieu: 0,
+        employerNps: 0,
+        professionalTax: 0,
+      },
+    ];
+    const result = calculateTaxes(state);
+    const readiness = runLiveFilingReadinessCheck(state, result);
+    assert.ok(readiness.extraAlerts.some((a) => a.id === 'extra-schedule-al'));
+  });
+
+  it('ITR-4 Draft & Merged JSON include exact sum-balanced 44AD/44ADA formula fields and pass integrity check', () => {
+    const state = createEmptyTaxState();
+    state.business.grossReceipts44ADA = 24_00_000;
+    state.business.profitPercent44ADA = 50;
+    state.business.digitalReceipts44AD = 10_00_000;
+    state.business.cashReceipts44AD = 5_00_000;
+    const result = calculateTaxes(state);
+    assert.ok(result.itr.form.startsWith('ITR-4'));
+
+    const draft = buildDraftItrJson(state, result, 'Consultant') as {
+      ITR: {
+        ITR4: {
+          ScheduleBPForITR4: {
+            PersumptiveInc44AD: Record<string, number>;
+            PersumptiveInc44ADA: Record<string, number>;
+          };
+        };
+      };
+    };
+    const ad = draft.ITR.ITR4.ScheduleBPForITR4.PersumptiveInc44AD;
+    const ada = draft.ITR.ITR4.ScheduleBPForITR4.PersumptiveInc44ADA;
+
+    assert.equal(ad.GrsTotalTrnOver, 15_00_000);
+    assert.equal(ad.GrsTrnOverBank + ad.GrsTotalTrnOverInCash + ad.GrsTrnOverAnyOthMode, ad.GrsTotalTrnOver);
+    assert.equal(ad.PersumptiveInc44AD6Per + ad.PersumptiveInc44AD8Per, ad.TotPersumptiveInc44AD);
+    assert.equal(ada.GrsTrnOverBank44ADA, 24_00_000);
+    assert.equal(ada.GrsTrnOverBank44ADA + ada.GrsTotalTrnOverInCash44ADA + ada.GrsTrnOverAnyOthMode44ADA, ada.GrsReceipt);
+
+    const integrity = validateDraftItrJsonIntegrity(draft, state, result);
+    assert.equal(integrity.ok, true);
+    assert.equal(integrity.failedCount, 0);
+
+    // Tamper 44ADA receipt split and verify validator catches imbalance
+    ada.GrsTrnOverBank44ADA = 100;
+    const badIntegrity = validateDraftItrJsonIntegrity(draft, state, result);
+    assert.equal(badIntegrity.ok, false);
+    assert.ok(badIntegrity.checks.some((c) => c.id === 'itr4-44ada-sum' && !c.ok));
+
+    // Verify Prefill Merger emits matching balanced ITR-4 fields
+    const merged = mergeTaxCalcIntoItdPrefill(
+      createSampleOfficialItdPrefillJson('individual'),
+      'prefill.json',
+      state,
+      result,
+    );
+    assert.equal(merged.ok, true);
+    if (merged.ok) {
+      const mAd = ((merged.mergedJson.ITR as Record<string, unknown>).ITR4 as Record<string, unknown>)
+        .ScheduleBPForITR4 as { PersumptiveInc44AD: Record<string, number> };
+      assert.equal(mAd.PersumptiveInc44AD.GrsTotalTrnOver, 15_00_000);
+      assert.equal(
+        mAd.PersumptiveInc44AD.PersumptiveInc44AD6Per + mAd.PersumptiveInc44AD.PersumptiveInc44AD8Per,
+        mAd.PersumptiveInc44AD.TotPersumptiveInc44AD,
+      );
+    }
+  });
+
+  it('ITR-3 Draft & Merged JSON preserve signed negative intraday speculative loss', () => {
+    const state = createEmptyTaxState();
+    state.business.grossReceipts44ADA = 45_00_000;
+    state.business.profitPercent44ADA = 50;
+    state.business.fnoNetPnl = -2_25_000;
+    state.business.intradayNetPnl = -32_000;
+    const result = calculateTaxes(state);
+    assert.ok(result.itr.form.startsWith('ITR-3'));
+
+    const draft = buildDraftItrJson(state, result, 'Trader') as {
+      ITR: {
+        ITR3: {
+          ITR3ScheduleBP: {
+            FnoNetProfit: number;
+            SpeculativeInc: { NetPLFromSpecBus: number };
+          };
+        };
+      };
+    };
+    assert.equal(draft.ITR.ITR3.ITR3ScheduleBP.FnoNetProfit, -2_25_000);
+    assert.equal(draft.ITR.ITR3.ITR3ScheduleBP.SpeculativeInc.NetPLFromSpecBus, -32_000);
+
+    const integrity = validateDraftItrJsonIntegrity(draft, state, result);
+    assert.equal(integrity.ok, true);
+    assert.ok(integrity.checks.some((c) => c.id === 'itr3-spec-loss' && c.ok));
+
+    const merged = mergeTaxCalcIntoItdPrefill(
+      createSampleOfficialItdPrefillJson('individual'),
+      'prefill.json',
+      state,
+      result,
+    );
+    assert.equal(merged.ok, true);
+    if (merged.ok) {
+      const mBp = ((merged.mergedJson.ITR as Record<string, unknown>).ITR3 as Record<string, unknown>)
+        .ITR3ScheduleBP as { SpeculativeInc: { NetPLFromSpecBus: number } };
+      assert.equal(mBp.SpeculativeInc.NetPLFromSpecBus, -32_000);
+    }
+  });
+
+  it('validateDraftItrJsonIntegrity passes across all built-in demo personas', () => {
+    for (const persona of DEMO_PERSONAS) {
+      const result = calculateTaxes(persona.state);
+      const draft = buildDraftItrJson(persona.state, result, persona.name);
+      const integrity = validateDraftItrJsonIntegrity(draft, persona.state, result);
+      assert.equal(
+        integrity.ok,
+        true,
+        `Persona ${persona.id} failed integrity: ${JSON.stringify(integrity.checks.filter((c) => !c.ok))}`,
+      );
+    }
+  });
+});
+

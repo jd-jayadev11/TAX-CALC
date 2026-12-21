@@ -40,6 +40,37 @@ export interface PrefillMergeError {
   error: string;
 }
 
+export interface LiveFilingExtraAlert {
+  id: string;
+  sectionRef: string;
+  title: string;
+  message: string;
+}
+
+export interface LiveFilingReadinessResult {
+  rules: StatutoryValidationRule[];
+  applicableRules: StatutoryValidationRule[];
+  passedCount: number;
+  actionNeededCount: number;
+  naCount: number;
+  extraAlerts: LiveFilingExtraAlert[];
+}
+
+export interface DraftJsonIntegrityCheck {
+  id: string;
+  label: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface DraftJsonIntegrityResult {
+  ok: boolean;
+  targetItrForm: ItrFormKey;
+  checks: DraftJsonIntegrityCheck[];
+  passedCount: number;
+  failedCount: number;
+}
+
 const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 const TAN_REGEX = /^[A-Z]{4}[0-9]{5}[A-Z]$/;
 const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
@@ -723,21 +754,43 @@ export function mergeTaxCalcIntoItdPrefill(
   // Surgically merge Business / Presumptive schedules
   const mergedBusinessSections: string[] = [];
   if (targetItrForm === 'ITR4') {
+    const digital44AD = Math.round(Math.max(0, biz.digitalReceipts44AD || 0));
+    const cash44AD = Math.round(Math.max(0, biz.cashReceipts44AD || 0));
+    const total44ADTurnover = digital44AD + cash44AD;
+    const totInc44AD = Math.round(win.business44AD);
+    const inc44AD6Per =
+      cash44AD > 0 ? Math.round(digital44AD * 0.06) : totInc44AD;
+    const inc44AD8Per =
+      cash44AD > 0 ? Math.max(0, totInc44AD - inc44AD6Per) : 0;
+    const gross44ADA = Math.round(Math.max(0, biz.grossReceipts44ADA || 0));
+
     root.ScheduleBPForITR4 = {
       ...(isPlainRecord(root.ScheduleBPForITR4) ? root.ScheduleBPForITR4 : {}),
       PersumptiveInc44AD: {
-        GrsTrnovrBank: Math.round(biz.digitalReceipts44AD),
-        GrsTrnovrAnyOthMode: Math.round(biz.cashReceipts44AD),
-        TotPersumptiveInc44AD: Math.round(win.business44AD),
+        GrsTrnovrBank: digital44AD,
+        GrsTrnovrAnyOthMode: cash44AD,
+        GrsTrnOverBank: digital44AD,
+        GrsTotalTrnOverInCash: 0,
+        GrsTrnOverAnyOthMode: cash44AD,
+        GrsTotalTrnOver: total44ADTurnover,
+        PersumptiveInc44AD6Per: inc44AD6Per,
+        PersumptiveInc44AD8Per: inc44AD8Per,
+        TotPersumptiveInc44AD: totInc44AD,
       },
       PersumptiveInc44ADA: {
-        GrsReceipt: Math.round(biz.grossReceipts44ADA),
+        GrsReceipt: gross44ADA,
+        GrsTrnOverBank44ADA: gross44ADA,
+        GrsTotalTrnOverInCash44ADA: 0,
+        GrsTrnOverAnyOthMode44ADA: 0,
         TotPersumptiveInc44ADA: Math.round(win.business44ADA),
       },
       NetProfitFromBusiness: Math.round(win.businessTotalNet),
     };
     mergedBusinessSections.push('ScheduleBPForITR4');
   } else if (targetItrForm === 'ITR3') {
+    const signedIntradayPnl = Math.round(
+      Number.isFinite(biz.intradayNetPnl) ? biz.intradayNetPnl : 0,
+    );
     root.PARTA_PL = {
       ...(isPlainRecord(root.PARTA_PL) ? root.PARTA_PL : {}),
       NatOfBus44AD:
@@ -771,7 +824,7 @@ export function mergeTaxCalcIntoItdPrefill(
       ),
       FnoNetProfit: Math.round(win.businessFnoNet),
       SpeculativeInc: {
-        NetPLFromSpecBus: Math.round(win.businessIntradayNet),
+        NetPLFromSpecBus: signedIntradayPnl,
       },
       FnoAbsoluteTurnover44AB: Math.round(biz.fnoAbsoluteTurnover),
     };
@@ -1067,4 +1120,229 @@ export function createSampleOfficialItdPrefillJson(entityType: 'individual' | 'h
     },
   };
   return JSON.stringify(payload, null, 2);
+}
+
+const PREFILL_ONLY_RULE_IDS = new Set([
+  'r01-pan',
+  'r02-pan-entity',
+  'r03-aadhaar',
+  'r04-dob',
+  'r05-pincode',
+  'r07-ifsc',
+  'r08-refund-bank',
+  'r09-tan',
+  'r10-bsr',
+]);
+
+/**
+ * Runs state-applicable statutory filing readiness checks without requiring an uploaded
+ * ITD Prefill JSON. JSON-only identity/banking checks are marked 'na' so direct portal
+ * filers see real action items without noisy false positives.
+ */
+export function runLiveFilingReadinessCheck(
+  state: TaxInputState,
+  result: TaxComparisonResult,
+): LiveFilingReadinessResult {
+  const syntheticRoot: Record<string, unknown> = {
+    FilingStatus: {
+      AssessmentYear: '2027-28',
+    },
+  };
+  const rules = run25RulePreValidator(state, result, syntheticRoot).map((rule) =>
+    PREFILL_ONLY_RULE_IDS.has(rule.id)
+      ? {
+          ...rule,
+          status: 'na' as const,
+          message: 'Upload official ITD Prefill .json in Mode 2 to verify.',
+        }
+      : rule,
+  );
+
+  const extraAlerts: LiveFilingExtraAlert[] = [];
+  const formKey = resolveItrFormKey(result.itr.form);
+  const globalSummary = computeGlobalAssetsSummary(state, result);
+
+  if (
+    (formKey === 'ITR2' || formKey === 'ITR3') &&
+    globalSummary.scheduleAlRequired &&
+    globalSummary.scheduleAlGrossAssets === 0
+  ) {
+    extraAlerts.push({
+      id: 'extra-schedule-al',
+      sectionRef: 'Schedule AL',
+      title: 'Schedule AL Mandatory (Total Income Exceeds ₹1 Crore)',
+      message:
+        'Enter immovable property, jewellery, deposits, securities, and liabilities in Global Assets before filing.',
+    });
+  }
+
+  if (globalSummary.form67Required && globalSummary.totalDtaaCreditEligibleInr > 0) {
+    extraAlerts.push({
+      id: 'extra-form-67',
+      sectionRef: 'Form 67 · Sec 90',
+      title: 'Form 67 Required for Foreign Tax Credit Claim',
+      message: `File Form 67 electronically before submitting the return to claim ${formatINR(Math.round(globalSummary.totalDtaaCreditEligibleInr))} DTAA relief.`,
+    });
+  }
+
+  const applicableRules = rules.filter((r) => r.status !== 'na');
+  const passedCount = rules.filter((r) => r.status === 'passed').length;
+  const actionNeededCount = rules.filter((r) => r.status === 'action-needed').length + extraAlerts.length;
+  const naCount = rules.filter((r) => r.status === 'na').length;
+
+  return {
+    rules,
+    applicableRules,
+    passedCount,
+    actionNeededCount,
+    naCount,
+    extraAlerts,
+  };
+}
+
+/**
+ * Verifies exact arithmetic & ITD portal sum-balance invariants on an outbound Draft ITR JSON.
+ */
+export function validateDraftItrJsonIntegrity(
+  draftJson: Record<string, unknown>,
+  state: TaxInputState,
+  result: TaxComparisonResult,
+): DraftJsonIntegrityResult {
+  const targetItrForm = resolveItrFormKey(result.itr.form);
+  const itrWrap = isPlainRecord(draftJson.ITR) ? draftJson.ITR : null;
+  const root = itrWrap && isPlainRecord(itrWrap[targetItrForm]) ? itrWrap[targetItrForm] : null;
+  const filing = root && isPlainRecord(root.FilingStatus) ? root.FilingStatus : null;
+  const partBTI = root && isPlainRecord(root['PartB-TI']) ? root['PartB-TI'] : null;
+  const partBTTI = root && isPlainRecord(root['PartB-TTI']) ? root['PartB-TTI'] : null;
+
+  const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
+  const checks: DraftJsonIntegrityCheck[] = [];
+
+  // 1. Envelope & TY/AY metadata check
+  const envOk =
+    Boolean(root) &&
+    filing?.TaxYear === '2026-27' &&
+    filing?.AssessmentYear === '2027-28';
+  checks.push({
+    id: 'env-ay',
+    label: `Envelope ITR.${targetItrForm} & AY 2027–28 Tag`,
+    ok: envOk,
+    detail: envOk
+      ? `Valid ITR.${targetItrForm} envelope tagged TY 2026–27 / AY 2027–28.`
+      : `Missing ITR.${targetItrForm} root or TY/AY metadata mismatch.`,
+  });
+
+  // 2. PartB-TI total income balance
+  const gti = num(partBTI?.GrossTotIncome);
+  const via = num(partBTI?.DeductionsUnderScheduleVIA);
+  const ti = num(partBTI?.TotalIncome);
+  const tiBalanced =
+    Number.isFinite(gti) &&
+    Number.isFinite(via) &&
+    Number.isFinite(ti) &&
+    Math.abs(Math.max(0, gti - via) - ti) <= 1;
+  checks.push({
+    id: 'partb-ti-balance',
+    label: 'PartB-TI Taxable Income Reconciliation',
+    ok: tiBalanced,
+    detail: tiBalanced
+      ? `GTI (${formatINR(gti)}) − VI-A (${formatINR(via)}) = Total Income (${formatINR(ti)}).`
+      : `PartB-TI mismatch: GTI=${gti}, VI-A=${via}, TotalIncome=${ti}.`,
+  });
+
+  // 3. PartB-TTI tax balance vs refund
+  const taxPayableNode =
+    partBTTI && isPlainRecord(partBTTI.TaxPayableOnTI) ? partBTTI.TaxPayableOnTI : null;
+  const taxPaidNode = partBTTI && isPlainRecord(partBTTI.TaxPaid) ? partBTTI.TaxPaid : null;
+  const taxesPaidInner =
+    taxPaidNode && isPlainRecord(taxPaidNode.TaxesPaid) ? taxPaidNode.TaxesPaid : null;
+  const grossTax = num(taxPayableNode?.GrossTaxLiability);
+  const sec90Relief = num(taxPayableNode?.Section90Relief ?? 0);
+  const totalPaid = num(taxesPaidInner?.TotalTaxesPaid ?? partBTTI?.TotalTaxesPaid);
+  const balPayable = num(taxPaidNode?.BalTaxPayable ?? partBTTI?.BalTaxPayable);
+  const refundDue = num(taxPaidNode?.RefundDue ?? partBTTI?.RefundDue);
+  const expectedNet = grossTax - sec90Relief - totalPaid;
+  const actualNet = balPayable - refundDue;
+  const ttiBalanced =
+    Number.isFinite(grossTax) &&
+    Number.isFinite(totalPaid) &&
+    Number.isFinite(balPayable) &&
+    Number.isFinite(refundDue) &&
+    Math.abs(expectedNet - actualNet) <= 1;
+  checks.push({
+    id: 'partb-tti-balance',
+    label: 'PartB-TTI Tax Payable / Refund Reconciliation',
+    ok: ttiBalanced,
+    detail: ttiBalanced
+      ? balPayable > 0
+        ? `Balanced Self-Assessment Payable: ${formatINR(balPayable)}.`
+        : refundDue > 0
+          ? `Balanced Refund Due: ${formatINR(refundDue)}.`
+          : 'Balanced Nil Payable / Nil Refund.'
+      : `PartB-TTI mismatch: expected net ${expectedNet}, got ${actualNet}.`,
+  });
+
+  // 4. Form-specific presumptive & loss preservation invariants
+  if (targetItrForm === 'ITR4') {
+    const bp4 =
+      root && isPlainRecord(root.ScheduleBPForITR4) ? root.ScheduleBPForITR4 : null;
+    const ad = bp4 && isPlainRecord(bp4.PersumptiveInc44AD) ? bp4.PersumptiveInc44AD : null;
+    const ada = bp4 && isPlainRecord(bp4.PersumptiveInc44ADA) ? bp4.PersumptiveInc44ADA : null;
+
+    const adOk =
+      Boolean(ad) &&
+      num(ad?.GrsTotalTrnOver) ===
+        num(ad?.GrsTrnOverBank) + num(ad?.GrsTotalTrnOverInCash) + num(ad?.GrsTrnOverAnyOthMode) &&
+      num(ad?.TotPersumptiveInc44AD) ===
+        num(ad?.PersumptiveInc44AD6Per) + num(ad?.PersumptiveInc44AD8Per);
+    checks.push({
+      id: 'itr4-44ad-sum',
+      label: 'ITR-4 Sec 44AD Turnover & Profit Sum Balance',
+      ok: adOk,
+      detail: adOk
+        ? `Bank + Cash + Other = ${formatINR(num(ad?.GrsTotalTrnOver))} | 6% + 8% = ${formatINR(num(ad?.TotPersumptiveInc44AD))}.`
+        : '44AD turnover or 6%/8% presumptive profit split is out of balance.',
+    });
+
+    const adaOk =
+      Boolean(ada) &&
+      num(ada?.GrsReceipt) ===
+        num(ada?.GrsTrnOverBank44ADA) +
+          num(ada?.GrsTotalTrnOverInCash44ADA) +
+          num(ada?.GrsTrnOverAnyOthMode44ADA);
+    checks.push({
+      id: 'itr4-44ada-sum',
+      label: 'ITR-4 Sec 44ADA Receipt Mode Sum Balance',
+      ok: adaOk,
+      detail: adaOk
+        ? `Digital + Cash + Other = ${formatINR(num(ada?.GrsReceipt))}.`
+        : '44ADA GrsReceipt does not equal Bank + Cash + Other receipt sum.',
+    });
+  }
+
+  if (targetItrForm === 'ITR3' && state.business.intradayNetPnl < 0) {
+    const bp3 = root && isPlainRecord(root.ITR3ScheduleBP) ? root.ITR3ScheduleBP : null;
+    const spec = bp3 && isPlainRecord(bp3.SpeculativeInc) ? bp3.SpeculativeInc : null;
+    const netSpec = num(spec?.NetPLFromSpecBus);
+    const specLossOk = Number.isFinite(netSpec) && netSpec < 0;
+    checks.push({
+      id: 'itr3-spec-loss',
+      label: 'ITR-3 Intraday Speculative Loss Preserved',
+      ok: specLossOk,
+      detail: specLossOk
+        ? `Signed speculative loss (${formatINR(netSpec)}) preserved for Schedule CFL.`
+        : `Expected negative NetPLFromSpecBus, got ${netSpec}.`,
+    });
+  }
+
+  const passedCount = checks.filter((c) => c.ok).length;
+  const failedCount = checks.length - passedCount;
+
+  return {
+    ok: failedCount === 0,
+    targetItrForm,
+    checks,
+    passedCount,
+    failedCount,
+  };
 }
