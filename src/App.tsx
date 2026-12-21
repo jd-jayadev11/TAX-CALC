@@ -45,6 +45,7 @@ import {
 } from './parsers/types';
 import { decodePlainShareHash, inspectShareHash } from './utils/zeroServerShare';
 import { formatINRCompact } from './utils/formatters';
+import { useSmoothFastScroll } from './hooks/useSmoothFastScroll';
 import { TopHeader } from './components/TopHeader';
 import { OfflineStatusToast } from './components/PWAInstallButton';
 import { DesktopSidebarNav, MobileBottomNav, MobileHorizontalNav } from './components/SidebarNav';
@@ -150,12 +151,13 @@ export default function App() {
     saveVaultToStorage(vault);
   }, [vault]);
 
-  // Reset center workspace scroll position on module switch
+  // Desktop smooth & 1.28x faster mouse-wheel scrolling + clean tab-top reset
+  useSmoothFastScroll(mainScrollRef, activeTab);
+
+  // Reset window scroll position on mobile/tablet module switch
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (window.innerWidth >= 1024) {
-      mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-    } else {
+    if (window.innerWidth < 1024) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [activeTab]);
@@ -713,7 +715,7 @@ export default function App() {
 
         <main
           ref={mainScrollRef}
-          className="min-w-0 flex-1 lg:h-full lg:overflow-y-auto lg:pt-5 lg:pb-24 xl:pb-5 lg:pr-1"
+          className="center-scroll-pane min-w-0 flex-1 lg:h-full lg:overflow-y-auto lg:pt-5 lg:pb-24 xl:pb-5 lg:pr-1"
         >
           {activeTab === 'overview' && (
             <OverviewDashboardModule

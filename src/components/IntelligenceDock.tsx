@@ -25,6 +25,16 @@ function RegimeCard({
   const isRefund = res.netTaxPayable < 0;
   const totalRelief = res.rebate87A + res.marginalRelief87A;
   const surchargeAndCess = res.surcharge + res.healthEducationCess;
+  const fullTaxStr = formatINR(res.totalTaxLiability);
+  const isExtremeTax = Math.abs(res.totalTaxLiability) >= 1_00_00_00_000;
+  const displayTaxStr = isExtremeTax ? formatINRCompact(res.totalTaxLiability) : fullTaxStr;
+  const heroSizeClass = isExtremeTax
+    ? 'text-base leading-snug'
+    : fullTaxStr.length >= 13
+      ? 'text-[13.5px] leading-snug'
+      : fullTaxStr.length >= 11
+        ? 'text-[15px] leading-snug'
+        : 'text-lg';
 
   return (
     <motion.div
@@ -32,7 +42,7 @@ function RegimeCard({
       initial={{ opacity: 0.92, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-      className={`theme-surface flex flex-col rounded-[var(--radius-control)] border p-3 transition-colors duration-200 ${
+      className={`theme-surface min-w-0 overflow-hidden flex flex-col rounded-[var(--radius-control)] border p-3 transition-colors duration-200 ${
         isWinner
           ? 'border-[var(--accent)] bg-[var(--accent-soft)]/55'
           : 'border-[var(--border)] bg-[var(--bg-canvas)]/70'
@@ -76,11 +86,20 @@ function RegimeCard({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -5 }}
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-1.5 font-display text-lg font-extrabold tracking-tight tabular-nums text-[var(--text-primary)]"
+          title={fullTaxStr}
+          className={`mt-1.5 min-w-0 font-display font-extrabold tracking-tight tabular-nums text-[var(--text-primary)] whitespace-nowrap truncate ${heroSizeClass}`}
         >
-          {formatINR(res.totalTaxLiability)}
+          {displayTaxStr}
         </motion.div>
       </AnimatePresence>
+      {isExtremeTax && (
+        <div
+          title={fullTaxStr}
+          className="mt-0.5 text-[10px] leading-tight text-[var(--text-secondary)] tabular-nums truncate"
+        >
+          {fullTaxStr}
+        </div>
+      )}
 
       <div className="mt-2.5 flex flex-col gap-1 border-t border-[var(--border)] pt-2 text-[11px]">
         <div className="flex items-center justify-between gap-1.5">
@@ -166,16 +185,28 @@ function IntelligenceContent({
   const winnerRegime = recommendedRegime === 'old' ? oldRegime : newRegime;
 
   // Winner Banner text
+  const fullSavingsStr = formatINR(taxSavings);
+  const bannerSavingsStr =
+    Math.abs(taxSavings) >= 1_00_00_00_000 ? formatINRCompact(taxSavings) : fullSavingsStr;
+  const fullEqualTaxStr = formatINR(newRegime.totalTaxLiability);
+  const bannerEqualTaxStr =
+    Math.abs(newRegime.totalTaxLiability) >= 1_00_00_00_000
+      ? formatINRCompact(newRegime.totalTaxLiability)
+      : fullEqualTaxStr;
   let bannerHeadline = 'BOTH REGIMES EQUAL · ₹0 TAX';
+  let bannerTitle = bannerHeadline;
   let bannerSub = 'Enter income figures to compare New vs Old Regime.';
   if (recommendedRegime === 'new') {
-    bannerHeadline = `NEW REGIME SAVES ${formatINR(taxSavings)}`;
+    bannerHeadline = `NEW REGIME SAVES ${bannerSavingsStr}`;
+    bannerTitle = `NEW REGIME SAVES ${fullSavingsStr}`;
     bannerSub = `Effective rate ${formatPercent(newRegime.effectiveTaxRate)} vs ${formatPercent(oldRegime.effectiveTaxRate)} in Old Regime`;
   } else if (recommendedRegime === 'old') {
-    bannerHeadline = `OLD REGIME SAVES ${formatINR(taxSavings)}`;
+    bannerHeadline = `OLD REGIME SAVES ${bannerSavingsStr}`;
+    bannerTitle = `OLD REGIME SAVES ${fullSavingsStr}`;
     bannerSub = `Effective rate ${formatPercent(oldRegime.effectiveTaxRate)} vs ${formatPercent(newRegime.effectiveTaxRate)} in New Regime`;
   } else if (newRegime.commonGrossIncome > 0) {
-    bannerHeadline = `BOTH REGIMES EQUAL · ${formatINR(newRegime.totalTaxLiability)} TAX`;
+    bannerHeadline = `BOTH REGIMES EQUAL · ${bannerEqualTaxStr} TAX`;
+    bannerTitle = `BOTH REGIMES EQUAL · ${fullEqualTaxStr} TAX`;
     bannerSub = `Effective tax rate ${formatPercent(newRegime.effectiveTaxRate)} under both options`;
   }
 
@@ -221,7 +252,10 @@ function IntelligenceContent({
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div className="mt-1 font-display text-sm font-extrabold tracking-wide tabular-nums leading-snug">
+            <div
+              title={bannerTitle}
+              className="mt-1 font-display text-sm font-extrabold tracking-wide tabular-nums leading-snug break-words"
+            >
               {bannerHeadline}
             </div>
             <div className="mt-1 text-[11px] opacity-85 leading-snug">{bannerSub}</div>

@@ -333,6 +333,37 @@ th,
   scrollbar-width: none;
 }
 
+/* Desktop center workspace compositor-tuned scrolling */
+@media (min-width: 1024px) {
+  .center-scroll-pane {
+    overscroll-behavior-y: contain;
+    will-change: scroll-position;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .center-scroll-pane::-webkit-scrollbar {
+    width: 6px;
+  }
+  .center-scroll-pane::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .center-scroll-pane::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 9999px;
+  }
+  .center-scroll-pane::-webkit-scrollbar-thumb:hover {
+    background: var(--accent);
+  }
+}
+
+/* Mobile & tablet native touch momentum */
+@media (max-width: 1023px) {
+  .center-scroll-pane {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 /* Print stylesheet for Computation Sheet */
 @media print {
   @page {
@@ -362,6 +393,12 @@ th,
     max-height: none !important;
     overflow: visible !important;
     display: block !important;
+  }
+
+  .center-scroll-pane {
+    will-change: auto !important;
+    overflow: visible !important;
+    height: auto !important;
   }
 
   .no-print {

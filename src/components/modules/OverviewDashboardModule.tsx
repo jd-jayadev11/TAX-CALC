@@ -184,69 +184,108 @@ export function OverviewDashboardModule({
 
       {/* 4 Executive KPI Cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4 flex flex-col justify-between">
-          <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--text-secondary)]">
-            Recommended Tax ({result.recommendedRegime === 'old' ? 'Old' : 'New'})
-          </div>
-          <div className="mt-1 font-display text-[22px] font-extrabold text-[var(--text-primary)] tabular-nums">
-            {formatINR(effectivePayableAfterDtaa)}
-          </div>
-          <div className="mt-1 text-[11.5px] text-[var(--text-secondary)] tabular-nums">
-            {globalSummary.totalDtaaCreditEligibleInr > 0
-              ? `After ${formatINR(globalSummary.totalDtaaCreditEligibleInr)} DTAA FTC`
-              : `On GTI ${formatINRCompact(win.grossTotalIncome)}`}
-          </div>
-        </div>
+        {(() => {
+          const full = formatINR(effectivePayableAfterDtaa);
+          const isExtreme = Math.abs(effectivePayableAfterDtaa) >= 1_00_00_00_000;
+          const display = isExtreme ? formatINRCompact(effectivePayableAfterDtaa) : full;
+          const sizeClass = !isExtreme && full.length >= 13 ? 'text-[17px] leading-snug' : 'text-[22px]';
+          return (
+            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4 flex flex-col justify-between">
+              <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--text-secondary)]">
+                Recommended Tax ({result.recommendedRegime === 'old' ? 'Old' : 'New'})
+              </div>
+              <div
+                title={full}
+                className={`mt-1 min-w-0 font-display font-extrabold text-[var(--text-primary)] tabular-nums whitespace-nowrap truncate ${sizeClass}`}
+              >
+                {display}
+              </div>
+              <div className="mt-1 text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate">
+                {globalSummary.totalDtaaCreditEligibleInr > 0
+                  ? `After ${formatINR(globalSummary.totalDtaaCreditEligibleInr)} DTAA FTC`
+                  : `On GTI ${formatINRCompact(win.grossTotalIncome)}`}
+              </div>
+            </div>
+          );
+        })()}
 
-        <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4 flex flex-col justify-between">
+        <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4 flex flex-col justify-between">
           <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--text-secondary)]">
             Effective Tax Rate
           </div>
-          <div className="mt-1 font-display text-[22px] font-extrabold text-[var(--text-primary)] tabular-nums">
+          <div className="mt-1 min-w-0 font-display text-[22px] font-extrabold text-[var(--text-primary)] tabular-nums whitespace-nowrap truncate">
             {win.grossTotalIncome > 0
               ? `${((effectivePayableAfterDtaa / win.grossTotalIncome) * 100).toFixed(2)}%`
               : '0.00%'}
           </div>
-          <div className="mt-1 text-[11.5px] text-[var(--text-secondary)] tabular-nums">
-            Monthly Net Take-Home {formatINR(monthlyNetTakeHome)}/mo
-          </div>
-        </div>
-
-        <div className="rounded-[var(--radius-card)] border border-[var(--accent)]/40 bg-[var(--accent-soft)] p-4 flex flex-col justify-between">
-          <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--accent)]">
-            Best Regime Savings
-          </div>
-          <div className="mt-1 font-display text-[22px] font-extrabold text-[var(--accent)] tabular-nums">
-            {formatINR(result.taxSavings)}
-          </div>
-          <div className="mt-1 text-[11.5px] font-semibold text-[var(--text-primary)]">
-            {result.recommendedRegime === 'equal'
-              ? 'Both regimes equal'
-              : result.recommendedRegime === 'old'
-                ? 'Old Regime wins'
-                : 'New Regime wins'}
-          </div>
-        </div>
-
-        <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4 flex flex-col justify-between">
-          <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--text-secondary)]">
-            {netDueOrRefund < 0 ? 'Expected Refund' : 'Net Payable'}
-          </div>
           <div
-            className={`mt-1 font-display text-[22px] font-extrabold tabular-nums ${
-              netDueOrRefund < 0
-                ? 'text-[var(--success)]'
-                : netDueOrRefund > 0
-                  ? 'text-[var(--warning)]'
-                  : 'text-[var(--text-primary)]'
-            }`}
+            title={`Monthly Net Take-Home ${formatINR(monthlyNetTakeHome)}/mo`}
+            className="mt-1 text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate"
           >
-            {formatINR(Math.abs(netDueOrRefund))}
-          </div>
-          <div className="mt-1 text-[11.5px] text-[var(--text-secondary)] tabular-nums">
-            Prepaid Tax Coverage {prepaidCoveragePct}% ({formatINRCompact(win.totalTaxesPaid)})
+            Monthly Net Take-Home{' '}
+            {Math.abs(monthlyNetTakeHome) >= 1_00_00_00_000
+              ? formatINRCompact(monthlyNetTakeHome)
+              : formatINR(monthlyNetTakeHome)}
+            /mo
           </div>
         </div>
+
+        {(() => {
+          const full = formatINR(result.taxSavings);
+          const isExtreme = Math.abs(result.taxSavings) >= 1_00_00_00_000;
+          const display = isExtreme ? formatINRCompact(result.taxSavings) : full;
+          const sizeClass = !isExtreme && full.length >= 13 ? 'text-[17px] leading-snug' : 'text-[22px]';
+          return (
+            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--accent)]/40 bg-[var(--accent-soft)] p-4 flex flex-col justify-between">
+              <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--accent)]">
+                Best Regime Savings
+              </div>
+              <div
+                title={full}
+                className={`mt-1 min-w-0 font-display font-extrabold text-[var(--accent)] tabular-nums whitespace-nowrap truncate ${sizeClass}`}
+              >
+                {display}
+              </div>
+              <div className="mt-1 text-[11.5px] font-semibold text-[var(--text-primary)] truncate">
+                {result.recommendedRegime === 'equal'
+                  ? 'Both regimes equal'
+                  : result.recommendedRegime === 'old'
+                    ? 'Old Regime wins'
+                    : 'New Regime wins'}
+              </div>
+            </div>
+          );
+        })()}
+
+        {(() => {
+          const absVal = Math.abs(netDueOrRefund);
+          const full = formatINR(absVal);
+          const isExtreme = absVal >= 1_00_00_00_000;
+          const display = isExtreme ? formatINRCompact(absVal) : full;
+          const sizeClass = !isExtreme && full.length >= 13 ? 'text-[17px] leading-snug' : 'text-[22px]';
+          return (
+            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4 flex flex-col justify-between">
+              <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--text-secondary)]">
+                {netDueOrRefund < 0 ? 'Expected Refund' : 'Net Payable'}
+              </div>
+              <div
+                title={full}
+                className={`mt-1 min-w-0 font-display font-extrabold tabular-nums whitespace-nowrap truncate ${sizeClass} ${
+                  netDueOrRefund < 0
+                    ? 'text-[var(--success)]'
+                    : netDueOrRefund > 0
+                      ? 'text-[var(--warning)]'
+                      : 'text-[var(--text-primary)]'
+                }`}
+              >
+                {display}
+              </div>
+              <div className="mt-1 text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate">
+                Prepaid Tax Coverage {prepaidCoveragePct}% ({formatINRCompact(win.totalTaxesPaid)})
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Guided Quick-Start Workflow Strip */}
@@ -453,24 +492,35 @@ export function OverviewDashboardModule({
 
         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
           {/* Live Current Card */}
-          <div className="rounded-[var(--radius-control)] border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-display text-[10.5px] font-extrabold tracking-wider text-[var(--accent)] uppercase">
-                Live Current
-              </span>
-              <span className="font-display text-[9.5px] font-bold text-[var(--text-primary)] uppercase">
-                {result.recommendedRegime === 'old' ? 'OLD' : 'NEW'}
-              </span>
-            </div>
-            <div className="mt-2 font-display text-[19px] font-extrabold text-[var(--text-primary)] tabular-nums">
-              {formatINR(win.totalTaxLiability)}
-            </div>
-            <div className="mt-1.5 space-y-0.5 text-[11px] text-[var(--text-secondary)] tabular-nums">
-              <div>GTI: {formatINRCompact(win.grossTotalIncome)}</div>
-              <div>Old Ch VI-A: {formatINRCompact(result.oldRegime.totalChapter6ADeductions)}</div>
-              <div>Eff. Rate: {win.effectiveTaxRate.toFixed(2)}%</div>
-            </div>
-          </div>
+          {(() => {
+            const full = formatINR(win.totalTaxLiability);
+            const isExtreme = Math.abs(win.totalTaxLiability) >= 1_00_00_00_000;
+            const display = isExtreme ? formatINRCompact(win.totalTaxLiability) : full;
+            const sizeClass = !isExtreme && full.length >= 13 ? 'text-[16px] leading-snug' : 'text-[19px]';
+            return (
+              <div className="min-w-0 overflow-hidden rounded-[var(--radius-control)] border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-[10.5px] font-extrabold tracking-wider text-[var(--accent)] uppercase">
+                    Live Current
+                  </span>
+                  <span className="font-display text-[9.5px] font-bold text-[var(--text-primary)] uppercase">
+                    {result.recommendedRegime === 'old' ? 'OLD' : 'NEW'}
+                  </span>
+                </div>
+                <div
+                  title={full}
+                  className={`mt-2 min-w-0 font-display font-extrabold text-[var(--text-primary)] tabular-nums whitespace-nowrap truncate ${sizeClass}`}
+                >
+                  {display}
+                </div>
+                <div className="mt-1.5 space-y-0.5 text-[11px] text-[var(--text-secondary)] tabular-nums">
+                  <div>GTI: {formatINRCompact(win.grossTotalIncome)}</div>
+                  <div>Old Ch VI-A: {formatINRCompact(result.oldRegime.totalChapter6ADeductions)}</div>
+                  <div>Eff. Rate: {win.effectiveTaxRate.toFixed(2)}%</div>
+                </div>
+              </div>
+            );
+          })()}
 
           {savedScenarios.map((scen) => {
             const delta = win.totalTaxLiability - scen.bestTaxLiability;
