@@ -2,7 +2,7 @@ import { downloadZipArchive, ZipFileEntry } from '../utils/zipBuilder';
 
 /**
  * Generates the complete, ready-to-unzip Manifest V3 Chrome/Edge Companion Extension
- * ("TAX CALC. Portal Autofill Bridge" v3.4.1) directly in browser memory — zero backend required.
+ * ("TAX CALC. Portal Autofill Bridge" v3.5.1) directly in browser memory — zero backend required.
  *
  * Security guarantees enforced in generated extension files:
  * - Zero `innerHTML` with dynamic data (strictly `document.createElement` + `textContent`)
@@ -18,9 +18,9 @@ const MANIFEST_JSON = JSON.stringify(
   {
     manifest_version: 3,
     name: 'TAX CALC. Portal Autofill Bridge',
-    version: '3.4.1',
+    version: '3.5.1',
     description:
-      '100% local, zero-server Unified ITR Auto-Pilot (v3.4.1) with ITR-3 Part A-General Audit & Nature unlocking, hard-walled F&O vs Speculative anti-collision guards, negative loss sign preservation, zero-refresh Return Summary detection, and isSessionEnded() kill-switch (Tax Year 2026-27).',
+      '100% local, zero-server All-ITR Auto-Pilot (v3.5.1) with dual ITR-1/4 Sequential Waterfall & ITR-2/3 Schedule Matrix engine, ITR-4 44ADA digital/cash split & Financial Particulars E11-E25 zero-fill, Skip the Questions wizard bypass, visible-only Confirm/Save clicker, and isSessionEnded() kill-switch (Tax Year 2026-27).',
     permissions: ['activeTab', 'scripting', 'storage', 'clipboardRead'],
     host_permissions: [
       'https://*.incometax.gov.in/*',
@@ -29,7 +29,7 @@ const MANIFEST_JSON = JSON.stringify(
       'https://*.vercel.app/*',
     ],
     action: {
-      default_title: 'TAX CALC. Autofill Bridge v3.4.1',
+      default_title: 'TAX CALC. Autofill Bridge v3.5.1',
       default_popup: 'popup.html',
     },
     content_scripts: [
@@ -223,7 +223,7 @@ const POPUP_HTML = `<!doctype html>
 <body>
   <div class="header">
     <div class="brand">TAX CALC.</div>
-    <div class="tag">MV3 AUTO-PILOT V3.4.1</div>
+    <div class="tag">MV3 AUTO-PILOT V3.5.1</div>
   </div>
 
   <div class="card">
@@ -659,9 +659,9 @@ const CONTENT_SCRIPT_JS = `(() => {
 
     if (s.business && s.business.active) {
       if (Number(s.business.grossReceipts44ADA) > 0)
-        specs.push({ id: 'bp-44ada-gross', sch: 'business', kind: 'number', label: 'Gross Receipts u/s 44ADA', val: s.business.grossReceipts44ADA, dp: ['NatOfBus44ADA.GrsReceipt', 'PARTA_PL_Gr293.GrsReceipt', 'GrsReceipt', 'GrossReceipts'], k: ['bpGrossReceipts44ADA', 'grossReceipts44ADA', 'totalGrossReceipts44ADA'], l: ['gross receipts'], neg: ['presumptive income', '50%'] });
+        specs.push({ id: 'bp-44ada-gross', sch: 'business', kind: 'number', label: 'Gross Receipts u/s 44ADA', val: s.business.grossReceipts44ADA, dp: ['NatOfBus44ADA.GrsReceipt', 'PARTA_PL_Gr293.GrsReceipt', 'NatOfBus44ADA.GrsTrnovrBank44ADA', 'GrsTrnovrBank44ADA', 'RcptBank', 'GrsReceipt', 'GrossReceipts'], k: ['bpGrossReceipts44ADA', 'grossReceipts44ADA', 'totalGrossReceipts44ADA', 'grsTrnovrBank44ADA'], l: ['gross receipts', 'a/c payee cheque', 'electronic mode', '62(i)(a)'], neg: ['presumptive income', '50%', 'any other mode', '62(i)(b)', '44ad '] });
       if (Number(s.business.deemedProfit44ADA) > 0)
-        specs.push({ id: 'bp-44ada-profit', sch: 'business', kind: 'number', label: 'Presumptive Income u/s 44ADA', val: s.business.deemedProfit44ADA, dp: ['NatOfBus44ADA.PresumptiveInc44ADA', 'PresumptiveInc44ADA', 'TotPresumptiveInc44ADA'], k: ['bpDeemedProfit44ADA', 'deemedProfit44ADA', 'presumptiveIncome44ADA'], l: ['presumptive income', '50%'], neg: ['gross receipts', '44ad '] });
+        specs.push({ id: 'bp-44ada-profit', sch: 'business', kind: 'number', label: 'Presumptive Income u/s 44ADA', val: s.business.deemedProfit44ADA, dp: ['NatOfBus44ADA.PresumptiveInc44ADA', 'PresumptiveInc44ADA', 'TotPresumptiveInc44ADA'], k: ['bpDeemedProfit44ADA', 'deemedProfit44ADA', 'presumptiveIncome44ADA'], l: ['presumptive income', '62(ii)', '62ii', '50%'], neg: ['gross receipts', '44ad '] });
       if (Number(s.business.digitalTurnover44AD) > 0)
         specs.push({ id: 'bp-44ad-digital', sch: 'business', kind: 'number', label: '6% Digital Turnover 44AD', val: s.business.digitalTurnover44AD, dp: ['NatOfBus44AD.GrsTrnovrBank', 'PARTA_PL_Gr269.GrsTrnovrBank', 'GrsTrnovrBank'], k: ['bpDigitalTurnover44AD', 'digitalTurnover44AD', 'digitalReceipts44AD'], l: ['6% digital turnover 44ad', 'digital turnover u/s 44ad'] });
       if (Number(s.business.cashTurnover44AD) > 0)
@@ -1226,7 +1226,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     return resolveByRowClimber(scope, tier2Labels, negExclusions, rejectFn);
   }
 
-  // ---- v3.4.1 Unified Human-Paced UI-Click Auto-Pilot (ITR-3 Part A-Gen Audit Unlock + Hard-Walled F&O vs Speculative) ----
+  // ---- v3.5.1 All-ITR Dual Engine (ITR-1/4 Sequential Waterfall + ITR-2/3 Schedule Matrix) ----
   const SCHEDULE_ROOT_SELECTORS =
     'app-itr-online, app-schedules, app-schedulehp, app-schedulecgfor23, app-schedule112a, app-schedulevda, app-scheduleos, app-schedulevia, app-schedule80d, app-taxpaid, PARTA_PL, main';
   const SCHEDULE_ROUTE_ORDER = ['regime', 'salary', 'houseProperty', 'business', 'capitalGains', 'otherSources', 'deductionsVIA', 'taxesPaid'];
@@ -1329,7 +1329,7 @@ const CONTENT_SCRIPT_JS = `(() => {
   }
 
   function isExcludedChrome(el) {
-    return Boolean(el && el.closest('app-header, app-navbar, app-footer, .modal.fade, #' + DOCK_HOST_ID));
+    return Boolean(el && el.closest('app-navbar, app-header, app-footer, .modal:not(.show), #' + DOCK_HOST_ID));
   }
 
   function isBlacklistedAction(el) {
@@ -1348,6 +1348,33 @@ const CONTENT_SCRIPT_JS = `(() => {
     if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
+  }
+
+  function isActionButtonVisible(el) {
+    if (!el || !el.isConnected || el.disabled) return false;
+    if (isExcludedChrome(el)) return false;
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return false;
+    const st = window.getComputedStyle(el);
+    return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) !== 0;
+  }
+
+  async function clickVisibleButtonWithScroll(btn, postWaitMs) {
+    if (!btn || isSessionEnded() || !isActionButtonVisible(btn)) return false;
+    if (typeof btn.scrollIntoView === 'function') {
+      try {
+        btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch {
+        btn.scrollIntoView();
+      }
+    }
+    await sleep(150);
+    if (isSessionEnded() || !isActionButtonVisible(btn)) return false;
+    btn.click();
+    await sleep(postWaitMs || 850);
+    await waitForPortalIdle(4500);
+    tryAutoConfirmSafeDialog();
+    return true;
   }
 
   function isPortalLoaderVisible() {
@@ -1454,7 +1481,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     for (const dlg of dialogs) {
       if (dlg.tagName === 'APP-DELETE-CONFIRMATION-DIALOG' || dlg.querySelector('app-delete-confirmation-dialog')) continue;
       if (!isElementVisible(dlg)) continue;
-      const btns = Array.from(dlg.querySelectorAll('button')).filter((b) => !isBlacklistedAction(b) && !b.disabled && isElementVisible(b));
+      const btns = Array.from(dlg.querySelectorAll('button')).filter((b) => !isBlacklistedAction(b) && isActionButtonVisible(b));
       const safeOk = btns.find((b) => {
         const t = normalize(b.textContent);
         return t === 'yes' || t === 'ok' || t === 'proceed' || t === 'skip the questions' || t === 'continue';
@@ -1463,6 +1490,29 @@ const CONTENT_SCRIPT_JS = `(() => {
         safeOk.click();
         return true;
       }
+    }
+    return false;
+  }
+
+  async function trySkipQuestionsWizard(scope) {
+    if (isSessionEnded()) return false;
+    const root = scope || getScheduleRoot();
+    const skipBtn = Array.from(root.querySelectorAll('button, a')).find((el) => {
+      if (!isActionButtonVisible(el) || isBlacklistedAction(el)) return false;
+      return /skip the questions/i.test(normalize(el.textContent));
+    });
+    if (skipBtn) {
+      await clickVisibleButtonWithScroll(skipBtn, 450);
+      await sleep(250);
+      tryAutoConfirmSafeDialog();
+      await waitForPortalIdle(4500);
+      await waitForScheduleReady(4500);
+      return true;
+    }
+    if (tryAutoConfirmSafeDialog()) {
+      await sleep(350);
+      await waitForPortalIdle(4500);
+      return true;
     }
     return false;
   }
@@ -1528,8 +1578,21 @@ const CONTENT_SCRIPT_JS = `(() => {
     ).length;
   }
 
-  function findReturnSummaryTile(keywords) {
-    if (!keywords || !keywords.length) return null;
+  function isTileDisabled(tile, clickable) {
+    const check = (el) => {
+      if (!el) return false;
+      if (el.disabled) return true;
+      if (el.getAttribute && el.getAttribute('aria-disabled') === 'true') return true;
+      const cls = String(el.className || '').toLowerCase();
+      if (/\\b(disabled|disable|disable-card|card-disabled|inactive)\\b/.test(cls)) return true;
+      const st = window.getComputedStyle(el);
+      if (st.pointerEvents === 'none') return true;
+      return false;
+    };
+    return check(tile) || check(clickable);
+  }
+
+  function collectSummaryTileNodes() {
     const summaryRoot =
       document.querySelector('lib-schedules-summary, lib-schedules-summary-dashboard, app-itr-online, main') ||
       document.body;
@@ -1541,32 +1604,78 @@ const CONTENT_SCRIPT_JS = `(() => {
     const fallbackTiles = Array.from(
       summaryRoot.querySelectorAll('[role="listitem"], .list-group-item, mat-card, .card, tr, a, button'),
     ).filter((el) => !isExcludedChrome(el) && !isBlacklistedAction(el) && isElementVisible(el));
-    const items = primaryTiles.length > 0 ? primaryTiles.concat(fallbackTiles) : fallbackTiles;
+    return primaryTiles.length > 0 ? primaryTiles.concat(fallbackTiles) : fallbackTiles;
+  }
+
+  function detectSummaryMode() {
+    const href = String(window.location.href || '');
+    const hash = String(window.location.hash || '');
+    const items = collectSummaryTileNodes();
+    const hasGtiTile = items.some((el) => {
+      const txt = normalize(el.textContent);
+      return txt.length < 240 && txt.includes('gross total income');
+    });
+    if (hasGtiTile || /fo-itr[14]/i.test(hash) || /fo-itr[14]/i.test(href)) {
+      return 'waterfall';
+    }
+    return 'matrix';
+  }
+
+  function inspectReturnSummaryTile(keywords) {
+    if (!keywords || !keywords.length) return { exists: false, enabled: false, confirmed: false, el: null, text: '' };
+    const items = collectSummaryTileNodes();
     const normKeys = keywords.map((k) => normalize(k));
     const matches = items.filter((el) => {
       const txt = normalize(el.textContent);
       return txt && txt.length < 240 && normKeys.some((k) => txt.includes(k));
     });
-    if (!matches.length) return null;
+    if (!matches.length) return { exists: false, enabled: false, confirmed: false, el: null, text: '' };
     matches.sort((a, b) => normalize(a.textContent).length - normalize(b.textContent).length);
     const tile = matches[0];
-    if (tile.disabled || tile.getAttribute('aria-disabled') === 'true') return null;
+    const txt = normalize(tile.textContent);
+    const confirmed = txt.includes('confirmed');
     const clickable = tile.querySelector('a, button, .cursor');
-    if (clickable && !clickable.disabled && isElementVisible(clickable) && !isBlacklistedAction(clickable)) {
-      return clickable;
-    }
-    return tile;
+    const target = clickable && isElementVisible(clickable) && !isBlacklistedAction(clickable) ? clickable : tile;
+    const enabled = !isTileDisabled(tile, clickable);
+    return { exists: true, enabled, confirmed, el: enabled ? target : null, text: txt };
   }
 
-  async function clickReturnSummaryTile(keywords, label) {
+  function findReturnSummaryTile(keywords) {
+    const info = inspectReturnSummaryTile(keywords);
+    return info.exists && info.enabled ? info.el : null;
+  }
+
+  async function waitForUnlockedReturnSummaryTile(keywords, label, timeoutMs) {
+    const deadline = Date.now() + (timeoutMs || 4500);
+    while (Date.now() < deadline && !autoPilotAbortRequested) {
+      if (isSessionEnded()) return { exists: false, enabled: false, confirmed: false, el: null, text: '' };
+      const info = inspectReturnSummaryTile(keywords);
+      if (!info.exists) {
+        return info;
+      }
+      if (info.enabled && info.el) {
+        return info;
+      }
+      await sleep(250);
+    }
+    const last = inspectReturnSummaryTile(keywords);
+    if (last.exists && !last.enabled) {
+      pushTelemetry('SKIPPED ' + String(label || 'TILE').toUpperCase() + ' (STILL LOCKED)');
+    }
+    return last;
+  }
+
+  async function clickReturnSummaryTile(keywords, label, waitUnlockMs) {
     if (isSessionEnded()) return false;
     if (!isOnReturnSummary()) return false;
-    const target = findReturnSummaryTile(keywords);
-    if (!target) {
+    const info = waitUnlockMs
+      ? await waitForUnlockedReturnSummaryTile(keywords, label, waitUnlockMs)
+      : inspectReturnSummaryTile(keywords);
+    if (!info.exists || !info.enabled || !info.el) {
       pushTelemetry('SKIPPED ' + String(label || 'SCHEDULE').toUpperCase() + ' (TILE NOT PRESENT ON SUMMARY)');
       return false;
     }
-    dispatchFullClick(target);
+    dispatchFullClick(info.el);
     await waitForScheduleReady(4500);
     if (isSessionEnded()) return false;
     tryAutoConfirmSafeDialog();
@@ -1577,20 +1686,15 @@ const CONTENT_SCRIPT_JS = `(() => {
     if (isSessionEnded()) return false;
     const root = scope || document.querySelector(SCHEDULE_ROOT_SELECTORS) || document;
     const btns = Array.from(root.querySelectorAll('button')).filter(
-      (b) => !isExcludedChrome(b) && !isBlacklistedAction(b) && !b.disabled && isElementVisible(b),
+      (b) => !isBlacklistedAction(b) && isActionButtonVisible(b),
     );
     const saveBtn = btns.find((b) => {
       const t = normalize(b.textContent);
       return t === 'save' || t === 'add' || t === 'save details' || t === 'save & continue';
     });
     if (saveBtn) {
-      await sleep(500);
-      if (isSessionEnded()) return false;
-      saveBtn.click();
-      await sleep(850);
-      await waitForPortalIdle(5500);
-      tryAutoConfirmSafeDialog();
-      return true;
+      await sleep(300);
+      return clickVisibleButtonWithScroll(saveBtn, 850);
     }
     return false;
   }
@@ -1599,17 +1703,26 @@ const CONTENT_SCRIPT_JS = `(() => {
     if (isSessionEnded()) return false;
     const root = scope || document.querySelector(SCHEDULE_ROOT_SELECTORS) || document;
     const btns = Array.from(root.querySelectorAll('button.normal-button-primary, button')).filter(
-      (b) => !isExcludedChrome(b) && !isBlacklistedAction(b) && !b.disabled && isElementVisible(b),
+      (b) => !isBlacklistedAction(b) && isActionButtonVisible(b),
     );
     const primaryConfirm = btns.find(
       (b) => b.classList && b.classList.contains('normal-button-primary') && normalize(b.textContent) === 'confirm',
     );
     const confirmBtn = primaryConfirm || btns.find((b) => normalize(b.textContent) === 'confirm');
     if (confirmBtn) {
-      confirmBtn.click();
-      await sleep(950);
-      await waitForPortalIdle(5500);
-      tryAutoConfirmSafeDialog();
+      const preHash = String(window.location.hash || '');
+      const clicked = await clickVisibleButtonWithScroll(confirmBtn, 600);
+      if (!clicked) return false;
+      const deadline = Date.now() + 4500;
+      while (Date.now() < deadline && !autoPilotAbortRequested) {
+        if (isSessionEnded()) return false;
+        tryAutoConfirmSafeDialog();
+        if (isOnReturnSummary() || String(window.location.hash || '') !== preHash) {
+          await waitForPortalIdle(2500);
+          return true;
+        }
+        await sleep(200);
+      }
       return true;
     }
     return false;
@@ -1673,7 +1786,7 @@ const CONTENT_SCRIPT_JS = `(() => {
   function findSubFormSaveButton(scope) {
     const root = scope || getScheduleRoot();
     const btns = Array.from(root.querySelectorAll('button')).filter(
-      (b) => !isExcludedChrome(b) && !isBlacklistedAction(b) && !b.disabled && isElementVisible(b),
+      (b) => !isBlacklistedAction(b) && isActionButtonVisible(b),
     );
     return (
       btns.find((b) => {
@@ -1930,16 +2043,25 @@ const CONTENT_SCRIPT_JS = `(() => {
         if (isSessionEnded() || autoPilotAbortRequested) break;
 
         const subRoot = getScheduleRoot();
+        let subFilled = 0;
         // Run companion defaults inside relevant sub-cards
         if (effectiveKey === 'houseProperty') {
           await ensurePropertyType(subRoot, s.houseProperty && s.houseProperty.type);
         } else if (effectiveKey === 'business') {
           if (matcherId === 'bp-44ada' || gate.ctx.includes('44ada') || gate.ctx.includes('gr293')) {
+            const isItr4Biz = String((payload && payload.itrForm) || '').toUpperCase().includes('4');
             await ensureNatureOfBusiness(
               subRoot,
               payload,
               ['14001', '16019', 'software', 'consultancy', 'professional', 'computer'],
-              String((payload && payload.profileName) || 'SELF'),
+              isItr4Biz
+                ? String((payload && payload.profileName) || 'SELF').toUpperCase() + ' CONSULTANCY'
+                : String((payload && payload.profileName) || 'SELF'),
+            );
+            subFilled += await fill44AdaDigitalSplit(
+              subRoot,
+              Number(s.business && s.business.grossReceipts44ADA || 0),
+              Number(s.business && s.business.deemedProfit44ADA || 0),
             );
           } else if (matcherId !== 'bp-speculative' && matcherId !== 'bp-nobooks') {
             await ensureNatureOfBusiness(subRoot, payload);
@@ -1952,7 +2074,6 @@ const CONTENT_SCRIPT_JS = `(() => {
           }
         }
 
-        let subFilled = 0;
         if (effectiveKey === 'business' && matcherId === 'bp-nobooks' && s.business && Number(s.business.fnoNetProfit || 0) !== 0) {
           const fnoTurn =
             Number(s.business.fnoAbsoluteTurnover || 0) > 0
@@ -2024,9 +2145,7 @@ const CONTENT_SCRIPT_JS = `(() => {
           if (subFilled > 0) {
             const saveBtn = findSubFormSaveButton(subRoot);
             if (saveBtn) {
-              await sleep(500);
-              if (isSessionEnded()) break;
-              saveBtn.click();
+              await clickVisibleButtonWithScroll(saveBtn, 600);
               await waitForSubFormSaveReturn(preEditHash, 4500);
               await expandAllPanels();
             }
@@ -2176,16 +2295,18 @@ const CONTENT_SCRIPT_JS = `(() => {
   }
 
   async function ensureNatureOfBusiness(scope, payload, customCodes, customTradeName) {
+    let changed = false;
     const patterns =
       Array.isArray(customCodes) && customCodes.length > 0
         ? customCodes
         : ['14001', '16019', 'software', 'consultancy', 'professional', 'computer'];
-    await fillSelectOptionByPatterns(
+    const selOk = await fillSelectOptionByPatterns(
       scope,
       patterns,
       true,
       ['nature', 'business', 'profession', 'code', 'natofbus'],
     );
+    if (selOk) changed = true;
     const nameInput = resolveInput(
       scope,
       ['NameOfBusiness', 'TradeName', 'BusName', 'businessName'],
@@ -2195,10 +2316,208 @@ const CONTENT_SCRIPT_JS = `(() => {
     );
     if (nameInput && !String(nameInput.value || '').trim()) {
       const targetName =
-        customTradeName || String((payload && payload.profileName) || 'SELF') + ' Consultancy';
+        customTradeName || String((payload && payload.profileName) || 'SELF').toUpperCase() + ' CONSULTANCY';
       setReactiveInputValue(nameInput, targetName);
+      changed = true;
       await sleep(50);
     }
+    const descInput = resolveInput(
+      scope,
+      ['description', 'businessDesc', 'natureDesc', 'desc'],
+      ['description'],
+      ['Description', 'NatOfBus44ADA.Description', 'NatOfBus44AD.Description'],
+      'bp-biz-desc',
+    );
+    if (descInput && !String(descInput.value || '').trim()) {
+      setReactiveInputValue(descInput, 'Professional Consultancy');
+      changed = true;
+      await sleep(50);
+    }
+    return changed;
+  }
+
+  async function ensurePersonalInfoDefaults(payload) {
+    const root = getScheduleRoot();
+    const s = (payload && payload.schedules) || {};
+    const hasSalary = Boolean(s.salary && s.salary.active);
+    const empPatterns = hasSalary ? ['others', 'private', 'pvt', 'oth'] : ['not applicable', 'na', 'not applicable '];
+    await fillSelectOptionByPatterns(
+      root,
+      empPatterns,
+      false,
+      ['nature of employment', 'employercategory', 'employer category', 'employment'],
+    );
+    // Opting out of New Regime u/s 115BAC(6)
+    await selectAuditRadioInQuestion(
+      root,
+      ['optoldregime', 'optoutnewtaxregime', '115bac'],
+      ['opting out of new tax regime', '115bac(6)', 'new tax regime'],
+      String(payload && payload.optingOutNewRegime).toLowerCase() === 'yes' ? ['yes', 'y'] : ['no', 'n'],
+    );
+    // Leave existing pre-selected refund bank radio/toggle untouched so Confirm stays enabled
+  }
+
+  async function fill44AdaDigitalSplit(scope, grossVal, deemedProfitVal) {
+    if (!(Number(grossVal) > 0) && !(Number(deemedProfitVal) > 0)) return 0;
+    let filled = 0;
+    const root = scope || getScheduleRoot();
+    const containers = Array.from(root.querySelectorAll('mat-expansion-panel, section, .card, form, div')).filter(
+      (c) => !isExcludedChrome(c) && normalize(c.textContent).includes('44ada') && c.querySelectorAll('input').length >= 1,
+    );
+    containers.sort((a, b) => String(a.textContent || '').length - String(b.textContent || '').length);
+    const block = containers[0] || root;
+
+    if (Number(grossVal) > 0) {
+      const targetGross = String(Math.round(Number(grossVal)));
+      const directTotal = resolveInput(
+        block,
+        ['GrsReceipt', 'GrossReceipts', 'bpGrossReceipts44ADA', 'grossReceipts44ADA'],
+        ['total gross receipts', 'gross receipts u/s 44ada'],
+        ['NatOfBus44ADA.GrsReceipt', 'PARTA_PL_Gr293.GrsReceipt', 'GrsReceipt', 'GrossReceipts'],
+        'bp-44ada-total-check',
+        ['presumptive income', '50%', 'a/c payee', 'electronic', 'any other mode', '62(i)(a)', '62(i)(b)', '44ad '],
+      );
+      if (directTotal && isEditableInput(directTotal)) {
+        setReactiveInputValue(directTotal, targetGross);
+        await sleep(60);
+        if (String(parseNormalizedIntegerReadback(directTotal.value)) === targetGross) {
+          decorate(directTotal, 'verified', 'FILLED: ' + formatINR(targetGross));
+          fieldStatusMap['bp-44ada-gross'] = 'verified';
+          filled++;
+        }
+      } else {
+        // Trap A: ITR-4 / ITR-3 split 44ADA gross receipts into Bank/Electronic vs Any Other Mode while total is readOnly
+        const bankInput = resolveInput(
+          block,
+          ['GrsTrnovrBank44ADA', 'RcptBank', 'grsTrnovrBank', 'bankReceipts'],
+          ['through a/c payee cheque', 'a/c payee cheque', 'electronic clearing', 'electronic mode', '62(i)(a)'],
+          ['NatOfBus44ADA.GrsTrnovrBank44ADA', 'GrsTrnovrBank44ADA', 'RcptBank', 'GrsTrnovrBank'],
+          'bp-44ada-bank',
+          ['presumptive income', '50%', 'any other mode', '62(i)(b)', '44ad '],
+        );
+        if (bankInput) {
+          lastUndoSnapshot.push({ el: bankInput, kind: 'input', prev: bankInput.value });
+          setReactiveInputValue(bankInput, targetGross);
+          await sleep(70);
+          if (String(parseNormalizedIntegerReadback(bankInput.value)) === targetGross) {
+            decorate(bankInput, 'verified', 'FILLED (BANK): ' + formatINR(targetGross));
+            fieldStatusMap['bp-44ada-gross'] = 'verified';
+            filled++;
+          }
+        }
+        const othInput = resolveInput(
+          block,
+          ['GrsTrnovrAnyOthMode44ADA', 'RcptOth', 'grsTrnovrAnyOthMode', 'cashReceipts'],
+          ['any other mode', '62(i)(b)'],
+          ['NatOfBus44ADA.GrsTrnovrAnyOthMode44ADA', 'GrsTrnovrAnyOthMode44ADA', 'RcptOth', 'GrsTrnovrAnyOthMode'],
+          'bp-44ada-oth',
+          ['presumptive income', '50%', 'a/c payee', 'electronic mode', '62(i)(a)', '44ad '],
+        );
+        if (othInput && !String(othInput.value || '').trim()) {
+          lastUndoSnapshot.push({ el: othInput, kind: 'input', prev: othInput.value });
+          setReactiveInputValue(othInput, '0');
+          await sleep(50);
+          decorate(othInput, 'verified', 'ZERO-FILLED: ₹0');
+          filled++;
+        }
+      }
+    }
+
+    if (Number(deemedProfitVal) > 0) {
+      const targetProfit = String(Math.round(Number(deemedProfitVal)));
+      const profitInput = resolveInput(
+        block,
+        ['PresumptiveInc44ADA', 'TotPresumptiveInc44ADA', 'bpDeemedProfit44ADA', 'deemedProfit44ADA'],
+        ['presumptive income u/s 44ada', '62(ii)', '62ii', 'presumptive income', '50%'],
+        ['NatOfBus44ADA.PresumptiveInc44ADA', 'PresumptiveInc44ADA', 'TotPresumptiveInc44ADA'],
+        'bp-44ada-profit',
+        ['gross receipts', '44ad '],
+      );
+      if (profitInput) {
+        lastUndoSnapshot.push({ el: profitInput, kind: 'input', prev: profitInput.value });
+        setReactiveInputValue(profitInput, targetProfit);
+        await sleep(70);
+        if (String(parseNormalizedIntegerReadback(profitInput.value)) === targetProfit) {
+          decorate(profitInput, 'verified', 'FILLED: ' + formatINR(targetProfit));
+          fieldStatusMap['bp-44ada-profit'] = 'verified';
+          filled++;
+        }
+      }
+    }
+
+    return filled;
+  }
+
+  async function fillFinancialParticularsZeros(scope) {
+    if (isSessionEnded()) return 0;
+    const root = scope || getScheduleRoot();
+    const panels = Array.from(root.querySelectorAll('mat-expansion-panel, section, .card, div')).filter((el) => {
+      if (isExcludedChrome(el)) return false;
+      const t = normalize(el.textContent);
+      return (
+        t.length > 15 &&
+        t.length < 4000 &&
+        (t.includes('financial particulars') ||
+          t.includes('financlpartclrofbusiness') ||
+          (t.includes('sundry creditors') && t.includes('sundry debtors')))
+      );
+    });
+    if (!panels.length) return 0;
+    panels.sort((a, b) => String(a.textContent || '').length - String(b.textContent || '').length);
+    const panel = panels[0];
+
+    const header = panel.querySelector('mat-expansion-panel-header, [aria-expanded="false"]');
+    if (header && header.getAttribute('aria-expanded') === 'false' && isElementVisible(header)) {
+      dispatchFullClick(header);
+      await sleep(300);
+      await waitForPortalIdle(2500);
+    }
+
+    const editGate = panel.querySelector('.iconEdit, .iconEdit_d, button.addDetailsButton, .addDetailsButtonDark');
+    const visibleEditableBefore = Array.from(panel.querySelectorAll('input')).filter(
+      (i) => isEditableInput(i) && i.type !== 'radio' && i.type !== 'checkbox' && isElementVisible(i),
+    );
+    if (visibleEditableBefore.length === 0 && editGate && isActionButtonVisible(editGate) && !isBlacklistedAction(editGate)) {
+      dispatchFullClick(editGate);
+      await sleep(350);
+      await waitForSubPanelMount(3000);
+    }
+
+    const targetRoot = getScheduleRoot();
+    const finInputPatterns = /creditor|debtor|stock|cash\\s*bal|sundrycreditors|sundrydebtors|stockintrade|cashbal/i;
+    const inputs = Array.from(panel.isConnected ? panel.querySelectorAll('input') : targetRoot.querySelectorAll('input')).filter((el) => {
+      if (!isEditableInput(el) || el.type === 'radio' || el.type === 'checkbox' || !isElementVisible(el)) return false;
+      if (String(el.value || '').trim() !== '') return false;
+      const attrs =
+        String(el.getAttribute('name') || '') +
+        ' ' +
+        String(el.getAttribute('id') || '') +
+        ' ' +
+        String(el.getAttribute('formcontrolname') || '') +
+        ' ' +
+        getExplicitInputLabel(el);
+      const row = el.closest('tr, .row, .form-group, mat-form-field, [data-itd-row]');
+      const ctx = attrs + ' ' + String((row && row.textContent) || '').slice(0, 200);
+      return finInputPatterns.test(ctx);
+    });
+
+    let filled = 0;
+    for (const inp of inputs) {
+      lastUndoSnapshot.push({ el: inp, kind: 'input', prev: inp.value });
+      setReactiveInputValue(inp, '0');
+      await sleep(40);
+      decorate(inp, 'verified', 'ZERO-FILLED: ₹0');
+      filled++;
+    }
+
+    if (filled > 0) {
+      const finSave = findSubFormSaveButton(panel.isConnected ? panel : targetRoot);
+      if (finSave) {
+        await clickVisibleButtonWithScroll(finSave, 700);
+        await waitForPortalIdle(3500);
+      }
+    }
+    return filled;
   }
 
   function findRadioOptionInContainer(container, targetPatterns) {
@@ -2502,7 +2821,84 @@ const CONTENT_SCRIPT_JS = `(() => {
     return filled;
   }
 
+  function buildWaterfallPlan(payload) {
+    const s = (payload && payload.schedules) || {};
+    const plan = [
+      {
+        id: 'wf-personal',
+        label: 'Personal Information (115BAC & Employment)',
+        scheduleKey: 'regime',
+        routeHint: 'personal_information',
+        tileKeywords: ['personal information', 'part a general', 'part a - general'],
+        kind: 'waterfall-personal',
+      },
+      {
+        id: 'wf-gti',
+        label: 'Gross Total Income (Consolidated Heads)',
+        scheduleKey: 'gtiConsolidated',
+        routeHint: 'gti',
+        tileKeywords: ['gross total income'],
+        kind: 'waterfall-gti',
+      },
+      {
+        id: 'wf-exempt',
+        label: 'Disclosure Exempt Income',
+        scheduleKey: 'exemptDisclosure',
+        routeHint: 'exempt',
+        tileKeywords: ['disclosure exempt income', 'exempt income'],
+        kind: 'waterfall-confirm-only',
+        optionalTile: true,
+      },
+      {
+        id: 'wf-112a',
+        label: 'LTCG u/s 112A (Equity)',
+        scheduleKey: 'capitalGains',
+        routeHint: '112a',
+        tileKeywords: ['ltcg u/s 112a', '112a'],
+        kind: 'waterfall-112a',
+        optionalTile: true,
+      },
+      {
+        id: 'wf-deductions',
+        label: 'Total Deductions (Chapter VI-A)',
+        scheduleKey: 'deductionsVIA',
+        routeHint: 'deductions',
+        tileKeywords: ['total deductions'],
+        kind: 'waterfall-deductions',
+      },
+      {
+        id: 'wf-taxpaid',
+        label: 'Tax Paid (TDS / Challan 280)',
+        scheduleKey: 'taxesPaid',
+        routeHint: 'taxpaid',
+        tileKeywords: ['tax paid', 'taxes paid'],
+        kind: 'waterfall-taxpaid',
+      },
+      {
+        id: 'wf-liability',
+        label: 'Total Tax Liability (Unlock Verification)',
+        scheduleKey: 'taxLiability',
+        routeHint: 'taxliability',
+        tileKeywords: ['total tax liability'],
+        kind: 'waterfall-confirm-only',
+      },
+      {
+        id: 'finish-summary',
+        label: 'Return Summary',
+        scheduleKey: 'summary',
+        routeHint: 'fo-schedules-summary',
+        tileKeywords: ['summary'],
+        kind: 'finish',
+      },
+    ];
+    void s;
+    return plan;
+  }
+
   function buildAutoPilotPlan(payload) {
+    if (detectSummaryMode() === 'waterfall') {
+      return buildWaterfallPlan(payload);
+    }
     const s = (payload && payload.schedules) || {};
     const form = String((payload && payload.itrForm) || 'ITR-1').toUpperCase();
     const isItr2Or3 = form.includes('2') || form.includes('3');
@@ -2802,13 +3198,111 @@ const CONTENT_SCRIPT_JS = `(() => {
       return 0;
     }
 
+    // Mode A Waterfall Step 1: skip Personal Info ONLY if already Confirmed AND optingOutNewRegime === 'No'
+    if (step.kind === 'waterfall-personal' && isOnReturnSummary()) {
+      const tileInfo = inspectReturnSummaryTile(step.tileKeywords || []);
+      if (tileInfo.exists && tileInfo.confirmed && String(payload && payload.optingOutNewRegime) === 'No') {
+        pushTelemetry('SKIPPED PERSONAL INFO (ALREADY CONFIRMED & DEFAULT REGIME)');
+        return 0;
+      }
+      const opened = await clickReturnSummaryTile(step.tileKeywords || [], step.label, 4500);
+      if (!opened) return 0;
+      await ensurePersonalInfoDefaults(payload);
+      if (autoSaveSubCards) await returnToSummarySafely(getScheduleRoot());
+      return 1;
+    }
+
     // Always navigate ONLY through real Angular UI clicks from Return Summary
     if (isOnReturnSummary()) {
-      const openedTile = await clickReturnSummaryTile(step.tileKeywords || [], step.label);
+      const waitMs = String(step.kind || '').startsWith('waterfall-') ? 4500 : 0;
+      const openedTile = await clickReturnSummaryTile(step.tileKeywords || [], step.label, waitMs);
       if (!openedTile) return 0;
     }
 
     if (isSessionEnded() || autoPilotAbortRequested) return 0;
+
+    if (step.kind === 'waterfall-confirm-only') {
+      await waitForScheduleReady(4500);
+      if (autoSaveSubCards) await returnToSummarySafely(getScheduleRoot());
+      return 0;
+    }
+
+    if (step.kind === 'waterfall-gti') {
+      let gtiFilled = 0;
+      await waitForScheduleReady(4500);
+      await trySkipQuestionsWizard(getScheduleRoot());
+      await expandAllPanels();
+      const s = (payload && payload.schedules) || {};
+      if (s.business && s.business.active && Number(s.business.grossReceipts44ADA || 0) > 0) {
+        const isItr4 = String((payload && payload.itrForm) || '').toUpperCase().includes('4');
+        const natChanged = await ensureNatureOfBusiness(
+          getScheduleRoot(),
+          payload,
+          ['14001', '16019', 'software', 'consultancy', 'professional', 'computer'],
+          isItr4
+            ? String((payload && payload.profileName) || 'SELF').toUpperCase() + ' CONSULTANCY'
+            : String((payload && payload.profileName) || 'SELF'),
+        );
+        const adaFilled = await fill44AdaDigitalSplit(
+          getScheduleRoot(),
+          Number(s.business.grossReceipts44ADA || 0),
+          Number(s.business.deemedProfit44ADA || 0),
+        );
+        gtiFilled += adaFilled;
+        if ((natChanged || adaFilled > 0) && autoSaveSubCards) {
+          await clickSafeSubFormSaveButton(getScheduleRoot());
+        }
+      }
+      const resGti = await fillCurrentScheduleWithSubCards(payload, 'gtiConsolidated', autoSaveSubCards, false);
+      gtiFilled += Number((resGti && resGti.verifiedCount) || 0);
+      if (s.business && s.business.active) {
+        await expandAllPanels();
+        gtiFilled += await fillFinancialParticularsZeros(getScheduleRoot());
+      }
+      if (autoSaveSubCards) await returnToSummarySafely(getScheduleRoot());
+      return gtiFilled;
+    }
+
+    if (step.kind === 'waterfall-112a') {
+      let cnt112 = 0;
+      await waitForScheduleReady(4500);
+      await expandAllPanels();
+      const cg = (payload && payload.schedules && payload.schedules.capitalGains) || {};
+      if (Number(cg.ltcg112A || 0) > 0) {
+        const res112 = await fillCurrentScheduleWithSubCards(payload, 'capitalGains', autoSaveSubCards, false);
+        cnt112 += Number((res112 && res112.verifiedCount) || 0);
+        if (cnt112 === 0) {
+          await ensure112APost2018(getScheduleRoot());
+          cnt112 += await fillSaleCostPair(
+            getScheduleRoot(),
+            Number(cg.ltcg112A || 0),
+            0,
+            { id: 'cg-112a-sale', dp: ['Schedule112ADtls.0.FullValueConsd', 'FullValueConsd', 'SaleValue'], k: ['fullValueConsd', 'cgLtcg112A'], l: ['full value of consideration', 'sale price'] },
+            { id: 'cg-112a-cost', dp: ['Schedule112ADtls.0.CostAcqWithoutIndex', 'CostAcqWithoutIndex', 'CostOfAcquisition'], k: ['costAcqWithoutIndex', 'costOfAcquisition'], l: ['cost of acquisition', 'purchase price'] },
+          );
+          if (cnt112 > 0 && autoSaveSubCards) {
+            await clickSafeSubFormSaveButton(getScheduleRoot());
+          }
+        }
+      }
+      if (autoSaveSubCards) await returnToSummarySafely(getScheduleRoot());
+      return cnt112;
+    }
+
+    if (step.kind === 'waterfall-deductions') {
+      await waitForScheduleReady(4500);
+      await trySkipQuestionsWizard(getScheduleRoot());
+      await expandAllPanels();
+      const resDed = await fillCurrentScheduleWithSubCards(payload, 'deductionsVIA', autoSaveSubCards, autoSaveSubCards);
+      return Number((resDed && resDed.verifiedCount) || 0);
+    }
+
+    if (step.kind === 'waterfall-taxpaid') {
+      await waitForScheduleReady(4500);
+      await expandAllPanels();
+      const resTp = await fillCurrentScheduleWithSubCards(payload, 'taxesPaid', autoSaveSubCards, autoSaveSubCards);
+      return Number((resTp && resTp.verifiedCount) || 0);
+    }
 
     if (step.kind === 'confirm') {
       if (autoSaveSubCards) await returnToSummarySafely(getScheduleRoot());
@@ -3051,7 +3545,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     hdr.className = 'hdr';
     const title = document.createElement('div');
     title.className = 'brand';
-    title.textContent = 'TAX CALC. AUTO-PILOT V3.4.1';
+    title.textContent = 'TAX CALC. AUTO-PILOT V3.5.1';
     const hdrBtns = document.createElement('div');
     hdrBtns.className = 'hdr-btns';
     const minBtn = document.createElement('button');
@@ -3545,8 +4039,8 @@ const CONTENT_SCRIPT_JS = `(() => {
           lastObservedRouteKey = findActiveScheduleKeyFromRoute();
           lastSummaryBanner =
             lastObservedRouteKey === 'summary'
-              ? 'ON RETURN SUMMARY · READY V3.4.1 — CLICK AUTO-FILL ACTIVE SCHEDULES.'
-              : 'READY V3.4.1 — CLICK AUTO-FILL ACTIVE SCHEDULES ON RETURN SUMMARY.';
+              ? 'ON RETURN SUMMARY · READY V3.5.1 — CLICK AUTO-FILL ACTIVE SCHEDULES.'
+              : 'READY V3.5.1 — CLICK AUTO-FILL ACTIVE SCHEDULES ON RETURN SUMMARY.';
           renderShadowDock();
         }
       }
@@ -3566,8 +4060,8 @@ const CONTENT_SCRIPT_JS = `(() => {
           lastObservedRouteKey = findActiveScheduleKeyFromRoute();
           lastSummaryBanner =
             lastObservedRouteKey === 'summary'
-              ? 'ON RETURN SUMMARY · PAYLOAD SYNCED (V3.4.1).'
-              : 'PAYLOAD SYNCED LIVE (V3.4.1) — READY.';
+              ? 'ON RETURN SUMMARY · PAYLOAD SYNCED (V3.5.1).'
+              : 'PAYLOAD SYNCED LIVE (V3.5.1) — READY.';
           renderShadowDock();
         }
       });
@@ -3577,7 +4071,7 @@ const CONTENT_SCRIPT_JS = `(() => {
 `;
 
 const README_INSTALL_TXT = `====================================================================
-TAX CALC. — PORTAL AUTOFILL BRIDGE V3.4.1 (CHROME / EDGE MANIFEST V3)
+TAX CALC. — PORTAL AUTOFILL BRIDGE V3.5.1 (CHROME / EDGE MANIFEST V3)
 Tax Year 2026-27 (Income Tax Act, 2025)
 100% Local · Zero Network Requests · Zero Telemetry
 ====================================================================
@@ -3598,15 +4092,17 @@ Tax Year 2026-27 (Income Tax Act, 2025)
      manifest.json.
    - Pin "TAX CALC. Portal Autofill Bridge" to your browser toolbar.
 
-WHAT'S NEW IN V3.4.1 (ITR-3 PART A-GEN UNLOCK + F&O/SPECULATIVE GUARD):
-- PART A - GENERAL UNLOCK: Deterministically selects Audit Information
-  (44AA, Only 44AD/44ADA?, Turnover Range, 44AB Audit) and adds Nature of
-  Business for non-presumptive F&O/Intraday before confirming Part A-Gen.
-- NEGATIVE INTRADAY LOSS PRESERVED: Uses raw intradayNetPnl (e.g. -32000)
-  with strict sign-preservation readback instead of clamping to 0.
-- ANTI-COLLISION GUARD: Hard-walls bp-fno from Schedule BP Section B
-  (speculative business) and routes 44ADA + No-Books F&O + Speculative
-  cleanly inside Part A-P&L before confirming Schedule BP.
+WHAT'S NEW IN V3.5.1 (ALL-ITR DUAL ENGINE: WATERFALL + MATRIX):
+- DUAL RETURN-SUMMARY ENGINE: Detects ITR-1/ITR-4 Sequential Waterfall
+  (Personal Info -> Gross Total Income -> Exempt Income -> LTCG 112A ->
+  Total Deductions -> Tax Paid -> Total Tax Liability) vs ITR-2/ITR-3
+  Schedule Matrix automatically.
+- ITR-4 44ADA DIGITAL SPLIT: Targets GrsTrnovrBank44ADA / electronic
+  receipts when total Gross Receipts is read-only and zero-fills Any Other Mode.
+- MANDATORY E11-E25 ZERO-FILL: Auto-fills empty Sundry Creditors, Debtors,
+  Stock-in-trade, and Cash Balance with 0 so Gross Total Income confirms cleanly.
+- VISIBLE-ONLY CONFIRM/SAVE & SKIP QUESTIONS: Ignores hidden navbar/footer
+  modal Confirm buttons and auto-bypasses Q&A wizards.
 - ZERO URL/HASH MUTATION & isSessionEnded() KILL-SWITCH: Preserved intact.
 
 PRIVACY & SECURITY:

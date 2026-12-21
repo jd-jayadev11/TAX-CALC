@@ -251,7 +251,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.ok(paths.includes('tax-calc-itd-autofill/contentScript.js'));
     assert.ok(paths.includes('tax-calc-itd-autofill/README_INSTALL.txt'));
 
-    // Verify Manifest V3 schema, v3.4.1 version & scoped permissions
+    // Verify Manifest V3 schema, v3.5.1 version & scoped permissions
     const manifestEntry = files.find((f) => f.path.endsWith('manifest.json'))!;
     const manifest = JSON.parse(String(manifestEntry.content)) as {
       manifest_version: number;
@@ -261,13 +261,13 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       action: { default_title: string };
     };
     assert.equal(manifest.manifest_version, 3);
-    assert.equal(manifest.version, '3.4.1');
-    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v3.4.1');
+    assert.equal(manifest.version, '3.5.1');
+    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v3.5.1');
     assert.deepEqual(manifest.permissions, ['activeTab', 'scripting', 'storage', 'clipboardRead']);
     assert.ok(manifest.host_permissions.includes('https://eportal.incometax.gov.in/*'));
     assert.ok(!manifest.host_permissions.includes('<all_urls>'));
 
-    // Security & v3.4.1 capability checks in extension JS/HTML files
+    // Security & v3.5.1 capability checks in extension JS/HTML files
     const popupHtml = String(files.find((f) => f.path.endsWith('popup.html'))!.content);
     const popupJs = String(files.find((f) => f.path.endsWith('popup.js'))!.content);
     const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
@@ -276,7 +276,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.doesNotThrow(() => new Function(popupJs));
     assert.doesNotThrow(() => new Function(contentJs));
 
-    assert.equal(popupHtml.includes('MV3 AUTO-PILOT V3.4.1'), true);
+    assert.equal(popupHtml.includes('MV3 AUTO-PILOT V3.5.1'), true);
     assert.equal(popupHtml.includes('btn-autopilot'), true);
     assert.equal(popupHtml.includes('fonts.googleapis.com/css2?family=Montserrat'), true);
     assert.equal(popupJs.includes('TAX_CALC_AUTOPILOT_START'), true);
@@ -356,8 +356,34 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('visitedPanels'), true);
     assert.equal(contentJs.includes('back to summary'), true);
     assert.equal(contentJs.includes('lib-breadcrumbs'), true);
-    assert.equal(contentJs.includes('TAX CALC. AUTO-PILOT V3.4.1'), true);
-    assert.equal(contentJs.includes('READY V3.4.1'), true);
+    assert.equal(contentJs.includes('TAX CALC. AUTO-PILOT V3.5.1'), true);
+    assert.equal(contentJs.includes('READY V3.5.1'), true);
+    assert.equal(contentJs.includes('detectSummaryMode'), true);
+    assert.equal(contentJs.includes('buildWaterfallPlan'), true);
+    assert.equal(contentJs.includes('waitForUnlockedReturnSummaryTile'), true);
+    assert.equal(contentJs.includes('inspectReturnSummaryTile'), true);
+    assert.equal(contentJs.includes('trySkipQuestionsWizard'), true);
+    assert.equal(contentJs.includes('isActionButtonVisible'), true);
+    assert.equal(contentJs.includes('clickVisibleButtonWithScroll'), true);
+    assert.equal(contentJs.includes('.modal:not(.show)'), true);
+    assert.equal(contentJs.includes('ensurePersonalInfoDefaults'), true);
+    assert.equal(contentJs.includes('fill44AdaDigitalSplit'), true);
+    assert.equal(contentJs.includes('GrsTrnovrBank44ADA'), true);
+    assert.equal(contentJs.includes('GrsTrnovrAnyOthMode44ADA'), true);
+    assert.equal(contentJs.includes('fillFinancialParticularsZeros'), true);
+    assert.equal(contentJs.includes('financlpartclrofbusiness'), true);
+    assert.equal(contentJs.includes('sundrycreditors'), true);
+    assert.equal(contentJs.includes('sundrydebtors'), true);
+    assert.equal(contentJs.includes('stockintrade'), true);
+    assert.equal(contentJs.includes('cashbal'), true);
+    assert.equal(contentJs.includes('Professional Consultancy'), true);
+    assert.equal(contentJs.includes('CONSULTANCY'), true);
+    assert.equal(contentJs.includes('employercategory'), true);
+    assert.equal(contentJs.includes('gross total income'), true);
+    assert.equal(contentJs.includes('disclosure exempt income'), true);
+    assert.equal(contentJs.includes('ltcg u/s 112a'), true);
+    assert.equal(contentJs.includes('total tax liability'), true);
+    assert.equal(contentJs.includes('fo-itr[14]'), true);
     assert.equal(contentJs.includes('fillPartAGeneralAuditAndNature'), true);
     assert.equal(contentJs.includes('isSpeculativeOnlyContext'), true);
     assert.equal(contentJs.includes('isOnScheduleBpPage'), true);
