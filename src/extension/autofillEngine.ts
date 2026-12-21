@@ -1348,7 +1348,13 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Salary u/s 17(1)',
         kind: 'number',
         value: salary.sec17_1,
-        schemaDotPaths: ['Salaries.Salary', 'Sec17_1'],
+        schemaDotPaths: [
+          'Salaries.Salary',
+          'Sec17_1',
+          'Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.DtlsSalUsSec171',
+          'DtlsSalUsSec171',
+          'GrossSalary',
+        ],
         tier1Keys: ['salarySec17_1', 'salary', 'sec17_1'],
         tier2Labels: ['17(1)', 'salary as per provisions'],
       });
@@ -1359,7 +1365,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Perquisites u/s 17(2)',
         kind: 'number',
         value: salary.sec17_2,
-        schemaDotPaths: ['Salaries.ValueOfPerquisites', 'PerquisitesValue'],
+        schemaDotPaths: [
+          'Salaries.ValueOfPerquisites',
+          'PerquisitesValue',
+          'Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.PerquisitesValue',
+        ],
         tier1Keys: ['perquisitesSec17_2', 'perquisites', 'sec17_2'],
         tier2Labels: ['17(2)', 'value of perquisites'],
       });
@@ -1370,7 +1380,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Profits in Lieu u/s 17(3)',
         kind: 'number',
         value: salary.sec17_3,
-        schemaDotPaths: ['Salaries.ProfitsInLieuOfSalary'],
+        schemaDotPaths: [
+          'Salaries.ProfitsInLieuOfSalary',
+          'ProfitsInSalary',
+          'Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.ProfitsInSalary',
+        ],
         tier1Keys: ['profitsSec17_3', 'profitsInLieu', 'sec17_3'],
         tier2Labels: ['17(3)', 'profits in lieu'],
       });
@@ -1405,7 +1419,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Professional Tax u/s 16(iii)',
         kind: 'number',
         value: salary.professionalTax16_iii,
-        schemaDotPaths: ['ProfessionalTaxUs16iii', 'TaxOnEmployment'],
+        schemaDotPaths: [
+          'ProfessionalTaxUs16iii',
+          'TaxOnEmployment',
+          'Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.ProfessionalTaxUs16iii',
+        ],
         tier1Keys: ['profTax16_iii', 'professionalTax', 'sec16_iii'],
         tier2Labels: ['16(iii)', 'professional tax'],
       });
@@ -1423,6 +1441,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
           'PropertyDetails.0.GrossRentReceived',
           'GrossRentReceived',
           'AnnualOfLetableValue',
+          'AnnualLetableValue',
         ],
         tier1Keys: ['hpGrossRent', 'grossRentReceived'],
         tier2Labels: ['annual value / gross rent', 'gross rent'],
@@ -1434,7 +1453,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Municipal Taxes Paid',
         kind: 'number',
         value: houseProperty.municipalTaxes,
-        schemaDotPaths: ['PropertyDetails.0.TaxPaidlocalAuth', 'TaxPaidlocalAuth'],
+        schemaDotPaths: ['PropertyDetails.0.TaxPaidlocalAuth', 'TaxPaidlocalAuth', 'LocalTaxes'],
         tier1Keys: ['hpMunicipalTax', 'taxPaidLocalAuth'],
         tier2Labels: ['municipal taxes', 'local authorities'],
       });
@@ -1445,7 +1464,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: '24(b) Home Loan Interest',
         kind: 'number',
         value: houseProperty.homeLoanInterest24b,
-        schemaDotPaths: ['PropertyDetails.0.InterestPayable', 'InterestPayable'],
+        schemaDotPaths: ['PropertyDetails.0.InterestPayable', 'InterestPayable', 'InterestUs24B'],
         tier1Keys: ['hpInterest24b', 'interestPayable24b'],
         tier2Labels: ['24(b)', 'interest payable on borrowed capital'],
       });
@@ -1460,11 +1479,14 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         kind: 'number',
         value: business.grossReceipts44ADA,
         schemaDotPaths: [
+          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsReceipt',
+          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTrnOverBank44ADA',
+          'GrsTrnOverBank44ADA',
           'NatOfBus44ADA.GrsReceipt',
           'PARTA_PL_Gr293.GrsReceipt',
           'GrossReceipts',
         ],
-        tier1Keys: ['bpGrossReceipts44ADA', 'grossReceipts44ADA', 'totalGrossReceipts44ADA'],
+        tier1Keys: ['bpGrossReceipts44ADA', 'grossReceipts44ADA', 'totalGrossReceipts44ADA', 'grsTrnOverBank44ADA'],
         tier2Labels: ['gross receipts u/s 44ada', 'gross receipts 44ada'],
       });
     if (business.deemedProfit44ADA > 0)
@@ -1475,6 +1497,8 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         kind: 'number',
         value: business.deemedProfit44ADA,
         schemaDotPaths: [
+          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.TotPersumptiveInc44ADA',
+          'TotPersumptiveInc44ADA',
           'NatOfBus44ADA.PresumptiveInc44ADA',
           'PresumptiveInc44ADA',
           'TotPresumptiveInc44ADA',
@@ -1490,6 +1514,8 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         kind: 'number',
         value: business.digitalTurnover44AD,
         schemaDotPaths: [
+          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverBank',
+          'GrsTrnOverBank',
           'NatOfBus44AD.GrsTrnovrBank',
           'PARTA_PL_Gr269.GrsTrnovrBank',
           'GrsTrnovrBank',
@@ -1505,6 +1531,8 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         kind: 'number',
         value: business.cashTurnover44AD,
         schemaDotPaths: [
+          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverAnyOthMode',
+          'GrsTrnOverAnyOthMode',
           'NatOfBus44AD.GrsTrnovrAnyOthMode',
           'PARTA_PL_Gr269.GrsTrnovrAnyOthMode',
           'GrsTrnovrAnyOthMode',
@@ -1577,6 +1605,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         kind: 'number',
         value: capitalGains.ltcg112A,
         schemaDotPaths: [
+          'LTCG112A.TotSaleCnsdrn',
           'LongTermCapGain23.SaleOfEquityShareUs112A',
           'SaleOfEquityShareUs112A',
           'Schedule112ADtls.0.FullValueConsd',
@@ -1680,7 +1709,12 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Sec 80C Investments',
         kind: 'number',
         value: deductionsVIA.sec80C,
-        schemaDotPaths: ['UsrDeductUndChapVIA.Section80C', 'Section80C'],
+        schemaDotPaths: [
+          'Total_Deductions.ScheduleVIA.Sec80C.UsrSection80C',
+          'UsrSection80C',
+          'UsrDeductUndChapVIA.Section80C',
+          'Section80C',
+        ],
         tier1Keys: ['ded80C', 'sec80C'],
         tier2Labels: ['80c'],
       });
@@ -1691,7 +1725,13 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Sec 80CCD(1B) Self NPS',
         kind: 'number',
         value: deductionsVIA.sec80CCD1B,
-        schemaDotPaths: ['UsrDeductUndChapVIA.Section80CCD1B', 'Section80CCD1B', 'PRANDtls'],
+        schemaDotPaths: [
+          'Total_Deductions.ScheduleVIA.Sec80CCD1B.UsrSection80CCD1B',
+          'UsrSection80CCD1B',
+          'UsrDeductUndChapVIA.Section80CCD1B',
+          'Section80CCD1B',
+          'PRANDtls',
+        ],
         tier1Keys: ['ded80CCD1B', 'sec80CCD1B'],
         tier2Labels: ['80ccd(1b)'],
       });
@@ -1703,6 +1743,8 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         kind: 'number',
         value: deductionsVIA.sec80CCD2,
         schemaDotPaths: [
+          'Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer',
+          'UsrSection80CCDEmployer',
           'UsrDeductUndChapVIA.Section80CCD2',
           'Section80CCD2',
           'Section80CCDEmployer',
@@ -1718,6 +1760,8 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         kind: 'number',
         value: deductionsVIA.sec80D,
         schemaDotPaths: [
+          'Total_Deductions.ScheduleVIA.Sec80D.Sec80DSelfFamSrCtznHealth.HlthInsPremSlfFam',
+          'HlthInsPremSlfFam',
           'UsrDeductUndChapVIA.Section80D',
           'Section80D',
           'Sec80DSelfFamSrCtznHealth',
@@ -1732,7 +1776,13 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Sec 80E Education Loan',
         kind: 'number',
         value: deductionsVIA.sec80E,
-        schemaDotPaths: ['UsrDeductUndChapVIA.Section80E', 'Section80E', 'Schedule80EDtls'],
+        schemaDotPaths: [
+          'Total_Deductions.ScheduleVIA.Sec80E.UsrSection80E',
+          'UsrSection80E',
+          'UsrDeductUndChapVIA.Section80E',
+          'Section80E',
+          'Schedule80EDtls',
+        ],
         tier1Keys: ['ded80E', 'sec80E'],
         tier2Labels: ['80e'],
       });
@@ -1743,7 +1793,12 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Sec 80TTA Savings Interest',
         kind: 'number',
         value: deductionsVIA.sec80TTA,
-        schemaDotPaths: ['UsrDeductUndChapVIA.Section80TTA', 'Section80TTA'],
+        schemaDotPaths: [
+          'Total_Deductions.ScheduleVIA.Sec80TTA.UsrSection80TTA',
+          'UsrSection80TTA',
+          'UsrDeductUndChapVIA.Section80TTA',
+          'Section80TTA',
+        ],
         tier1Keys: ['ded80TTA', 'sec80TTA'],
         tier2Labels: ['80tta'],
       });
@@ -1754,7 +1809,12 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         label: 'Sec 80TTB Senior Interest',
         kind: 'number',
         value: deductionsVIA.sec80TTB,
-        schemaDotPaths: ['UsrDeductUndChapVIA.Section80TTB', 'Section80TTB'],
+        schemaDotPaths: [
+          'Total_Deductions.ScheduleVIA.Sec80TTB.UsrSection80TTB',
+          'UsrSection80TTB',
+          'UsrDeductUndChapVIA.Section80TTB',
+          'Section80TTB',
+        ],
         tier1Keys: ['ded80TTB', 'sec80TTB'],
         tier2Labels: ['80ttb'],
       });

@@ -251,7 +251,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.ok(paths.includes('tax-calc-itd-autofill/contentScript.js'));
     assert.ok(paths.includes('tax-calc-itd-autofill/README_INSTALL.txt'));
 
-    // Verify Manifest V3 schema, v3.5.1 version & scoped permissions
+    // Verify Manifest V3 schema, v3.6.1 version & scoped permissions
     const manifestEntry = files.find((f) => f.path.endsWith('manifest.json'))!;
     const manifest = JSON.parse(String(manifestEntry.content)) as {
       manifest_version: number;
@@ -261,13 +261,13 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       action: { default_title: string };
     };
     assert.equal(manifest.manifest_version, 3);
-    assert.equal(manifest.version, '3.5.1');
-    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v3.5.1');
+    assert.equal(manifest.version, '3.6.1');
+    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v3.6.1');
     assert.deepEqual(manifest.permissions, ['activeTab', 'scripting', 'storage', 'clipboardRead']);
     assert.ok(manifest.host_permissions.includes('https://eportal.incometax.gov.in/*'));
     assert.ok(!manifest.host_permissions.includes('<all_urls>'));
 
-    // Security & v3.5.1 capability checks in extension JS/HTML files
+    // Security & v3.6.1 capability checks in extension JS/HTML files
     const popupHtml = String(files.find((f) => f.path.endsWith('popup.html'))!.content);
     const popupJs = String(files.find((f) => f.path.endsWith('popup.js'))!.content);
     const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
@@ -276,7 +276,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.doesNotThrow(() => new Function(popupJs));
     assert.doesNotThrow(() => new Function(contentJs));
 
-    assert.equal(popupHtml.includes('MV3 AUTO-PILOT V3.5.1'), true);
+    assert.equal(popupHtml.includes('MV3 AUTO-PILOT V3.6.1'), true);
     assert.equal(popupHtml.includes('btn-autopilot'), true);
     assert.equal(popupHtml.includes('fonts.googleapis.com/css2?family=Montserrat'), true);
     assert.equal(popupJs.includes('TAX_CALC_AUTOPILOT_START'), true);
@@ -356,8 +356,30 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('visitedPanels'), true);
     assert.equal(contentJs.includes('back to summary'), true);
     assert.equal(contentJs.includes('lib-breadcrumbs'), true);
-    assert.equal(contentJs.includes('TAX CALC. AUTO-PILOT V3.5.1'), true);
-    assert.equal(contentJs.includes('READY V3.5.1'), true);
+    assert.equal(contentJs.includes('TAX CALC. AUTO-PILOT V3.6.1'), true);
+    assert.equal(contentJs.includes('READY V3.6.1'), true);
+    // v3.6.1 Verified ITR-4 (3555.js) exact literal ID & formula-balance checks
+    assert.equal(contentJs.includes('GrsTrnOverBank44ADA'), true);
+    assert.equal(contentJs.includes('NatOfBus44ADA_add_another'), true);
+    assert.equal(contentJs.includes('Income_From_BP_save'), true);
+    assert.equal(contentJs.includes('show-content'), true);
+    assert.equal(contentJs.includes('PersumptiveInc44ADA'), true);
+    assert.equal(contentJs.includes('GrsTotalTrnOverInCash44ADA'), true);
+    assert.equal(contentJs.includes('GrsTrnOverAnyOthMode44ADA'), true);
+    assert.equal(contentJs.includes('TotPersumptiveInc44ADA'), true);
+    assert.equal(contentJs.includes('NatOfBus44AD_add_another'), true);
+    assert.equal(contentJs.includes('PersumptiveInc44AD6Per'), true);
+    assert.equal(contentJs.includes('PersumptiveInc44AD8Per'), true);
+    assert.equal(contentJs.includes('Disclosure_Exempt_Income.FinanclPartclrOfBusiness.SundryCreditors'), true);
+    assert.equal(contentJs.includes('Disclosure_Exempt_Income.FinanclPartclrOfBusiness.Inventories'), true);
+    assert.equal(contentJs.includes('Disclosure_Exempt_Income.FinanclPartclrOfBusiness.CashInHand'), true);
+    assert.equal(contentJs.includes('LTCG112A.TotSaleCnsdrn'), true);
+    assert.equal(contentJs.includes('LTCG112A.TotCstAcqisn'), true);
+    assert.equal(contentJs.includes('Total_Deductions.ScheduleVIA.Sec80C.UsrSection80C'), true);
+    assert.equal(contentJs.includes('Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer'), true);
+    assert.equal(contentJs.includes('DtlsSalUsSec171'), true);
+    assert.equal(contentJs.includes('PAUSED: BUSINESS ACTIVE BUT 0 B1 INPUTS VERIFIED'), true);
+    assert.equal(contentJs.includes('dockAlertAmber'), true);
     assert.equal(contentJs.includes('detectSummaryMode'), true);
     assert.equal(contentJs.includes('buildWaterfallPlan'), true);
     assert.equal(contentJs.includes('waitForUnlockedReturnSummaryTile'), true);

@@ -2,7 +2,7 @@ import { downloadZipArchive, ZipFileEntry } from '../utils/zipBuilder';
 
 /**
  * Generates the complete, ready-to-unzip Manifest V3 Chrome/Edge Companion Extension
- * ("TAX CALC. Portal Autofill Bridge" v3.5.1) directly in browser memory — zero backend required.
+ * ("TAX CALC. Portal Autofill Bridge" v3.6.1) directly in browser memory — zero backend required.
  *
  * Security guarantees enforced in generated extension files:
  * - Zero `innerHTML` with dynamic data (strictly `document.createElement` + `textContent`)
@@ -18,9 +18,9 @@ const MANIFEST_JSON = JSON.stringify(
   {
     manifest_version: 3,
     name: 'TAX CALC. Portal Autofill Bridge',
-    version: '3.5.1',
+    version: '3.6.1',
     description:
-      '100% local, zero-server All-ITR Auto-Pilot (v3.5.1) with dual ITR-1/4 Sequential Waterfall & ITR-2/3 Schedule Matrix engine, ITR-4 44ADA digital/cash split & Financial Particulars E11-E25 zero-fill, Skip the Questions wizard bypass, visible-only Confirm/Save clicker, and isSessionEnded() kill-switch (Tax Year 2026-27).',
+      '100% local, zero-server All-ITR Auto-Pilot (v3.6.1) with verified ITR-4 (3555.js) literal DOM ID choreography, formula-balanced 44ADA/44AD & B1 save choreography, button.show-content expansion, DEI Financial Particulars zero-fill, hard GTI confirm guard, ITR-1/4 Sequential Waterfall & ITR-2/3 Schedule Matrix engine, and isSessionEnded() kill-switch (Tax Year 2026-27).',
     permissions: ['activeTab', 'scripting', 'storage', 'clipboardRead'],
     host_permissions: [
       'https://*.incometax.gov.in/*',
@@ -29,7 +29,7 @@ const MANIFEST_JSON = JSON.stringify(
       'https://*.vercel.app/*',
     ],
     action: {
-      default_title: 'TAX CALC. Autofill Bridge v3.5.1',
+      default_title: 'TAX CALC. Autofill Bridge v3.6.1',
       default_popup: 'popup.html',
     },
     content_scripts: [
@@ -223,7 +223,7 @@ const POPUP_HTML = `<!doctype html>
 <body>
   <div class="header">
     <div class="brand">TAX CALC.</div>
-    <div class="tag">MV3 AUTO-PILOT V3.5.1</div>
+    <div class="tag">MV3 AUTO-PILOT V3.6.1</div>
   </div>
 
   <div class="card">
@@ -560,6 +560,7 @@ const CONTENT_SCRIPT_JS = `(() => {
   let autoSaveSubCards = true;
   let fieldStatusMap = {};
   let lastSummaryBanner = '';
+  let dockAlertAmber = false;
   let dockPos = { right: 18, bottom: 18 };
   let selectorMemory = {};
   let isStepExecuting = false;
@@ -635,37 +636,37 @@ const CONTENT_SCRIPT_JS = `(() => {
 
     if (s.salary && s.salary.active) {
       if (Number(s.salary.sec17_1) > 0)
-        specs.push({ id: 'sal-17-1', sch: 'salary', kind: 'number', label: 'Salary u/s 17(1)', val: s.salary.sec17_1, dp: ['Salaries.Salary', 'Sec17_1'], k: ['salarySec17_1', 'salary', 'sec17_1'], l: ['17(1)', 'salary as per'], neg: ['17(2)', '17(3)', 'exempt'] });
+        specs.push({ id: 'sal-17-1', sch: 'salary', kind: 'number', label: 'Salary u/s 17(1)', val: s.salary.sec17_1, dp: ['Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.DtlsSalUsSec171', 'DtlsSalUsSec171', 'GrossSalary', 'Salaries.Salary', 'Sec17_1'], k: ['salarySec17_1', 'salary', 'sec17_1'], l: ['17(1)', 'salary as per'], neg: ['17(2)', '17(3)', 'exempt'] });
       if (Number(s.salary.sec17_2) > 0)
-        specs.push({ id: 'sal-17-2', sch: 'salary', kind: 'number', label: 'Perquisites u/s 17(2)', val: s.salary.sec17_2, dp: ['Salaries.ValueOfPerquisites', 'PerquisitesValue'], k: ['perquisitesSec17_2', 'perquisites', 'sec17_2'], l: ['17(2)', 'value of perquisites'] });
+        specs.push({ id: 'sal-17-2', sch: 'salary', kind: 'number', label: 'Perquisites u/s 17(2)', val: s.salary.sec17_2, dp: ['Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.PerquisitesValue', 'Salaries.ValueOfPerquisites', 'PerquisitesValue'], k: ['perquisitesSec17_2', 'perquisites', 'sec17_2'], l: ['17(2)', 'value of perquisites'] });
       if (Number(s.salary.sec17_3) > 0)
-        specs.push({ id: 'sal-17-3', sch: 'salary', kind: 'number', label: 'Profits in Lieu u/s 17(3)', val: s.salary.sec17_3, dp: ['Salaries.ProfitsInLieuOfSalary'], k: ['profitsSec17_3', 'profitsInLieu', 'sec17_3'], l: ['17(3)', 'profits in lieu'] });
+        specs.push({ id: 'sal-17-3', sch: 'salary', kind: 'number', label: 'Profits in Lieu u/s 17(3)', val: s.salary.sec17_3, dp: ['Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.ProfitsInSalary', 'ProfitsInSalary', 'Salaries.ProfitsInLieuOfSalary'], k: ['profitsSec17_3', 'profitsInLieu', 'sec17_3'], l: ['17(3)', 'profits in lieu'] });
       if (Number(s.salary.hra10_13A) > 0)
         specs.push({ id: 'sal-hra-10-13a', sch: 'salary', kind: 'sec10', code: '10(13A)', label: 'HRA u/s 10(13A)', val: s.salary.hra10_13A, dp: ['AllwncExemptUs10Dtls.0.SalOthAmount', 'SalOthAmount', 'SalNatureDesc'], k: ['sec10_13A'], l: ['10(13a)'] });
       if (Number(s.salary.lta10_5) > 0)
         specs.push({ id: 'sal-lta-10-5', sch: 'salary', kind: 'sec10', code: '10(5)', label: 'LTA u/s 10(5)', val: s.salary.lta10_5, dp: ['AllwncExemptUs10Dtls.1.SalOthAmount', 'SalOthAmount', 'SalNatureDesc'], k: ['sec10_5'], l: ['10(5)'] });
       if (Number(s.salary.professionalTax16_iii) > 0)
-        specs.push({ id: 'sal-pt-16-iii', sch: 'salary', kind: 'number', label: 'Professional Tax u/s 16(iii)', val: s.salary.professionalTax16_iii, dp: ['ProfessionalTaxUs16iii', 'TaxOnEmployment'], k: ['profTax16_iii', 'professionalTax', 'sec16_iii'], l: ['16(iii)', 'professional tax'] });
+        specs.push({ id: 'sal-pt-16-iii', sch: 'salary', kind: 'number', label: 'Professional Tax u/s 16(iii)', val: s.salary.professionalTax16_iii, dp: ['Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.ProfessionalTaxUs16iii', 'ProfessionalTaxUs16iii', 'TaxOnEmployment'], k: ['profTax16_iii', 'professionalTax', 'sec16_iii'], l: ['16(iii)', 'professional tax'] });
     }
 
     if (s.houseProperty && s.houseProperty.active) {
       if (Number(s.houseProperty.grossRent) > 0)
-        specs.push({ id: 'hp-gross-rent', sch: 'houseProperty', kind: 'number', label: 'HP Gross Rent', val: s.houseProperty.grossRent, dp: ['PropertyDetails.0.GrossRentReceived', 'GrossRentReceived', 'GrossRent', 'AnnualOfLetableValue'], k: ['hpGrossRent', 'grossRentReceived'], l: ['annual value / gross rent', 'gross rent'] });
+        specs.push({ id: 'hp-gross-rent', sch: 'houseProperty', kind: 'number', label: 'HP Gross Rent', val: s.houseProperty.grossRent, dp: ['AnnualLetableValue', 'PropertyDetails.0.GrossRentReceived', 'GrossRentReceived', 'GrossRent', 'AnnualOfLetableValue'], k: ['hpGrossRent', 'grossRentReceived'], l: ['annual value / gross rent', 'gross rent'] });
       if (Number(s.houseProperty.municipalTaxes) > 0)
-        specs.push({ id: 'hp-muni-tax', sch: 'houseProperty', kind: 'number', label: 'Municipal Taxes', val: s.houseProperty.municipalTaxes, dp: ['PropertyDetails.0.TaxPaidlocalAuth', 'TaxPaidlocalAuth'], k: ['hpMunicipalTax', 'taxPaidLocalAuth'], l: ['municipal taxes', 'local authorities'] });
+        specs.push({ id: 'hp-muni-tax', sch: 'houseProperty', kind: 'number', label: 'Municipal Taxes', val: s.houseProperty.municipalTaxes, dp: ['LocalTaxes', 'PropertyDetails.0.TaxPaidlocalAuth', 'TaxPaidlocalAuth'], k: ['hpMunicipalTax', 'taxPaidLocalAuth'], l: ['municipal taxes', 'local authorities'] });
       if (Number(s.houseProperty.homeLoanInterest24b) > 0)
-        specs.push({ id: 'hp-24b', sch: 'houseProperty', kind: 'number', label: '24(b) Home Loan Interest', val: s.houseProperty.homeLoanInterest24b, dp: ['PropertyDetails.0.InterestPayable', 'InterestPayable'], k: ['hpInterest24b', 'interestPayable24b'], l: ['24(b)', 'interest payable on borrowed capital'] });
+        specs.push({ id: 'hp-24b', sch: 'houseProperty', kind: 'number', label: '24(b) Home Loan Interest', val: s.houseProperty.homeLoanInterest24b, dp: ['InterestUs24B', 'PropertyDetails.0.InterestPayable', 'InterestPayable'], k: ['hpInterest24b', 'interestPayable24b'], l: ['24(b)', 'interest payable on borrowed capital'] });
     }
 
     if (s.business && s.business.active) {
       if (Number(s.business.grossReceipts44ADA) > 0)
-        specs.push({ id: 'bp-44ada-gross', sch: 'business', kind: 'number', label: 'Gross Receipts u/s 44ADA', val: s.business.grossReceipts44ADA, dp: ['NatOfBus44ADA.GrsReceipt', 'PARTA_PL_Gr293.GrsReceipt', 'NatOfBus44ADA.GrsTrnovrBank44ADA', 'GrsTrnovrBank44ADA', 'RcptBank', 'GrsReceipt', 'GrossReceipts'], k: ['bpGrossReceipts44ADA', 'grossReceipts44ADA', 'totalGrossReceipts44ADA', 'grsTrnovrBank44ADA'], l: ['gross receipts', 'a/c payee cheque', 'electronic mode', '62(i)(a)'], neg: ['presumptive income', '50%', 'any other mode', '62(i)(b)', '44ad '] });
+        specs.push({ id: 'bp-44ada-gross', sch: 'business', kind: 'number', label: 'Gross Receipts u/s 44ADA', val: s.business.grossReceipts44ADA, dp: ['Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsReceipt', 'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTrnOverBank44ADA', 'GrsTrnOverBank44ADA', 'NatOfBus44ADA.GrsReceipt', 'PARTA_PL_Gr293.GrsReceipt', 'NatOfBus44ADA.GrsTrnovrBank44ADA', 'GrsTrnovrBank44ADA', 'RcptBank', 'GrsReceipt', 'GrossReceipts'], k: ['bpGrossReceipts44ADA', 'grossReceipts44ADA', 'totalGrossReceipts44ADA', 'grsTrnOverBank44ADA', 'grsTrnovrBank44ADA'], l: ['gross receipts', 'a/c payee cheque', 'electronic mode', '62(i)(a)'], neg: ['presumptive income', '50%', 'any other mode', '62(i)(b)', '44ad '] });
       if (Number(s.business.deemedProfit44ADA) > 0)
-        specs.push({ id: 'bp-44ada-profit', sch: 'business', kind: 'number', label: 'Presumptive Income u/s 44ADA', val: s.business.deemedProfit44ADA, dp: ['NatOfBus44ADA.PresumptiveInc44ADA', 'PresumptiveInc44ADA', 'TotPresumptiveInc44ADA'], k: ['bpDeemedProfit44ADA', 'deemedProfit44ADA', 'presumptiveIncome44ADA'], l: ['presumptive income', '62(ii)', '62ii', '50%'], neg: ['gross receipts', '44ad '] });
+        specs.push({ id: 'bp-44ada-profit', sch: 'business', kind: 'number', label: 'Presumptive Income u/s 44ADA', val: s.business.deemedProfit44ADA, dp: ['Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.TotPersumptiveInc44ADA', 'TotPersumptiveInc44ADA', 'NatOfBus44ADA.PresumptiveInc44ADA', 'PresumptiveInc44ADA', 'TotPresumptiveInc44ADA'], k: ['bpDeemedProfit44ADA', 'deemedProfit44ADA', 'presumptiveIncome44ADA', 'totPersumptiveInc44ADA'], l: ['presumptive income', '62(ii)', '62ii', '50%'], neg: ['gross receipts', '44ad '] });
       if (Number(s.business.digitalTurnover44AD) > 0)
-        specs.push({ id: 'bp-44ad-digital', sch: 'business', kind: 'number', label: '6% Digital Turnover 44AD', val: s.business.digitalTurnover44AD, dp: ['NatOfBus44AD.GrsTrnovrBank', 'PARTA_PL_Gr269.GrsTrnovrBank', 'GrsTrnovrBank'], k: ['bpDigitalTurnover44AD', 'digitalTurnover44AD', 'digitalReceipts44AD'], l: ['6% digital turnover 44ad', 'digital turnover u/s 44ad'] });
+        specs.push({ id: 'bp-44ad-digital', sch: 'business', kind: 'number', label: '6% Digital Turnover 44AD', val: s.business.digitalTurnover44AD, dp: ['Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverBank', 'GrsTrnOverBank', 'NatOfBus44AD.GrsTrnovrBank', 'PARTA_PL_Gr269.GrsTrnovrBank', 'GrsTrnovrBank'], k: ['bpDigitalTurnover44AD', 'digitalTurnover44AD', 'digitalReceipts44AD'], l: ['6% digital turnover 44ad', 'digital turnover u/s 44ad'] });
       if (Number(s.business.cashTurnover44AD) > 0)
-        specs.push({ id: 'bp-44ad-cash', sch: 'business', kind: 'number', label: '8% Other Turnover 44AD', val: s.business.cashTurnover44AD, dp: ['NatOfBus44AD.GrsTrnovrAnyOthMode', 'PARTA_PL_Gr269.GrsTrnovrAnyOthMode', 'GrsTrnovrAnyOthMode'], k: ['bpCashTurnover44AD', 'cashTurnover44AD', 'cashReceipts44AD'], l: ['8% other turnover 44ad', 'cash turnover u/s 44ad'] });
+        specs.push({ id: 'bp-44ad-cash', sch: 'business', kind: 'number', label: '8% Other Turnover 44AD', val: s.business.cashTurnover44AD, dp: ['Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverAnyOthMode', 'GrsTrnOverAnyOthMode', 'NatOfBus44AD.GrsTrnovrAnyOthMode', 'PARTA_PL_Gr269.GrsTrnovrAnyOthMode', 'GrsTrnovrAnyOthMode'], k: ['bpCashTurnover44AD', 'cashTurnover44AD', 'cashReceipts44AD'], l: ['8% other turnover 44ad', 'cash turnover u/s 44ad'] });
       if (Number(s.business.fnoNetProfit) !== 0)
         specs.push({ id: 'bp-fno', sch: 'business', kind: 'number', label: 'F&O / Non-Speculative Profit', val: s.business.fnoNetProfit, dp: ['BusinessIncOthThanSpec', 'BusinessIncOthThanSpec.NetPLBusOthThanSpec', 'NetPLBusOthThanSpec'], k: ['bpFnoNetProfit', 'fnoNetProfit', 'nonSpeculativeProfit'], l: ['f&o / non-speculative profit', 'non-speculative business', 'other than speculative', 'net profit or loss from business or profession'], neg: ['intraday', 'netplfromspecbus', 'speculativeinc'], forbidSpeculativeOnly: true });
       if (Number(s.business.intradaySpeculativeProfit) !== 0)
@@ -678,7 +679,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       if (Number(s.capitalGains.stcg111A) > 0)
         specs.push({ id: 'cg-111a', sch: 'capitalGains', kind: 'number', label: 'STCG u/s 111A (20%)', val: s.capitalGains.stcg111A, dp: ['ShortTermCapGainFor23.EquityMFonSTT', 'EquityMFonSTT', 'SaleOnOtherAssets'], k: ['cgStcg111A', 'stcg111A'], l: ['111a', 'short-term equity'] });
       if (Number(s.capitalGains.ltcg112A) > 0)
-        specs.push({ id: 'cg-112a', sch: 'capitalGains', kind: 'number', label: 'LTCG u/s 112A (12.5%)', val: s.capitalGains.ltcg112A, dp: ['LongTermCapGain23.SaleOfEquityShareUs112A', 'SaleOfEquityShareUs112A', 'Schedule112ADtls.0.FullValueConsd', 'Schedule112ADtls'], k: ['cgLtcg112A', 'ltcg112A'], l: ['112a', 'long-term equity'] });
+        specs.push({ id: 'cg-112a', sch: 'capitalGains', kind: 'number', label: 'LTCG u/s 112A (12.5%)', val: s.capitalGains.ltcg112A, dp: ['LTCG112A.TotSaleCnsdrn', 'LongTermCapGain23.SaleOfEquityShareUs112A', 'SaleOfEquityShareUs112A', 'Schedule112ADtls.0.FullValueConsd', 'Schedule112ADtls'], k: ['cgLtcg112A', 'ltcg112A'], l: ['112a', 'long-term equity'] });
       const other112 = Number(s.capitalGains.otherLtcg112 || 0) + Number(s.capitalGains.realEstateLtcg || 0);
       if (other112 > 0)
         specs.push({ id: 'cg-112-other', sch: 'capitalGains', kind: 'number', label: 'Other LTCG u/s 112', val: other112, dp: ['LongTermCapGain23.SaleofLandBuildDtls', 'SaleofLandBuildDtls', 'Proviso112Applicable'], k: ['cgOtherLtcg112', 'otherLtcg112'], l: ['other ltcg u/s 112', 'property / gold ltcg'] });
@@ -707,25 +708,25 @@ const CONTENT_SCRIPT_JS = `(() => {
 
     if (s.deductionsVIA && s.deductionsVIA.active) {
       if (Number(s.deductionsVIA.sec80C) > 0)
-        specs.push({ id: 'via-80c', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80C Investments', val: s.deductionsVIA.sec80C, dp: ['UsrDeductUndChapVIA.Section80C', 'Section80C'], k: ['ded80C', 'sec80C'], l: ['80c'] });
+        specs.push({ id: 'via-80c', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80C Investments', val: s.deductionsVIA.sec80C, dp: ['Total_Deductions.ScheduleVIA.Sec80C.UsrSection80C', 'UsrSection80C', 'UsrDeductUndChapVIA.Section80C', 'Section80C'], k: ['ded80C', 'sec80C'], l: ['80c'] });
       if (Number(s.deductionsVIA.sec80CCD1B) > 0)
-        specs.push({ id: 'via-80ccd1b', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80CCD(1B) NPS', val: s.deductionsVIA.sec80CCD1B, dp: ['UsrDeductUndChapVIA.Section80CCD1B', 'Section80CCD1B', 'PRANDtls'], k: ['ded80CCD1B', 'sec80CCD1B'], l: ['80ccd(1b)'] });
+        specs.push({ id: 'via-80ccd1b', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80CCD(1B) NPS', val: s.deductionsVIA.sec80CCD1B, dp: ['Total_Deductions.ScheduleVIA.Sec80CCD1B.UsrSection80CCD1B', 'UsrSection80CCD1B', 'UsrDeductUndChapVIA.Section80CCD1B', 'Section80CCD1B', 'PRANDtls'], k: ['ded80CCD1B', 'sec80CCD1B'], l: ['80ccd(1b)'] });
       if (Number(s.deductionsVIA.sec80CCD2) > 0)
-        specs.push({ id: 'via-80ccd2', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80CCD(2) Emp NPS', val: s.deductionsVIA.sec80CCD2, dp: ['UsrDeductUndChapVIA.Section80CCD2', 'Section80CCD2', 'Section80CCDEmployer'], k: ['ded80CCD2', 'sec80CCD2'], l: ['80ccd(2)'] });
+        specs.push({ id: 'via-80ccd2', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80CCD(2) Emp NPS', val: s.deductionsVIA.sec80CCD2, dp: ['Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer', 'UsrSection80CCDEmployer', 'UsrDeductUndChapVIA.Section80CCD2', 'Section80CCD2', 'Section80CCDEmployer'], k: ['ded80CCD2', 'sec80CCD2'], l: ['80ccd(2)'] });
       if (Number(s.deductionsVIA.sec80D) > 0)
-        specs.push({ id: 'via-80d', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80D Health', val: s.deductionsVIA.sec80D, dp: ['UsrDeductUndChapVIA.Section80D', 'Section80D', 'Sec80DSelfFamSrCtznHealth'], k: ['ded80D', 'sec80D'], l: ['80d'] });
+        specs.push({ id: 'via-80d', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80D Health', val: s.deductionsVIA.sec80D, dp: ['Total_Deductions.ScheduleVIA.Sec80D.Sec80DSelfFamSrCtznHealth.HlthInsPremSlfFam', 'HlthInsPremSlfFam', 'UsrDeductUndChapVIA.Section80D', 'Section80D', 'Sec80DSelfFamSrCtznHealth'], k: ['ded80D', 'sec80D'], l: ['80d'] });
       if (Number(s.deductionsVIA.sec80E) > 0)
-        specs.push({ id: 'via-80e', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80E Edu Loan', val: s.deductionsVIA.sec80E, dp: ['UsrDeductUndChapVIA.Section80E', 'Section80E', 'Schedule80EDtls'], k: ['ded80E', 'sec80E'], l: ['80e'] });
+        specs.push({ id: 'via-80e', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80E Edu Loan', val: s.deductionsVIA.sec80E, dp: ['Total_Deductions.ScheduleVIA.Sec80E.UsrSection80E', 'UsrSection80E', 'UsrDeductUndChapVIA.Section80E', 'Section80E', 'Schedule80EDtls'], k: ['ded80E', 'sec80E'], l: ['80e'] });
       if (Number(s.deductionsVIA.sec80TTA) > 0)
-        specs.push({ id: 'via-80tta', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80TTA Savings', val: s.deductionsVIA.sec80TTA, dp: ['UsrDeductUndChapVIA.Section80TTA', 'Section80TTA'], k: ['ded80TTA', 'sec80TTA'], l: ['80tta'] });
+        specs.push({ id: 'via-80tta', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80TTA Savings', val: s.deductionsVIA.sec80TTA, dp: ['Total_Deductions.ScheduleVIA.Sec80TTA.UsrSection80TTA', 'UsrSection80TTA', 'UsrDeductUndChapVIA.Section80TTA', 'Section80TTA'], k: ['ded80TTA', 'sec80TTA'], l: ['80tta'] });
       if (Number(s.deductionsVIA.sec80TTB) > 0)
-        specs.push({ id: 'via-80ttb', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80TTB Senior', val: s.deductionsVIA.sec80TTB, dp: ['UsrDeductUndChapVIA.Section80TTB', 'Section80TTB'], k: ['ded80TTB', 'sec80TTB'], l: ['80ttb'] });
+        specs.push({ id: 'via-80ttb', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80TTB Senior', val: s.deductionsVIA.sec80TTB, dp: ['Total_Deductions.ScheduleVIA.Sec80TTB.UsrSection80TTB', 'UsrSection80TTB', 'UsrDeductUndChapVIA.Section80TTB', 'Section80TTB'], k: ['ded80TTB', 'sec80TTB'], l: ['80ttb'] });
       if (Number(s.deductionsVIA.sec80G) > 0)
-        specs.push({ id: 'via-80g', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80G Donations', val: s.deductionsVIA.sec80G, dp: ['UsrDeductUndChapVIA.Section80G', 'Section80G'], k: ['ded80G', 'sec80G'], l: ['80g'] });
+        specs.push({ id: 'via-80g', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80G Donations', val: s.deductionsVIA.sec80G, dp: ['Total_Deductions.ScheduleVIA.Sec80G.UsrSection80G', 'UsrDeductUndChapVIA.Section80G', 'Section80G'], k: ['ded80G', 'sec80G'], l: ['80g'] });
       if (Number(s.deductionsVIA.sec80GG) > 0)
-        specs.push({ id: 'via-80gg', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80GG Rent', val: s.deductionsVIA.sec80GG, dp: ['UsrDeductUndChapVIA.Section80GG', 'Section80GG'], k: ['ded80GG', 'sec80GG'], l: ['80gg'] });
+        specs.push({ id: 'via-80gg', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80GG Rent', val: s.deductionsVIA.sec80GG, dp: ['Total_Deductions.ScheduleVIA.Sec80GG.UsrSection80GG', 'UsrSection80GG', 'UsrDeductUndChapVIA.Section80GG', 'Section80GG'], k: ['ded80GG', 'sec80GG'], l: ['80gg'] });
       if (Number(s.deductionsVIA.sec80U_DD) > 0)
-        specs.push({ id: 'via-80udd', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80U / 80DD', val: s.deductionsVIA.sec80U_DD, dp: ['UsrDeductUndChapVIA.Section80U', 'UsrDeductUndChapVIA.Section80DD'], k: ['ded80U', 'ded80DD', 'sec80U_DD'], l: ['80u', '80dd'] });
+        specs.push({ id: 'via-80udd', sch: 'deductionsVIA', kind: 'number', label: 'Sec 80U / 80DD', val: s.deductionsVIA.sec80U_DD, dp: ['Total_Deductions.ScheduleVIA.Sec80U.UsrSection80U', 'UsrSection80U', 'UsrDeductUndChapVIA.Section80U', 'UsrDeductUndChapVIA.Section80DD'], k: ['ded80U', 'ded80DD', 'sec80U_DD'], l: ['80u', '80dd'] });
     }
 
     if (s.taxesPaid && s.taxesPaid.active) {
@@ -1226,7 +1227,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     return resolveByRowClimber(scope, tier2Labels, negExclusions, rejectFn);
   }
 
-  // ---- v3.5.1 All-ITR Dual Engine (ITR-1/4 Sequential Waterfall + ITR-2/3 Schedule Matrix) ----
+  // ---- v3.6.1 Verified ITR-4 (3555.js) + All-ITR Dual Engine (Sequential Waterfall + Schedule Matrix) ----
   const SCHEDULE_ROOT_SELECTORS =
     'app-itr-online, app-schedules, app-schedulehp, app-schedulecgfor23, app-schedule112a, app-schedulevda, app-scheduleos, app-schedulevia, app-schedule80d, app-taxpaid, PARTA_PL, main';
   const SCHEDULE_ROUTE_ORDER = ['regime', 'salary', 'houseProperty', 'business', 'capitalGains', 'otherSources', 'deductionsVIA', 'taxesPaid'];
@@ -1443,11 +1444,29 @@ const CONTENT_SCRIPT_JS = `(() => {
     return !isSessionEnded();
   }
 
+  async function clickShowDetailsButtons(scope, waitMs) {
+    if (isSessionEnded() || autoPilotAbortRequested) return 0;
+    const root = scope || getScheduleRoot();
+    const isExpandChromeExcluded = (el) =>
+      Boolean(el && el.closest('app-header, app-navbar, app-footer, .modal:not(.show), #' + DOCK_HOST_ID));
+    const showBtns = Array.from(root.querySelectorAll('button.show-content')).filter((el) => {
+      if (isExpandChromeExcluded(el) || isBlacklistedAction(el) || !isElementVisible(el)) return false;
+      return /show\\s*details/i.test(normalize(el.textContent));
+    });
+    for (const btn of showBtns) {
+      if (isSessionEnded() || autoPilotAbortRequested) return showBtns.length;
+      dispatchFullClick(btn);
+      await sleep(120);
+    }
+    if (showBtns.length > 0) await sleep(waitMs || 550);
+    return showBtns.length;
+  }
+
   async function expandAllPanels() {
     if (isSessionEnded()) return;
     const scope = getScheduleRoot();
     const isExpandChromeExcluded = (el) =>
-      Boolean(el && el.closest('app-header, app-navbar, app-footer, .modal, #' + DOCK_HOST_ID));
+      Boolean(el && el.closest('app-header, app-navbar, app-footer, .modal:not(.show), #' + DOCK_HOST_ID));
     const expandLinks = Array.from(scope.querySelectorAll('a, button, span')).filter((el) => {
       if (isExpandChromeExcluded(el) || isBlacklistedAction(el) || !isElementVisible(el)) return false;
       return /^expand\\s+all$/i.test(normalize(el.textContent));
@@ -1460,6 +1479,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
       await sleep(500);
     }
+    await clickShowDetailsButtons(scope, 550);
     const headers = Array.from(
       scope.querySelectorAll('mat-expansion-panel:not(.mat-expanded) mat-expansion-panel-header, [aria-expanded="false"]'),
     ).filter((h) => !isExpandChromeExcluded(h) && !isBlacklistedAction(h) && isElementVisible(h));
@@ -2292,6 +2312,687 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
     }
     return false;
+  }
+
+  // ---- v3.6.1 Verified ITR-4 (3555.js) Exact Literal ID & Formula-Balance Helpers ----
+  function getLiteralInputById(id) {
+    if (!id) return null;
+    const el = document.getElementById(id);
+    if (el && el.tagName === 'INPUT') return el;
+    return null;
+  }
+
+  async function setLiteralIdValue(id, rawVal, statusKey, badgeLabel, onlyIfBlank) {
+    const el = getLiteralInputById(id);
+    if (!el || !isEditableInput(el)) return false;
+    if (onlyIfBlank && String(el.value || '').trim() !== '') return false;
+    const isNum = typeof rawVal === 'number' && Number.isFinite(rawVal);
+    const targetStr = isNum ? String(Math.round(rawVal)) : String(rawVal == null ? '' : rawVal);
+    lastUndoSnapshot.push({ el, kind: 'input', prev: el.value });
+    setReactiveInputValue(el, isNum ? Math.round(rawVal) : targetStr);
+    await sleep(55);
+    let verified = false;
+    if (isNum) {
+      const rb = parseNormalizedIntegerReadback(el.value);
+      verified = rb !== null && rb === Math.round(rawVal);
+    } else {
+      verified = String(el.value || '').trim().length > 0 || targetStr === '';
+    }
+    if (verified) {
+      decorate(el, 'verified', badgeLabel || ('FILLED: ' + (isNum ? formatINR(rawVal) : targetStr)));
+      if (statusKey) fieldStatusMap[statusKey] = 'verified';
+    }
+    return verified;
+  }
+
+  async function selectLiteralControlByPatterns(selectorList, patterns) {
+    const selectors = Array.isArray(selectorList) ? selectorList : [selectorList];
+    let targetEl = null;
+    for (const sel of selectors) {
+      const found = Array.from(document.querySelectorAll(sel)).find(
+        (el) => !isExcludedChrome(el) && isElementVisible(el) && !el.disabled,
+      );
+      if (found) {
+        targetEl = found;
+        break;
+      }
+    }
+    if (!targetEl) return false;
+    if (targetEl.tagName === 'SELECT') {
+      for (const pat of patterns || []) {
+        if (setReactiveSelectValue(targetEl, pat)) return true;
+      }
+      const firstValid = Array.from(targetEl.options).find((o) => {
+        const txt = normalize(o.textContent);
+        return String(o.value || '').trim() !== '' && txt && !/^(select|choose|--|please)/.test(txt);
+      });
+      if (firstValid) {
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')?.set;
+        if (setter) setter.call(targetEl, firstValid.value);
+        else targetEl.value = firstValid.value;
+        targetEl.dispatchEvent(new Event('input', { bubbles: true }));
+        targetEl.dispatchEvent(new Event('change', { bubbles: true }));
+        targetEl.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
+        return true;
+      }
+      return false;
+    }
+    const trigger = targetEl.matches('mat-select, [role="combobox"]')
+      ? targetEl
+      : targetEl.closest('mat-select, [role="combobox"]');
+    if (trigger) {
+      dispatchFullClick(trigger);
+      await sleep(220);
+      const opts = Array.from(
+        document.querySelectorAll('.cdk-overlay-container mat-option, .cdk-overlay-container [role="option"], [role="listbox"] [role="option"]'),
+      ).filter((o) => isElementVisible(o));
+      for (const pat of patterns || []) {
+        const needle = normalize(pat);
+        const hit = opts.find((o) => normalize(o.textContent).includes(needle));
+        if (hit) {
+          dispatchFullClick(hit);
+          await sleep(100);
+          return true;
+        }
+      }
+      const firstValid = opts.find((o) => {
+        const txt = normalize(o.textContent);
+        return txt && !/^(select|choose|--|please)/.test(txt);
+      });
+      if (firstValid) {
+        dispatchFullClick(firstValid);
+        await sleep(100);
+        return true;
+      }
+      return false;
+    }
+    return false;
+  }
+
+  function hasExistingNatOfBusRow(sectionKeywords, rowIdHints) {
+    for (const hint of rowIdHints || []) {
+      const editBtn = document.querySelector('[id*="' + hint + '"] .iconEdit, [id*="' + hint + '"] .iconEdit_d');
+      if (editBtn && isElementVisible(editBtn)) return true;
+      const rows = Array.from(document.querySelectorAll('[id*="' + hint + '"] tbody tr')).filter(
+        (tr) => normalize(tr.textContent).length > 3 && !/no\\s*records|no\\s*data/i.test(normalize(tr.textContent)),
+      );
+      if (rows.length > 0) return true;
+    }
+    const root = getScheduleRoot();
+    const blocks = Array.from(root.querySelectorAll('section, .card, mat-expansion-panel, div')).filter((el) => {
+      if (isExcludedChrome(el)) return false;
+      const t = normalize(el.textContent);
+      return (sectionKeywords || []).some((kw) => t.includes(normalize(kw))) && el.querySelector('table, .iconEdit, .iconEdit_d');
+    });
+    blocks.sort((a, b) => String(a.textContent || '').length - String(b.textContent || '').length);
+    const blk = blocks[0];
+    if (!blk) return false;
+    const iconEdits = Array.from(blk.querySelectorAll('.iconEdit, .iconEdit_d')).filter((e) => isElementVisible(e));
+    if (iconEdits.length > 0) return true;
+    const dataRows = Array.from(blk.querySelectorAll('tbody tr')).filter((tr) => {
+      const t = normalize(tr.textContent);
+      return t.length > 3 && !/no\\s*records|no\\s*data/i.test(t);
+    });
+    return dataRows.length > 0;
+  }
+
+  function findGtiSectionGateButton(titlePatterns) {
+    const root = getScheduleRoot();
+    const panels = Array.from(root.querySelectorAll('mat-expansion-panel, section, .card, .list-group-item, div')).filter((el) => {
+      if (isExcludedChrome(el)) return false;
+      const t = normalize(el.textContent);
+      if (t.length < 6 || t.length > 2200) return false;
+      return (titlePatterns || []).some((p) => p.test(t));
+    });
+    panels.sort((a, b) => String(a.textContent || '').length - String(b.textContent || '').length);
+    for (const p of panels) {
+      const gate = Array.from(
+        p.querySelectorAll('button, a, .iconEdit, .iconEdit_d, .addDetailsButton, .addDetailsButtonDark'),
+      ).find((b) => {
+        if (isBlacklistedAction(b) || !isActionButtonVisible(b)) return false;
+        const txt = normalize(b.textContent);
+        const cls = String(b.className || '');
+        if (/iconEdit|addDetailsButton/.test(cls)) return true;
+        return txt === 'add details' || txt === 'edit' || txt === 'edit details' || txt === 'provide details';
+      });
+      if (gate) return gate;
+    }
+    return null;
+  }
+
+  async function waitUntilPredicate(pred, maxWaitMs) {
+    const deadline = Date.now() + (maxWaitMs || 3500);
+    while (Date.now() < deadline && !autoPilotAbortRequested) {
+      if (isSessionEnded()) return false;
+      tryAutoConfirmSafeDialog();
+      if (!isPortalLoaderVisible() && pred()) return true;
+      await sleep(150);
+    }
+    return pred();
+  }
+
+  async function clickSubFormAddOrSaveAndWait(maxWaitMs, backPred) {
+    const root = getScheduleRoot();
+    const btns = Array.from(root.querySelectorAll('button')).filter(
+      (b) => !isBlacklistedAction(b) && isActionButtonVisible(b),
+    );
+    const saveBtn =
+      btns.find((b) => {
+        const t = normalize(b.textContent);
+        return t === 'add' || t === 'save' || t === 'save details' || t === 'save & continue';
+      }) || findSubFormSaveButton(root);
+    if (!saveBtn) return false;
+    const preHash = String(window.location.hash || '');
+    await clickVisibleButtonWithScroll(saveBtn, 600);
+    await waitForPortalIdle(maxWaitMs || 3000);
+    if (typeof backPred === 'function') {
+      await waitUntilPredicate(backPred, maxWaitMs || 3000);
+    } else {
+      await waitForSubFormSaveReturn(preHash, maxWaitMs || 3000);
+    }
+    await sleep(300);
+    return true;
+  }
+
+  async function fillItr4BusinessB1Exact(payload) {
+    if (isSessionEnded() || autoPilotAbortRequested) return 0;
+    const b = (payload && payload.schedules && payload.schedules.business) || {};
+    if (!b.active) return 0;
+    const isB1Mounted = () =>
+      Boolean(
+        document.querySelector('app-gross_total_income-income_from_bp') ||
+          document.getElementById('Gross_Total_Income.Income_From_BP_save') ||
+          /gross_total_income-income_from_bp/i.test(String(window.location.hash || '')),
+      );
+
+    // Step 1: Enter B1. Income from Business & Profession
+    if (!isB1Mounted()) {
+      const b1Gate = findGtiSectionGateButton([
+        /b1\\.?\\s*income\\s+from\\s+business/i,
+        /income\\s+from\\s+business\\s*(?:&|and)\\s*profession/i,
+      ]);
+      if (!b1Gate) return 0;
+      pushTelemetry('OPENING B1. INCOME FROM BUSINESS & PROFESSION...');
+      await clickVisibleButtonWithScroll(b1Gate, 500);
+      await waitForPortalIdle(3500);
+      const mounted = await waitUntilPredicate(isB1Mounted, 3500);
+      if (!mounted) return 0;
+      await sleep(350);
+    }
+
+    // Step 2: Click ALL visible button.show-content ("Show Details") gates so P44ADObject & P44ADAObject mount
+    await clickShowDetailsButtons(getScheduleRoot(), 550);
+
+    let verifiedCount = 0;
+    const adaGross = Math.round(Number(b.grossReceipts44ADA || 0));
+    const adaProfit = Math.round(Number(b.deemedProfit44ADA || 0));
+    const adDigital = Math.round(Number(b.digitalTurnover44AD || 0));
+    const adCash = Math.round(Number(b.cashTurnover44AD || 0));
+    const profileUpper = String((payload && payload.profileName) || 'SELF').toUpperCase();
+
+    // Step 3: 44ADA Mandatory Business Name/Code + Exact Formula-Balanced Inputs
+    if (adaGross > 0) {
+      const adaAddBtn = document.getElementById(
+        'Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA_add_another',
+      );
+      if (
+        !hasExistingNatOfBusRow(['natofbus44ada', '44ada'], ['NatOfBus44ADA', 'P44ADAObject']) &&
+        adaAddBtn &&
+        isActionButtonVisible(adaAddBtn)
+      ) {
+        pushTelemetry('ADDING 44ADA NATURE OF BUSINESS...');
+        await clickVisibleButtonWithScroll(adaAddBtn, 450);
+        await waitUntilPredicate(
+          () =>
+            Boolean(
+              document.querySelector('input[id$="NatOfBus44ADA.NameOfBusiness"], input[name$="NameOfBusiness"]') ||
+                /natofbus44ada/i.test(String(window.location.hash || '')),
+            ),
+          2500,
+        );
+        const nameEl = document.querySelector(
+          'input[id$="NatOfBus44ADA.NameOfBusiness"], input[name$="NameOfBusiness"]',
+        );
+        if (nameEl && isEditableInput(nameEl)) {
+          setReactiveInputValue(nameEl, profileUpper + ' CONSULTANCY');
+          await sleep(60);
+        }
+        await selectLiteralControlByPatterns(
+          ['[id$="NatOfBus44ADA.CodeADA"]', '[name$="CodeADA"]', 'mat-select', 'select'],
+          ['14001', '16019', 'software', 'consultancy', 'professional', 'computer'],
+        );
+        const descEl = document.querySelector(
+          'input[id$="NatOfBus44ADA.Description"], input[name$="Description"]',
+        );
+        if (descEl && isEditableInput(descEl)) {
+          setReactiveInputValue(descEl, 'Professional Consultancy');
+          await sleep(60);
+        }
+        await clickSubFormAddOrSaveAndWait(3000, isB1Mounted);
+        await clickShowDetailsButtons(getScheduleRoot(), 500);
+      }
+
+      if (
+        await setLiteralIdValue(
+          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsReceipt',
+          adaGross,
+          'bp-44ada-gross',
+          '44ADA GROSS: ' + formatINR(adaGross),
+        )
+      )
+        verifiedCount++;
+      if (
+        await setLiteralIdValue(
+          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTrnOverBank44ADA',
+          adaGross,
+          'bp-44ada-gross',
+          '44ADA BANK: ' + formatINR(adaGross),
+        )
+      )
+        verifiedCount++;
+      if (
+        await setLiteralIdValue(
+          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTotalTrnOverInCash44ADA',
+          0,
+          '',
+          '44ADA CASH: ₹0',
+        )
+      )
+        verifiedCount++;
+      if (
+        await setLiteralIdValue(
+          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTrnOverAnyOthMode44ADA',
+          0,
+          '',
+          '44ADA OTHER: ₹0',
+        )
+      )
+        verifiedCount++;
+      if (
+        await setLiteralIdValue(
+          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.TotPersumptiveInc44ADA',
+          adaProfit,
+          'bp-44ada-profit',
+          '44ADA PROFIT: ' + formatINR(adaProfit),
+        )
+      )
+        verifiedCount++;
+    }
+
+    // Step 4: 44AD Mandatory Business Name/Code + Exact Formula-Balanced Inputs
+    if (adDigital + adCash > 0) {
+      const adAddBtn = document.getElementById(
+        'Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD_add_another',
+      );
+      if (
+        !hasExistingNatOfBusRow(['natofbus44ad', '44ad'], ['NatOfBus44AD', 'P44ADObject']) &&
+        adAddBtn &&
+        isActionButtonVisible(adAddBtn)
+      ) {
+        pushTelemetry('ADDING 44AD NATURE OF BUSINESS...');
+        await clickVisibleButtonWithScroll(adAddBtn, 450);
+        await waitUntilPredicate(
+          () =>
+            Boolean(
+              document.querySelector('input[id$="NatOfBus44AD.NameOfBusiness"], input[name$="NameOfBusiness"]') ||
+                /natofbus44ad/i.test(String(window.location.hash || '')),
+            ),
+          2500,
+        );
+        const nameEl = document.querySelector(
+          'input[id$="NatOfBus44AD.NameOfBusiness"], input[name$="NameOfBusiness"]',
+        );
+        if (nameEl && isEditableInput(nameEl)) {
+          setReactiveInputValue(nameEl, profileUpper + ' ENTERPRISES');
+          await sleep(60);
+        }
+        await selectLiteralControlByPatterns(
+          ['[id$="NatOfBus44AD.CodeAD"]', '[name$="CodeAD"]', 'mat-select', 'select'],
+          ['09001', '09002', 'trade', 'retail', 'service', 'business'],
+        );
+        const descEl = document.querySelector(
+          'input[id$="NatOfBus44AD.Description"], input[name$="Description"]',
+        );
+        if (descEl && isEditableInput(descEl)) {
+          setReactiveInputValue(descEl, 'Business Trade / Services');
+          await sleep(60);
+        }
+        await clickSubFormAddOrSaveAndWait(3000, isB1Mounted);
+        await clickShowDetailsButtons(getScheduleRoot(), 500);
+      }
+
+      const adTotal = adDigital + adCash;
+      if (
+        await setLiteralIdValue(
+          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTotalTrnOver',
+          adTotal,
+          '',
+          '44AD TOTAL: ' + formatINR(adTotal),
+        )
+      )
+        verifiedCount++;
+      if (
+        await setLiteralIdValue(
+          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverBank',
+          adDigital,
+          'bp-44ad-digital',
+          '44AD BANK: ' + formatINR(adDigital),
+        )
+      )
+        verifiedCount++;
+      if (
+        await setLiteralIdValue(
+          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTotalTrnOverInCash',
+          0,
+          '',
+          '44AD CASH: ₹0',
+        )
+      )
+        verifiedCount++;
+      if (
+        await setLiteralIdValue(
+          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverAnyOthMode',
+          adCash,
+          'bp-44ad-cash',
+          '44AD OTHER: ' + formatINR(adCash),
+        )
+      )
+        verifiedCount++;
+      if (
+        await setLiteralIdValue(
+          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp2.PersumptiveInc44AD6Per',
+          Math.round(adDigital * 0.06),
+          '',
+          '44AD 6%: ' + formatINR(Math.round(adDigital * 0.06)),
+        )
+      )
+        verifiedCount++;
+      if (
+        await setLiteralIdValue(
+          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp2.PersumptiveInc44AD8Per',
+          Math.round(adCash * 0.08),
+          '',
+          '44AD 8%: ' + formatINR(Math.round(adCash * 0.08)),
+        )
+      )
+        verifiedCount++;
+    }
+
+    // Step 5: Commit B1 via exact Income_From_BP_save button
+    if (autoSaveSubCards && verifiedCount > 0) {
+      const bpSave = document.getElementById('Gross_Total_Income.Income_From_BP_save');
+      if (bpSave && isActionButtonVisible(bpSave)) {
+        pushTelemetry('COMMITTING B1 (INCOME_FROM_BP_SAVE)...');
+        await clickVisibleButtonWithScroll(bpSave, 600);
+        await waitForPortalIdle(4000);
+        await waitUntilPredicate(
+          () => !/gross_total_income-income_from_bp/i.test(String(window.location.hash || '')) && !document.getElementById('Gross_Total_Income.Income_From_BP_save'),
+          4000,
+        );
+        await sleep(300);
+      }
+    }
+    return verifiedCount;
+  }
+
+  async function fillItr4SalaryExact(payload) {
+    if (isSessionEnded() || autoPilotAbortRequested) return 0;
+    const sal = (payload && payload.schedules && payload.schedules.salary) || {};
+    if (!sal.active) return 0;
+    const isSalMounted = () =>
+      Boolean(
+        document.getElementById('Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.DtlsSalUsSec171') ||
+          document.getElementById('GrossSalary') ||
+          /gross_total_income-income_from_salary/i.test(String(window.location.hash || '')),
+      );
+    let opened = false;
+    if (!isSalMounted()) {
+      const salGate = findGtiSectionGateButton([/income\\s+from\\s+salary/i, /salaries/i]);
+      if (!salGate) return 0;
+      await clickVisibleButtonWithScroll(salGate, 450);
+      await waitForPortalIdle(3500);
+      opened = await waitUntilPredicate(isSalMounted, 3500);
+      if (!opened) return 0;
+    }
+    let cnt = 0;
+    if (Number(sal.sec17_1) > 0) {
+      if (
+        (await setLiteralIdValue('Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.DtlsSalUsSec171', sal.sec17_1, 'sal-17-1')) ||
+        (await setLiteralIdValue('GrossSalary', sal.sec17_1, 'sal-17-1'))
+      )
+        cnt++;
+    }
+    if (Number(sal.sec17_2) > 0) {
+      if (
+        (await setLiteralIdValue('Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.PerquisitesValue', sal.sec17_2, 'sal-17-2')) ||
+        (await setLiteralIdValue('PerquisitesValue', sal.sec17_2, 'sal-17-2'))
+      )
+        cnt++;
+    }
+    if (Number(sal.sec17_3) > 0) {
+      if (
+        (await setLiteralIdValue('Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.ProfitsInSalary', sal.sec17_3, 'sal-17-3')) ||
+        (await setLiteralIdValue('ProfitsInSalary', sal.sec17_3, 'sal-17-3'))
+      )
+        cnt++;
+    }
+    if (Number(sal.professionalTax16_iii) > 0) {
+      if (
+        (await setLiteralIdValue('Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.ProfessionalTaxUs16iii', sal.professionalTax16_iii, 'sal-pt-16-iii')) ||
+        (await setLiteralIdValue('ProfessionalTaxUs16iii', sal.professionalTax16_iii, 'sal-pt-16-iii'))
+      )
+        cnt++;
+    }
+    const exemptItems = [
+      { amt: Number(sal.hra10_13A || 0), code: '10(13A)' },
+      { amt: Number(sal.lta10_5 || 0), code: '10(5)' },
+    ].filter((x) => x.amt > 0);
+    for (const ex of exemptItems) {
+      const natureOk = await selectLiteralControlByPatterns(
+        ['[id*="AllwncExemptUs10Dtls"][id$="SalNatureDesc"]', '[name$="SalNatureDesc"]'],
+        [ex.code],
+      );
+      const amtEl = document.querySelector('input[id*="AllwncExemptUs10Dtls"][id$="SalOthAmount"], input[name$="SalOthAmount"]');
+      if (natureOk && amtEl && isEditableInput(amtEl)) {
+        setReactiveInputValue(amtEl, Math.round(ex.amt));
+        await sleep(60);
+        cnt++;
+      }
+    }
+    if (autoSaveSubCards && (cnt > 0 || opened)) {
+      await clickSubFormAddOrSaveAndWait(3500, () => !/income_from_salary/i.test(String(window.location.hash || '')));
+    }
+    return cnt;
+  }
+
+  async function fillItr4HousePropertyExact(payload) {
+    if (isSessionEnded() || autoPilotAbortRequested) return 0;
+    const hp = (payload && payload.schedules && payload.schedules.houseProperty) || {};
+    if (!hp.active) return 0;
+    const isHpMounted = () =>
+      Boolean(
+        document.getElementById('AnnualLetableValue') ||
+          document.getElementById('InterestUs24B') ||
+          document.querySelector('[id$="AnnualLetableValue"], [id$="InterestUs24B"]'),
+      );
+    let opened = false;
+    if (!isHpMounted()) {
+      const hpGate = findGtiSectionGateButton([/income\\s+from\\s+house\\s+property/i, /house\\s+property/i]);
+      if (!hpGate) return 0;
+      await clickVisibleButtonWithScroll(hpGate, 450);
+      await waitForPortalIdle(3500);
+      opened = await waitUntilPredicate(isHpMounted, 3500);
+      if (!opened) return 0;
+    }
+    await selectLiteralControlByPatterns(
+      ['[id$="IfLetOut"]', '[name$="IfLetOut"]'],
+      Number(hp.grossRent) > 0 ? ['let out', 'l'] : ['self occupied', 's'],
+    );
+    let cnt = 0;
+    const fillEnd = async (suffix, val, statusKey) => {
+      if (!(Number(val) > 0)) return false;
+      const el = document.querySelector('input[id$="' + suffix + '"], input[name$="' + suffix + '"]');
+      if (!el || !isEditableInput(el)) return false;
+      lastUndoSnapshot.push({ el, kind: 'input', prev: el.value });
+      setReactiveInputValue(el, Math.round(Number(val)));
+      await sleep(55);
+      if (parseNormalizedIntegerReadback(el.value) === Math.round(Number(val))) {
+        decorate(el, 'verified', 'FILLED: ' + formatINR(val));
+        if (statusKey) fieldStatusMap[statusKey] = 'verified';
+        return true;
+      }
+      return false;
+    };
+    if (await fillEnd('AnnualLetableValue', hp.grossRent, 'hp-gross-rent')) cnt++;
+    if (await fillEnd('LocalTaxes', hp.municipalTaxes, 'hp-muni-tax')) cnt++;
+    if (await fillEnd('InterestUs24B', hp.homeLoanInterest24b, 'hp-24b')) cnt++;
+    if (autoSaveSubCards && (cnt > 0 || opened)) {
+      await clickSubFormAddOrSaveAndWait(3500);
+    }
+    return cnt;
+  }
+
+  async function fillItr4OtherSourcesExact(payload) {
+    if (isSessionEnded() || autoPilotAbortRequested) return 0;
+    const os = (payload && payload.schedules && payload.schedules.otherSources) || {};
+    if (!os.active) return 0;
+    const items = [
+      { val: Number(os.savingsInterest || 0), desc: ['savings', 'sav'], key: 'os-savings' },
+      { val: Number(os.depositInterest || 0), desc: ['deposit', 'fd', 'interest'], key: 'os-deposit' },
+      { val: Number(os.dividends || 0), desc: ['dividend', 'div'], key: 'os-dividends' },
+      { val: Number(os.familyPension || 0), desc: ['family pension', 'pension'], key: 'os-family-pension' },
+    ].filter((x) => x.val > 0);
+    if (items.length === 0) return 0;
+    const hasOsFields = () =>
+      Boolean(
+        document.querySelector('[id*="OthersIncDtlsOthSrc"], [name*="OthSrcOthAmount"], [id*="DividendInc.DateRange"]'),
+      );
+    if (!hasOsFields()) {
+      const osGate = findGtiSectionGateButton([/income\\s+from\\s+other\\s+sources/i, /other\\s+sources/i]);
+      if (!osGate) return 0;
+      await clickVisibleButtonWithScroll(osGate, 450);
+      await waitForPortalIdle(3500);
+      await waitUntilPredicate(hasOsFields, 3000);
+    }
+    let cnt = 0;
+    for (const it of items) {
+      const natEl = await selectLiteralControlByPatterns(
+        ['[id*="OthersIncDtlsOthSrc"][id$="OthSrcNatureDesc"]', '[name$="OthSrcNatureDesc"]'],
+        it.desc,
+      );
+      const amtEl = document.querySelector(
+        'input[id*="OthersIncDtlsOthSrc"][id$="OthSrcOthAmount"], input[name$="OthSrcOthAmount"]',
+      );
+      if (natEl && amtEl && isEditableInput(amtEl)) {
+        lastUndoSnapshot.push({ el: amtEl, kind: 'input', prev: amtEl.value });
+        setReactiveInputValue(amtEl, Math.round(it.val));
+        await sleep(55);
+        decorate(amtEl, 'verified', 'FILLED: ' + formatINR(it.val));
+        fieldStatusMap[it.key] = 'verified';
+        cnt++;
+        break;
+      }
+    }
+    if (Number(os.dividends || 0) > 0) {
+      const divInput = document.querySelector('input[id*="DividendInc.DateRange"], input[name*="DividendInc.DateRange"]');
+      if (divInput && isEditableInput(divInput)) {
+        setReactiveInputValue(divInput, Math.round(Number(os.dividends)));
+        await sleep(55);
+        cnt++;
+      }
+    }
+    if (autoSaveSubCards && cnt > 0) {
+      await clickSubFormAddOrSaveAndWait(3500);
+    }
+    return cnt;
+  }
+
+  async function fillItr4DeiFinancialParticularsExact() {
+    if (isSessionEnded() || autoPilotAbortRequested) return 0;
+    const targetIds = [
+      'Disclosure_Exempt_Income.FinanclPartclrOfBusiness.SundryCreditors',
+      'Disclosure_Exempt_Income.FinanclPartclrOfBusiness.Inventories',
+      'Disclosure_Exempt_Income.FinanclPartclrOfBusiness.SundryDebtors',
+      'Disclosure_Exempt_Income.FinanclPartclrOfBusiness.CashInHand',
+    ];
+    const isDeiMounted = () =>
+      Boolean(
+        /disclosure_exempt_income-financlpartclrofbusiness/i.test(String(window.location.hash || '')) ||
+          targetIds.some((id) => document.getElementById(id)),
+      );
+    if (!isDeiMounted()) {
+      const finGate = findGtiSectionGateButton([/financlpartclrofbusiness/i, /financial\\s+particulars/i]);
+      if (finGate) {
+        await clickVisibleButtonWithScroll(finGate, 450);
+        await waitForPortalIdle(3500);
+        await waitUntilPredicate(isDeiMounted, 3500);
+      }
+    }
+    let filled = 0;
+    for (const id of targetIds) {
+      if (await setLiteralIdValue(id, '0', '', 'ZERO-FILLED: ₹0', true)) filled++;
+    }
+    if (filled > 0 && autoSaveSubCards) {
+      await clickSubFormAddOrSaveAndWait(
+        4000,
+        () => !/financlpartclrofbusiness/i.test(String(window.location.hash || '')),
+      );
+    }
+    return filled;
+  }
+
+  async function fillItr4Ltcg112AExact(payload) {
+    if (isSessionEnded() || autoPilotAbortRequested) return 0;
+    const cg = (payload && payload.schedules && payload.schedules.capitalGains) || {};
+    const ltcg = Math.round(Number(cg.ltcg112A || 0));
+    if (!(ltcg > 0)) return 0;
+    let cnt = 0;
+    if (await setLiteralIdValue('LTCG112A.TotSaleCnsdrn', ltcg, 'cg-112a', '112A SALE: ' + formatINR(ltcg))) cnt++;
+    if (await setLiteralIdValue('LTCG112A.TotCstAcqisn', '0', '', '112A COST: ₹0')) cnt++;
+    return cnt;
+  }
+
+  async function fillItr4TotalDeductionsExact(payload) {
+    if (isSessionEnded() || autoPilotAbortRequested) return 0;
+    const d = (payload && payload.schedules && payload.schedules.deductionsVIA) || {};
+    if (!d.active) return 0;
+    const mapping = [
+      { key: 'sec80C', panel: 'Sec80C', val: Number(d.sec80C || 0), id: 'Total_Deductions.ScheduleVIA.Sec80C.UsrSection80C', status: 'via-80c' },
+      { key: 'sec80CCD1B', panel: 'Sec80CCD1B', val: Number(d.sec80CCD1B || 0), id: 'Total_Deductions.ScheduleVIA.Sec80CCD1B.UsrSection80CCD1B', status: 'via-80ccd1b' },
+      { key: 'sec80CCD2', panel: 'Sec80CCD2', val: Number(d.sec80CCD2 || 0), id: 'Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer', status: 'via-80ccd2' },
+      { key: 'sec80D', panel: 'Sec80D', val: Number(d.sec80D || 0), id: 'Total_Deductions.ScheduleVIA.Sec80D.Sec80DSelfFamSrCtznHealth.HlthInsPremSlfFam', status: 'via-80d' },
+      { key: 'sec80E', panel: 'Sec80E', val: Number(d.sec80E || 0), id: 'Total_Deductions.ScheduleVIA.Sec80E.UsrSection80E', status: 'via-80e' },
+      { key: 'sec80TTA', panel: 'Sec80TTA', val: Number(d.sec80TTA || 0), id: 'Total_Deductions.ScheduleVIA.Sec80TTA.UsrSection80TTA', status: 'via-80tta' },
+      { key: 'sec80TTB', panel: 'Sec80TTB', val: Number(d.sec80TTB || 0), id: 'Total_Deductions.ScheduleVIA.Sec80TTB.UsrSection80TTB', status: 'via-80ttb' },
+      { key: 'sec80GG', panel: 'Sec80GG', val: Number(d.sec80GG || 0), id: 'Total_Deductions.ScheduleVIA.Sec80GG.UsrSection80GG', status: 'via-80gg' },
+      { key: 'sec80U_DD', panel: 'Sec80U', val: Number(d.sec80U_DD || 0), id: 'Total_Deductions.ScheduleVIA.Sec80U.UsrSection80U', status: 'via-80udd' },
+    ].filter((m) => m.val > 0);
+    let totalFilled = 0;
+    for (const m of mapping) {
+      if (isSessionEnded() || autoPilotAbortRequested) break;
+      let target = getLiteralInputById(m.id);
+      if (!target) {
+        const panelGate =
+          document.querySelector('[onclick*="Total_Deductions.ScheduleVIA.' + m.panel + '"]') ||
+          findGtiSectionGateButton([new RegExp(m.panel.replace('Sec', ''), 'i')]);
+        if (panelGate && isActionButtonVisible(panelGate)) {
+          await clickVisibleButtonWithScroll(panelGate, 400);
+          await waitForPortalIdle(3000);
+          await waitUntilPredicate(() => Boolean(getLiteralInputById(m.id)), 2500);
+          target = getLiteralInputById(m.id);
+        }
+      }
+      if (target && isEditableInput(target)) {
+        const ok = await setLiteralIdValue(m.id, m.val, m.status, m.panel + ': ' + formatINR(m.val));
+        if (ok) {
+          totalFilled++;
+          if (autoSaveSubCards) {
+            await clickSubFormAddOrSaveAndWait(3000, () => !getLiteralInputById(m.id));
+          }
+        }
+      }
+    }
+    return totalFilled;
   }
 
   async function ensureNatureOfBusiness(scope, payload, customCodes, customTradeName) {
@@ -3223,42 +3924,85 @@ const CONTENT_SCRIPT_JS = `(() => {
 
     if (step.kind === 'waterfall-confirm-only') {
       await waitForScheduleReady(4500);
+      const s = (payload && payload.schedules) || {};
+      const onDei =
+        /disclosure_exempt_income/i.test(String(window.location.hash || '')) ||
+        normalize((getScheduleRoot().textContent || '')).includes('disclosure exempt income') ||
+        Boolean(document.querySelector('[id*="FinanclPartclrOfBusiness"]'));
+      if (onDei && s.business && s.business.active) {
+        let deiFilled = await fillItr4DeiFinancialParticularsExact();
+        if (deiFilled === 0) {
+          await expandAllPanels();
+          deiFilled = await fillFinancialParticularsZeros(getScheduleRoot());
+        }
+        if (autoSaveSubCards) await returnToSummarySafely(getScheduleRoot());
+        return deiFilled;
+      }
       if (autoSaveSubCards) await returnToSummarySafely(getScheduleRoot());
       return 0;
     }
 
     if (step.kind === 'waterfall-gti') {
       let gtiFilled = 0;
+      let businessVerified = 0;
       await waitForScheduleReady(4500);
       await trySkipQuestionsWizard(getScheduleRoot());
       await expandAllPanels();
       const s = (payload && payload.schedules) || {};
-      if (s.business && s.business.active && Number(s.business.grossReceipts44ADA || 0) > 0) {
-        const isItr4 = String((payload && payload.itrForm) || '').toUpperCase().includes('4');
-        const natChanged = await ensureNatureOfBusiness(
-          getScheduleRoot(),
-          payload,
-          ['14001', '16019', 'software', 'consultancy', 'professional', 'computer'],
-          isItr4
-            ? String((payload && payload.profileName) || 'SELF').toUpperCase() + ' CONSULTANCY'
-            : String((payload && payload.profileName) || 'SELF'),
-        );
-        const adaFilled = await fill44AdaDigitalSplit(
-          getScheduleRoot(),
-          Number(s.business.grossReceipts44ADA || 0),
-          Number(s.business.deemedProfit44ADA || 0),
-        );
-        gtiFilled += adaFilled;
-        if ((natChanged || adaFilled > 0) && autoSaveSubCards) {
-          await clickSafeSubFormSaveButton(getScheduleRoot());
+      const isItr4 = String((payload && payload.itrForm) || '').toUpperCase().includes('4');
+
+      if (s.business && s.business.active) {
+        businessVerified += await fillItr4BusinessB1Exact(payload);
+        if (businessVerified === 0 && Number(s.business.grossReceipts44ADA || 0) > 0) {
+          const natChanged = await ensureNatureOfBusiness(
+            getScheduleRoot(),
+            payload,
+            ['14001', '16019', 'software', 'consultancy', 'professional', 'computer'],
+            isItr4
+              ? String((payload && payload.profileName) || 'SELF').toUpperCase() + ' CONSULTANCY'
+              : String((payload && payload.profileName) || 'SELF'),
+          );
+          const adaFilled = await fill44AdaDigitalSplit(
+            getScheduleRoot(),
+            Number(s.business.grossReceipts44ADA || 0),
+            Number(s.business.deemedProfit44ADA || 0),
+          );
+          businessVerified += adaFilled;
+          if ((natChanged || adaFilled > 0) && autoSaveSubCards) {
+            await clickSafeSubFormSaveButton(getScheduleRoot());
+          }
         }
+        gtiFilled += businessVerified;
       }
+
+      if (s.salary && s.salary.active) {
+        gtiFilled += await fillItr4SalaryExact(payload);
+      }
+      if (s.houseProperty && s.houseProperty.active) {
+        gtiFilled += await fillItr4HousePropertyExact(payload);
+      }
+      if (s.otherSources && s.otherSources.active) {
+        gtiFilled += await fillItr4OtherSourcesExact(payload);
+      }
+
       const resGti = await fillCurrentScheduleWithSubCards(payload, 'gtiConsolidated', autoSaveSubCards, false);
       gtiFilled += Number((resGti && resGti.verifiedCount) || 0);
       if (s.business && s.business.active) {
         await expandAllPanels();
         gtiFilled += await fillFinancialParticularsZeros(getScheduleRoot());
       }
+
+      // HARD CONFIRM GUARD: never confirm Gross Total Income with ₹0 business income when business is active
+      if (s.business && s.business.active && businessVerified === 0) {
+        dockAlertAmber = true;
+        autoPilotAbortRequested = true;
+        isStepExecuting = false;
+        clearPendingTimer();
+        writeQueueState(null);
+        pushTelemetry('PAUSED: BUSINESS ACTIVE BUT 0 B1 INPUTS VERIFIED — REVIEW BEFORE CONFIRMING GTI');
+        return gtiFilled;
+      }
+
       if (autoSaveSubCards) await returnToSummarySafely(getScheduleRoot());
       return gtiFilled;
     }
@@ -3269,16 +4013,19 @@ const CONTENT_SCRIPT_JS = `(() => {
       await expandAllPanels();
       const cg = (payload && payload.schedules && payload.schedules.capitalGains) || {};
       if (Number(cg.ltcg112A || 0) > 0) {
-        const res112 = await fillCurrentScheduleWithSubCards(payload, 'capitalGains', autoSaveSubCards, false);
-        cnt112 += Number((res112 && res112.verifiedCount) || 0);
+        cnt112 += await fillItr4Ltcg112AExact(payload);
+        if (cnt112 === 0) {
+          const res112 = await fillCurrentScheduleWithSubCards(payload, 'capitalGains', autoSaveSubCards, false);
+          cnt112 += Number((res112 && res112.verifiedCount) || 0);
+        }
         if (cnt112 === 0) {
           await ensure112APost2018(getScheduleRoot());
           cnt112 += await fillSaleCostPair(
             getScheduleRoot(),
             Number(cg.ltcg112A || 0),
             0,
-            { id: 'cg-112a-sale', dp: ['Schedule112ADtls.0.FullValueConsd', 'FullValueConsd', 'SaleValue'], k: ['fullValueConsd', 'cgLtcg112A'], l: ['full value of consideration', 'sale price'] },
-            { id: 'cg-112a-cost', dp: ['Schedule112ADtls.0.CostAcqWithoutIndex', 'CostAcqWithoutIndex', 'CostOfAcquisition'], k: ['costAcqWithoutIndex', 'costOfAcquisition'], l: ['cost of acquisition', 'purchase price'] },
+            { id: 'cg-112a-sale', dp: ['LTCG112A.TotSaleCnsdrn', 'Schedule112ADtls.0.FullValueConsd', 'FullValueConsd', 'SaleValue'], k: ['fullValueConsd', 'cgLtcg112A'], l: ['full value of consideration', 'sale price'] },
+            { id: 'cg-112a-cost', dp: ['LTCG112A.TotCstAcqisn', 'Schedule112ADtls.0.CostAcqWithoutIndex', 'CostAcqWithoutIndex', 'CostOfAcquisition'], k: ['costAcqWithoutIndex', 'costOfAcquisition'], l: ['cost of acquisition', 'purchase price'] },
           );
           if (cnt112 > 0 && autoSaveSubCards) {
             await clickSafeSubFormSaveButton(getScheduleRoot());
@@ -3293,8 +4040,13 @@ const CONTENT_SCRIPT_JS = `(() => {
       await waitForScheduleReady(4500);
       await trySkipQuestionsWizard(getScheduleRoot());
       await expandAllPanels();
-      const resDed = await fillCurrentScheduleWithSubCards(payload, 'deductionsVIA', autoSaveSubCards, autoSaveSubCards);
-      return Number((resDed && resDed.verifiedCount) || 0);
+      let dedCount = await fillItr4TotalDeductionsExact(payload);
+      if (dedCount === 0) {
+        const resDed = await fillCurrentScheduleWithSubCards(payload, 'deductionsVIA', autoSaveSubCards, false);
+        dedCount = Number((resDed && resDed.verifiedCount) || 0);
+      }
+      if (autoSaveSubCards) await returnToSummarySafely(getScheduleRoot());
+      return dedCount;
     }
 
     if (step.kind === 'waterfall-taxpaid') {
@@ -3348,6 +4100,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     if (!verifyPayload(payload)) return { ok: false, running: false, error: 'PAYLOAD SIGNATURE OR CHECKSUM INVALID.' };
     activePayload = payload;
     autoPilotAbortRequested = false;
+    dockAlertAmber = false;
 
     let q = readQueueState();
     if (!q || !q.active || !Array.isArray(q.steps) || q.steps.length === 0) {
@@ -3545,7 +4298,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     hdr.className = 'hdr';
     const title = document.createElement('div');
     title.className = 'brand';
-    title.textContent = 'TAX CALC. AUTO-PILOT V3.5.1';
+    title.textContent = 'TAX CALC. AUTO-PILOT V3.6.1';
     const hdrBtns = document.createElement('div');
     hdrBtns.className = 'hdr-btns';
     const minBtn = document.createElement('button');
@@ -3673,6 +4426,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       undoBtn.textContent = 'UNDO';
       undoBtn.addEventListener('click', () => {
         runUndo();
+        dockAlertAmber = false;
         lastSummaryBanner = 'REVERTED LAST AUTOFILL CLEANLY.';
         renderShadowDock();
       });
@@ -3690,7 +4444,7 @@ const CONTENT_SCRIPT_JS = `(() => {
         body.appendChild(arm);
       } else if (lastSummaryBanner) {
         const banner = document.createElement('div');
-        banner.className = 'banner';
+        banner.className = dockAlertAmber ? 'arm' : 'banner';
         banner.textContent = String(lastSummaryBanner).toUpperCase();
         body.appendChild(banner);
       }
@@ -3968,6 +4722,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     } catch {
       // Extension context may be invalidated during reload
     }
+    dockAlertAmber = false;
     lastSummaryBanner = 'Payload synced: ' + data.profileName + ' · ' + data.itrForm;
     renderShadowDock();
   });
@@ -3986,6 +4741,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     }
     if (msg.type === 'TAX_CALC_UNDO') {
       runUndo();
+      dockAlertAmber = false;
       lastSummaryBanner = 'LAST AUTOFILL REVERTED CLEANLY.';
       renderShadowDock();
       sendResponse({ ok: true, summary: lastSummaryBanner });
@@ -4039,8 +4795,8 @@ const CONTENT_SCRIPT_JS = `(() => {
           lastObservedRouteKey = findActiveScheduleKeyFromRoute();
           lastSummaryBanner =
             lastObservedRouteKey === 'summary'
-              ? 'ON RETURN SUMMARY · READY V3.5.1 — CLICK AUTO-FILL ACTIVE SCHEDULES.'
-              : 'READY V3.5.1 — CLICK AUTO-FILL ACTIVE SCHEDULES ON RETURN SUMMARY.';
+              ? 'ON RETURN SUMMARY · READY V3.6.1 — CLICK AUTO-FILL ACTIVE SCHEDULES.'
+              : 'READY V3.6.1 — CLICK AUTO-FILL ACTIVE SCHEDULES ON RETURN SUMMARY.';
           renderShadowDock();
         }
       }
@@ -4058,10 +4814,11 @@ const CONTENT_SCRIPT_JS = `(() => {
           activePayload = changes[STORAGE_KEY].newValue;
           if (checkPortalSecurityAbort()) return;
           lastObservedRouteKey = findActiveScheduleKeyFromRoute();
+          dockAlertAmber = false;
           lastSummaryBanner =
             lastObservedRouteKey === 'summary'
-              ? 'ON RETURN SUMMARY · PAYLOAD SYNCED (V3.5.1).'
-              : 'PAYLOAD SYNCED LIVE (V3.5.1) — READY.';
+              ? 'ON RETURN SUMMARY · PAYLOAD SYNCED (V3.6.1).'
+              : 'PAYLOAD SYNCED LIVE (V3.6.1) — READY.';
           renderShadowDock();
         }
       });
@@ -4071,7 +4828,7 @@ const CONTENT_SCRIPT_JS = `(() => {
 `;
 
 const README_INSTALL_TXT = `====================================================================
-TAX CALC. — PORTAL AUTOFILL BRIDGE V3.5.1 (CHROME / EDGE MANIFEST V3)
+TAX CALC. — PORTAL AUTOFILL BRIDGE V3.6.1 (CHROME / EDGE MANIFEST V3)
 Tax Year 2026-27 (Income Tax Act, 2025)
 100% Local · Zero Network Requests · Zero Telemetry
 ====================================================================
@@ -4092,17 +4849,17 @@ Tax Year 2026-27 (Income Tax Act, 2025)
      manifest.json.
    - Pin "TAX CALC. Portal Autofill Bridge" to your browser toolbar.
 
-WHAT'S NEW IN V3.5.1 (ALL-ITR DUAL ENGINE: WATERFALL + MATRIX):
-- DUAL RETURN-SUMMARY ENGINE: Detects ITR-1/ITR-4 Sequential Waterfall
-  (Personal Info -> Gross Total Income -> Exempt Income -> LTCG 112A ->
-  Total Deductions -> Tax Paid -> Total Tax Liability) vs ITR-2/ITR-3
-  Schedule Matrix automatically.
-- ITR-4 44ADA DIGITAL SPLIT: Targets GrsTrnovrBank44ADA / electronic
-  receipts when total Gross Receipts is read-only and zero-fills Any Other Mode.
-- MANDATORY E11-E25 ZERO-FILL: Auto-fills empty Sundry Creditors, Debtors,
-  Stock-in-trade, and Cash Balance with 0 so Gross Total Income confirms cleanly.
-- VISIBLE-ONLY CONFIRM/SAVE & SKIP QUESTIONS: Ignores hidden navbar/footer
-  modal Confirm buttons and auto-bypasses Q&A wizards.
+WHAT'S NEW IN V3.6.1 (VERIFIED ITR-4 3555.JS EXACT DOM ID AUTO-PILOT):
+- EXACT B1. INCOME FROM BUSINESS & PROFESSION CHOREOGRAPHY: Opens B1,
+  clicks all visible button.show-content ("Show Details") gates, adds
+  missing NatOfBus44ADA/NatOfBus44AD rows, fills sum-balanced literal
+  PersumptiveInc44ADA & PersumptiveInc44AD IDs, and commits Income_From_BP_save.
+- HARD GTI CONFIRM GUARD: Pauses Auto-Pilot with an amber dock alert if
+  business is active but 0 B1 inputs were verified instead of confirming ₹0.
+- EXACT ITR-4 SALARY, HP, OS, DEI, LTCG112A & TOTAL DEDUCTIONS IDs:
+  Zero-fills the 4 mandatory FinanclPartclrOfBusiness fields (SundryCreditors,
+  Inventories, SundryDebtors, CashInHand), LTCG112A.TotSaleCnsdrn, and
+  ScheduleVIA UsrSection80* literal IDs.
 - ZERO URL/HASH MUTATION & isSessionEnded() KILL-SWITCH: Preserved intact.
 
 PRIVACY & SECURITY:
