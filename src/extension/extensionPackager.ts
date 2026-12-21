@@ -26,6 +26,8 @@ const MANIFEST_JSON = JSON.stringify(
       'https://*.incometax.gov.in/*',
       'https://eportal.incometax.gov.in/*',
       'http://localhost:*/*',
+      'http://127.0.0.1:*/*',
+      'https://*.run.app/*',
       'https://*.vercel.app/*',
     ],
     action: {
@@ -38,6 +40,8 @@ const MANIFEST_JSON = JSON.stringify(
           'https://*.incometax.gov.in/*',
           'https://eportal.incometax.gov.in/*',
           'http://localhost:*/*',
+          'http://127.0.0.1:*/*',
+          'https://*.run.app/*',
           'https://*.vercel.app/*',
         ],
         js: ['contentScript.js'],
@@ -245,6 +249,14 @@ const POPUP_HTML = `<!doctype html>
         <div class="stat-label">ACTIVE SCHEDULES</div>
         <div class="stat-val" id="val-schedules">0 ACTIVE</div>
       </div>
+      <div>
+        <div class="stat-label">CONFIRMED EMPTY</div>
+        <div class="stat-val" id="val-empty-confirmed">0</div>
+      </div>
+      <div>
+        <div class="stat-label">ORACLE CHECK</div>
+        <div class="stat-val" id="val-oracle">READY</div>
+      </div>
     </div>
   </div>
 
@@ -275,6 +287,8 @@ const POPUP_JS = `(() => {
   const elItr = document.getElementById('val-itr');
   const elRegime = document.getElementById('val-regime');
   const elSchedules = document.getElementById('val-schedules');
+  const elEmptyConfirmed = document.getElementById('val-empty-confirmed');
+  const elOracle = document.getElementById('val-oracle');
   const elStatus = document.getElementById('status-box');
 
   const btnSyncTab = document.getElementById('btn-sync-tab');
@@ -312,16 +326,23 @@ const POPUP_JS = `(() => {
   }
 
   function computeChecksum(payload) {
-    const canonical = JSON.stringify({
+    const canonicalObj = {
       magic: payload.magic,
       version: payload.version,
       profileName: payload.profileName,
       itrForm: payload.itrForm,
-      regime: payload.regime,
-      optingOutNewRegime: payload.optingOutNewRegime,
-      activeScheduleCount: payload.activeScheduleCount,
-      schedules: payload.schedules,
-    });
+    };
+    if (payload.formCode) canonicalObj.formCode = payload.formCode;
+    canonicalObj.regime = payload.regime;
+    canonicalObj.optingOutNewRegime = payload.optingOutNewRegime;
+    canonicalObj.activeScheduleCount = payload.activeScheduleCount;
+    if (payload.scheduleDirectives) canonicalObj.scheduleDirectives = payload.scheduleDirectives;
+    if (payload.oracleAssertions) canonicalObj.oracleAssertions = payload.oracleAssertions;
+    if (payload.employerRows) canonicalObj.employerRows = payload.employerRows;
+    if (payload.propertyRows) canonicalObj.propertyRows = payload.propertyRows;
+    if (payload.deduction80DBuckets) canonicalObj.deduction80DBuckets = payload.deduction80DBuckets;
+    canonicalObj.schedules = payload.schedules;
+    const canonical = JSON.stringify(canonicalObj);
     let fnv = 0x811c9dc5;
     let djb = 5381;
     for (let i = 0; i < canonical.length; i++) {
@@ -479,7 +500,26 @@ const POPUP_JS = `(() => {
             popupAutoPilotRunning = response.running;
             updateAutoPilotButton();
           }
-          setStatus(response.summary || 'COMPLETED.', 'ok');
+          if (elEmptyConfirmed && typeof response.confirmedEmptySchedules === 'number') {
+            elEmptyConfirmed.textContent = String(response.confirmedEmptySchedules);
+          }
+          if (elOracle && response.oracleSummary && typeof response.oracleSummary.checked === 'number') {
+            elOracle.textContent =
+              response.oracleSummary.checked > 0
+                ? response.oracleSummary.matched + '/' + response.oracleSummary.checked + ' OK'
+                : 'READY';
+          }
+          const extra = [];
+          if (typeof response.verifiedCount === 'number') {
+            extra.push('VERIFIED: ' + response.verifiedCount);
+          }
+          if (typeof response.confirmedEmptySchedules === 'number') {
+            extra.push('CONFIRMED EMPTY SCHEDULES: ' + response.confirmedEmptySchedules);
+          }
+          setStatus(
+            (response.summary || 'COMPLETED.') + (extra.length ? ' · ' + extra.join(' · ') : ''),
+            'ok',
+          );
         },
       );
     });
@@ -567,6 +607,207 @@ const CONTENT_SCRIPT_JS = `(() => {
   let autoPilotAbortRequested = false;
   let autoPilotLog = [];
   let pendingResumeTimer = null;
+  let confirmedEmptySchedulesCount = 0;
+  let lastVerifiedOnScreenCount = 0;
+  let lastOracleSummary = { checked: 0, matched: 0, mismatched: 0 };
+
+  const READONLY_FORMULA_SUFFIXES = [
+    'NetSalary',
+    'DeductionUnderSection16ia',
+    'CostOfGoodsPrdcd',
+    'OpngInvntryTotal',
+    'ClsngStckTotal',
+    'GrossProfitFrmBusProf',
+    'TotScheduleCGFor23',
+    'TotalChapVIADeductions',
+    'GrossTotalIncome',
+    'RefundDue',
+    'IntOnBorwCap',
+    'TotalInterestUs24B',
+  ];
+  const READONLY_FORMULA_KEYS = [
+    'ScheduleS.NetSalary',
+    'ScheduleS.DeductionUnderSection16ia',
+    'ManufacturingAccount.CostOfGoodsPrdcd',
+    'ManufacturingAccount.OpeningInventory.OpngInvntryTotal',
+    'ManufacturingAccount.ClosingStock.ClsngStckTotal',
+    'TradingAccount.GrossProfitFrmBusProf',
+    'ScheduleCGFor23.TotScheduleCGFor23',
+    'ScheduleVIA.DeductUndChapVIA.TotalChapVIADeductions',
+    'PartB_TI.GrossTotalIncome',
+    'PartB_TTI.Refund.RefundDue',
+    'ScheduleHP.PropertyDetails.Rentdetails.IntOnBorwCap',
+    'ScheduleHP.PropertyDetails.Rentdetails.TotalInterestUs24B',
+  ];
+  const REPEATABLE_ADD_GATE_DOM_IDS = {
+    salaryMulti: 'ScheduleS.Salaries_add_lbl',
+    sec10: 'ScheduleS.AllwncExemptUs10.AllwncExemptUs10Dtls_add_lbl',
+    houseProperty: 'ScheduleHP.PropertyDetails_add_lbl',
+    bus44AD: 'PARTA_PL.NatOfBus44AD_add_lbl',
+    bus44ADA: 'PARTA_PL.NatOfBus44ADA_add_lbl',
+    cg112A: 'Schedule112A.Schedule112ADtls_add_lbl',
+    cgVda: 'ScheduleVDA.ScheduleVDADtls_add_lbl',
+    d80Self: 'Schedule80D.Sec80DSelfFamSrCtznHealth.Sec80DSelfFamHIDtls.Sch80DInsDtls_add_lbl',
+    d80SelfSr: 'Schedule80D.Sec80DSelfFamSrCtznHealth.Sec80DSelfFamSrCtznHIDtls.Sch80DInsDtls_add_lbl',
+    d80Parents: 'Schedule80D.Sec80DSelfFamSrCtznHealth.Sec80DParentsHIDtls.Sch80DInsDtls_add_lbl',
+    d80ParentsSr: 'Schedule80D.Sec80DSelfFamSrCtznHealth.Sec80DParentsSrCtznHIDtls.Sch80DInsDtls_add_lbl',
+    tds1: 'ScheduleTDS1.TDSonSalary_add_lbl',
+    tds2: 'ScheduleTDS2.TDSOthThanSalaryDtls_add_lbl',
+    scheduleIT: 'ScheduleIT.TaxPayment_add_lbl',
+  };
+
+  function isReadonlyFormulaElement(el) {
+    if (!el) return true;
+    if (el.readOnly || el.disabled) return true;
+    const attrs = [
+      el.getAttribute('name') || '',
+      el.getAttribute('formcontrolname') || '',
+      el.getAttribute('id') || '',
+    ];
+    return attrs.some((rawAttr) => {
+      const attr = String(rawAttr || '').trim().toLowerCase();
+      if (!attr) return false;
+      if (READONLY_FORMULA_KEYS.some((k) => {
+        const kl = k.toLowerCase();
+        return attr === kl || attr.endsWith('.' + kl);
+      })) return true;
+      return READONLY_FORMULA_SUFFIXES.some((suf) => {
+        const sl = suf.toLowerCase();
+        return attr === sl || attr.endsWith('.' + sl) || attr.endsWith(sl);
+      });
+    });
+  }
+
+  async function clickGateAndWait(gateDomId, targetQuery, timeoutMs) {
+    const waitMs = typeof timeoutMs === 'number' ? timeoutMs : 1200;
+    const checkTarget = () => {
+      if (typeof targetQuery === 'function') return targetQuery();
+      if (!targetQuery) return null;
+      try {
+        return document.querySelector(targetQuery);
+      } catch {
+        return null;
+      }
+    };
+    const existing = checkTarget();
+    if (existing) return existing;
+
+    const escaped = String(gateDomId || '').replace(/"/g, '\\\\"');
+    let gateBtn =
+      (gateDomId ? document.getElementById(gateDomId) : null) ||
+      (gateDomId ? document.querySelector('[data-itd-gate="' + escaped + '"]') : null);
+    if (!gateBtn) {
+      const root = typeof getScheduleRoot === 'function' ? getScheduleRoot() : document;
+      gateBtn = Array.from(root.querySelectorAll('button, a')).find((btn) => {
+        const txt = normalize(btn.textContent);
+        return (txt.startsWith('+ add') || txt === 'add another' || txt === 'add details') && !UNSAFE_BUTTON_WORDS.test(txt);
+      }) || null;
+    }
+    if (!gateBtn) return null;
+
+    if (typeof dispatchFullClick === 'function') dispatchFullClick(gateBtn);
+    else gateBtn.click();
+
+    return new Promise((resolve) => {
+      const immediate = checkTarget();
+      if (immediate) return resolve(immediate);
+      let done = false;
+      const obs = new MutationObserver(() => {
+        if (done) return;
+        const found = checkTarget();
+        if (found) {
+          done = true;
+          obs.disconnect();
+          resolve(found);
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+      setTimeout(() => {
+        if (done) return;
+        done = true;
+        obs.disconnect();
+        resolve(checkTarget());
+      }, waitMs);
+    });
+  }
+
+  function verifyOracleAssertions(payload, scope) {
+    const assertions = payload && payload.oracleAssertions;
+    if (!assertions || typeof assertions !== 'object') {
+      lastOracleSummary = { checked: 0, matched: 0, mismatched: 0 };
+      return lastOracleSummary;
+    }
+    const root = scope || document;
+    const allInputs = Array.from(root.querySelectorAll('input'));
+    let checked = 0;
+    let matched = 0;
+    let mismatched = 0;
+    Object.keys(assertions).forEach((oracleKey) => {
+      const expected = Math.round(Number(assertions[oracleKey]) || 0);
+      const kl = oracleKey.toLowerCase();
+      const hit = allInputs.find((el) => {
+        const id = String(el.getAttribute('id') || '').toLowerCase().trim();
+        const nm = String(el.getAttribute('name') || '').toLowerCase().trim();
+        const fc = String(el.getAttribute('formcontrolname') || '').toLowerCase().trim();
+        return id === kl || nm === kl || fc === kl || id.endsWith('.' + kl) || nm.endsWith('.' + kl);
+      });
+      if (!hit) return;
+      const readVal = parseNormalizedIntegerReadback(hit.value);
+      if (readVal === null) return;
+      checked++;
+      if (Math.abs(readVal - expected) <= 1) {
+        matched++;
+      } else {
+        mismatched++;
+        if (typeof pushTelemetry === 'function') {
+          pushTelemetry('ORACLE DIFF ' + oracleKey + ': EXPECTED ' + expected + ' GOT ' + readVal);
+        }
+      }
+    });
+    lastOracleSummary = { checked, matched, mismatched };
+    return lastOracleSummary;
+  }
+
+  async function parseZeroInitAndConfirmEmptySchedule(dir, scope, dryRun) {
+    const root = scope || (typeof getScheduleRoot === 'function' ? getScheduleRoot() : document);
+    const label = String((dir && (dir.itdScheduleName || dir.scheduleKey)) || 'SCHEDULE').toUpperCase();
+    const editableInputs = Array.from(root.querySelectorAll('input')).filter(
+      (el) =>
+        isEditableInput(el) &&
+        el.type !== 'radio' &&
+        el.type !== 'checkbox' &&
+        !isReadonlyFormulaElement(el),
+    );
+    let zeroFilled = 0;
+    for (const input of editableInputs) {
+      if (String(input.value || '').trim() !== '') continue;
+      if (!dryRun) {
+        lastUndoSnapshot.push({ el: input, kind: 'input', prev: input.value });
+        setReactiveInputValue(input, '0');
+        decorate(input, 'verified', 'FILLED: ₹0');
+      } else {
+        decorate(input, 'dry-run', 'PREVIEW: ₹0');
+      }
+      zeroFilled++;
+    }
+    const confirmBtn =
+      root.querySelector('[data-itd-action="confirm-schedule"]') ||
+      Array.from(root.querySelectorAll('button')).find((btn) => {
+        const rawTxt = String(btn.textContent || '');
+        if (!/^\\s*(confirm|save)\\s*$/i.test(rawTxt)) return false;
+        if (UNSAFE_BUTTON_WORDS.test(rawTxt)) return false;
+        return typeof isActionButtonVisible === 'function' ? isActionButtonVisible(btn) : true;
+      });
+    if (!dryRun && confirmBtn) {
+      if (typeof dispatchFullClick === 'function') dispatchFullClick(confirmBtn);
+      else confirmBtn.click();
+      confirmedEmptySchedulesCount++;
+      await sleep(400);
+    }
+    const msg = 'Empty Schedule Parsed & Confirmed: ' + label + (zeroFilled > 0 ? ' (' + zeroFilled + ' ZERO-INIT)' : '');
+    if (typeof pushTelemetry === 'function') pushTelemetry(msg);
+    return { zeroFilled, confirmed: Boolean(!dryRun && confirmBtn), message: msg };
+  }
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -588,16 +829,23 @@ const CONTENT_SCRIPT_JS = `(() => {
   }
 
   function computeChecksum(payload) {
-    const canonical = JSON.stringify({
+    const canonicalObj = {
       magic: payload.magic,
       version: payload.version,
       profileName: payload.profileName,
       itrForm: payload.itrForm,
-      regime: payload.regime,
-      optingOutNewRegime: payload.optingOutNewRegime,
-      activeScheduleCount: payload.activeScheduleCount,
-      schedules: payload.schedules,
-    });
+    };
+    if (payload.formCode) canonicalObj.formCode = payload.formCode;
+    canonicalObj.regime = payload.regime;
+    canonicalObj.optingOutNewRegime = payload.optingOutNewRegime;
+    canonicalObj.activeScheduleCount = payload.activeScheduleCount;
+    if (payload.scheduleDirectives) canonicalObj.scheduleDirectives = payload.scheduleDirectives;
+    if (payload.oracleAssertions) canonicalObj.oracleAssertions = payload.oracleAssertions;
+    if (payload.employerRows) canonicalObj.employerRows = payload.employerRows;
+    if (payload.propertyRows) canonicalObj.propertyRows = payload.propertyRows;
+    if (payload.deduction80DBuckets) canonicalObj.deduction80DBuckets = payload.deduction80DBuckets;
+    canonicalObj.schedules = payload.schedules;
+    const canonical = JSON.stringify(canonicalObj);
     let fnv = 0x811c9dc5;
     let djb = 5381;
     for (let i = 0; i < canonical.length; i++) {
@@ -747,6 +995,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     if (!el || el.tagName !== 'INPUT') return false;
     if (el.disabled || el.readOnly || el.type === 'hidden') return false;
     if (el.type === 'radio' || el.type === 'checkbox') return true;
+    if (isReadonlyFormulaElement(el)) return false;
     const st = window.getComputedStyle(el);
     return st.display !== 'none' && st.visibility !== 'hidden';
   }
@@ -768,6 +1017,7 @@ const CONTENT_SCRIPT_JS = `(() => {
   }
 
   function setReactiveInputValue(el, rawValue) {
+    if (!el || el.readOnly || el.disabled || isReadonlyFormulaElement(el)) return;
     if (typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
@@ -3208,16 +3458,23 @@ const CONTENT_SCRIPT_JS = `(() => {
   async function fillSchedule80DExact(payload) {
     if (isSessionEnded() || autoPilotAbortRequested) return 0;
     const d = (payload && payload.schedules && payload.schedules.deductionsVIA) || {};
+    const buckets = payload && payload.deduction80DBuckets;
     const amt = Math.round(Number(d.sec80D || 0));
     if (!(amt > 0)) return 0;
+    const selfIsSenior = Boolean(buckets && buckets.selfIsSenior);
+    const parentsIsSenior = Boolean(buckets && buckets.parentsIsSenior);
     await selectLiteralControlByPatterns(
       ['[id$="SeniorCitizenFlag"]', '[name$="SeniorCitizenFlag"]'],
-      ['no', 'n'],
+      selfIsSenior ? ['yes', 'y'] : ['no', 'n'],
     );
     await selectLiteralControlByPatterns(
       ['[id$="ParentsSeniorCitizenFlag"]', '[name$="ParentsSeniorCitizenFlag"]'],
-      ['not claiming', 'no', 'n'],
+      parentsIsSenior ? ['yes', 'y'] : buckets && Number(buckets.parentsAmount || 0) > 0 ? ['no', 'n'] : ['not claiming', 'no', 'n'],
     );
+    const selfGateId = selfIsSenior
+      ? REPEATABLE_ADD_GATE_DOM_IDS.d80SelfSr
+      : REPEATABLE_ADD_GATE_DOM_IDS.d80Self;
+    await clickGateAndWait(selfGateId, 'input[id*="HealthInsAmt"], input[name*="HealthInsAmt"]', 900);
     let filled = 0;
     if (
       (await setLiteralIdValue('Total_Deductions.ScheduleVIA.Sec80D.Sec80DSelfFamSrCtznHealth.HlthInsPremSlfFam', amt, 'via-80d', '80D: ' + formatINR(amt))) ||
@@ -3226,6 +3483,12 @@ const CONTENT_SCRIPT_JS = `(() => {
     ) {
       filled++;
       if (autoSaveSubCards) await clickSubFormAddOrSaveAndWait(3000);
+    }
+    if (buckets && Number(buckets.parentsAmount || 0) > 0) {
+      const parentsGateId = parentsIsSenior
+        ? REPEATABLE_ADD_GATE_DOM_IDS.d80ParentsSr
+        : REPEATABLE_ADD_GATE_DOM_IDS.d80Parents;
+      await clickGateAndWait(parentsGateId, 'input[id*="Parents"][id*="HealthIns"], input[id*="HlthInsPremParents"]', 900);
     }
     return filled;
   }
@@ -4286,6 +4549,32 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
     }
 
+    // G2. Active-Empty Schedules (parse, zero-initialize blank inputs, and confirm so none stay Pending)
+    if (payload && Array.isArray(payload.scheduleDirectives)) {
+      const emptyTileMap = {
+        manufacturing: ['manufacturing account', 'part a - manufacturing'],
+        trading: ['trading account', 'part a - trading'],
+        otherInfo43B: ['part a - oi', 'part a-oi', 'other information'],
+        balanceSheet: ['parta bs', 'part a bs', 'balance sheet'],
+        scheduleVDA: ['schedule vda', 'virtual digital asset'],
+      };
+      payload.scheduleDirectives.forEach((dir) => {
+        if (dir.mode !== 'active-empty') return;
+        const kw = emptyTileMap[dir.scheduleKey];
+        if (!kw) return;
+        if (plan.some((p) => p.routeHint === dir.angularRoute)) return;
+        plan.push({
+          id: 'empty-' + dir.scheduleKey,
+          label: dir.itdScheduleName + ' (Confirm Empty)',
+          scheduleKey: dir.scheduleKey,
+          itdScheduleName: dir.itdScheduleName,
+          routeHint: dir.angularRoute,
+          tileKeywords: kw,
+          kind: 'empty-schedule-confirm',
+        });
+      });
+    }
+
     // H. Mandatory Computation Roll-Up Confirmation Chain (CYLA -> BFLA -> CFL -> SI -> Part B - TI -> Tax Paid -> Part B - TTI)
     plan.push({
       id: 'rollup-cyla',
@@ -4420,10 +4709,23 @@ const CONTENT_SCRIPT_JS = `(() => {
       return bsCount;
     }
 
+    if (step.kind === 'empty-schedule-confirm') {
+      await waitForScheduleReady(4500);
+      await expandAllPanels();
+      await parseZeroInitAndConfirmEmptySchedule(
+        { scheduleKey: step.scheduleKey, itdScheduleName: step.itdScheduleName || step.label },
+        getScheduleRoot(),
+        false,
+      );
+      if (autoSaveSubCards) await returnToSummarySafely(getScheduleRoot());
+      return 0;
+    }
+
     if (step.kind === 'via-80c-tile') {
       await waitForScheduleReady(4500);
       await expandAllPanels();
       const cFilled = await fillSchedule80CExact(payload);
+      verifyOracleAssertions(payload, getScheduleRoot());
       if (autoSaveSubCards) await returnToSummarySafely(getScheduleRoot());
       return cFilled;
     }
@@ -4589,6 +4891,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       autoSaveSubCards,
       shouldConfirmAfter,
     );
+    verifyOracleAssertions(payload, getScheduleRoot());
     return Number((res && res.verifiedCount) || 0);
   }
 
@@ -4876,6 +5179,20 @@ const CONTENT_SCRIPT_JS = `(() => {
       routeMeta.textContent = formatRouteContextLabel(findActiveScheduleKeyFromRoute());
       body.appendChild(routeMeta);
 
+      const oracleMeta = document.createElement('div');
+      oracleMeta.className = 'meta';
+      oracleMeta.style.color = lastOracleSummary.mismatched > 0 ? '#fbbf24' : '#cbd5e1';
+      oracleMeta.textContent =
+        'CONFIRMED EMPTY SCHEDULES: ' +
+        confirmedEmptySchedulesCount +
+        ' · VERIFIED: ' +
+        lastVerifiedOnScreenCount +
+        ' · ORACLE CHECK: ' +
+        (lastOracleSummary.checked > 0
+          ? lastOracleSummary.matched + '/' + lastOracleSummary.checked
+          : 'READY');
+      body.appendChild(oracleMeta);
+
       const actions = document.createElement('div');
       actions.className = 'actions';
       const qState = readQueueState();
@@ -5031,6 +5348,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     let queuedOtherScreens = 0;
     let errors = 0;
     let actionNeeded = 0;
+    confirmedEmptySchedulesCount = 0;
 
     for (const spec of specs) {
       const { scope, schedulePresent } = await ensureScheduleExpanded(spec.sch);
@@ -5150,8 +5468,26 @@ const CONTENT_SCRIPT_JS = `(() => {
       const targetNum = Math.round(Number(spec.val));
       const targetStr = String(targetNum);
       const rejectFn = spec.forbidSpeculativeOnly ? isSpeculativeOnlyContext : null;
-      const input = resolveInput(scope, spec.k, spec.l, spec.dp, spec.id, spec.neg, rejectFn);
-      if (!input) {
+      let input = resolveInput(scope, spec.k, spec.l, spec.dp, spec.id, spec.neg, rejectFn);
+      if (!input && !dryRun) {
+        const specGateMap = {
+          'bp-44ada-gross': REPEATABLE_ADD_GATE_DOM_IDS.bus44ADA,
+          'bp-44ada-profit': REPEATABLE_ADD_GATE_DOM_IDS.bus44ADA,
+          'bp-44ad-digital': REPEATABLE_ADD_GATE_DOM_IDS.bus44AD,
+          'bp-44ad-cash': REPEATABLE_ADD_GATE_DOM_IDS.bus44AD,
+          'cg-112a': REPEATABLE_ADD_GATE_DOM_IDS.cg112A,
+          'cg-vda': REPEATABLE_ADD_GATE_DOM_IDS.cgVda,
+          'tp-tds-sal': REPEATABLE_ADD_GATE_DOM_IDS.tds1,
+          'tp-tds-oth': REPEATABLE_ADD_GATE_DOM_IDS.tds2,
+          'tp-adv': REPEATABLE_ADD_GATE_DOM_IDS.scheduleIT,
+        };
+        const gateId = specGateMap[spec.id];
+        if (gateId) {
+          await clickGateAndWait(gateId, () => resolveInput(scope, spec.k, spec.l, spec.dp, spec.id, spec.neg, rejectFn), 1200);
+          input = resolveInput(scope, spec.k, spec.l, spec.dp, spec.id, spec.neg, rejectFn);
+        }
+      }
+      if (!input || isReadonlyFormulaElement(input)) {
         if (hasNamedSchedules && !schedulePresent) queuedOtherScreens++;
         else actionNeeded++;
         continue;
@@ -5207,18 +5543,41 @@ const CONTENT_SCRIPT_JS = `(() => {
       await sleep(150);
     }
 
+    // Empty-Schedule Parse, Zero-Initialize & Confirm for mounted active-empty directives
+    if (payload && Array.isArray(payload.scheduleDirectives)) {
+      for (const dir of payload.scheduleDirectives) {
+        if (dir.mode !== 'active-empty') continue;
+        const sec = document.querySelector('[data-itd-schedule="' + dir.scheduleKey + '"]');
+        if (!sec) continue;
+        await parseZeroInitAndConfirmEmptySchedule(dir, sec, dryRun);
+      }
+    }
+
+    const oracleSummary = verifyOracleAssertions(payload, document);
+    lastVerifiedOnScreenCount = verifiedOnScreen;
+
     lastSummaryBanner =
       'FILLED ON THIS SCREEN (' +
       verifiedOnScreen +
       ') · QUEUED OTHER (' +
       queuedOtherScreens +
+      ') · CONFIRMED EMPTY (' +
+      confirmedEmptySchedulesCount +
+      ') · ORACLE (' +
+      (oracleSummary.checked > 0 ? oracleSummary.matched + '/' + oracleSummary.checked : 'READY') +
       ') · ACTION (' +
       actionNeeded +
       ') · ERR (' +
       errors +
       ')';
     renderShadowDock();
-    return { ok: true, summary: lastSummaryBanner, verifiedCount: verifiedOnScreen };
+    return {
+      ok: true,
+      summary: lastSummaryBanner,
+      verifiedCount: verifiedOnScreen,
+      confirmedEmptySchedules: confirmedEmptySchedulesCount,
+      oracleSummary,
+    };
   }
 
   // Strict origin-scoped postMessage listener for zero-paste transfer from TAX CALC. web app
@@ -5272,6 +5631,9 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
       if (msg.type === 'TAX_CALC_DRY_RUN') {
         executeFill(msg.payload, true).then(sendResponse);
+      } else if (!isItdPortalHost()) {
+        // Seamless Fill Active Page support on local MockItdPortalSandbox (localhost / 127.0.0.1 / *.run.app)
+        executeFill(msg.payload, false).then(sendResponse);
       } else {
         fillCurrentScheduleWithSubCards(msg.payload, findActiveScheduleKeyFromRoute(), autoSaveSubCards, false).then(sendResponse);
       }

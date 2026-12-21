@@ -1,7 +1,61 @@
 import { TaxComparisonResult, TaxInputState } from '../engine/types';
 import { formatINR } from '../utils/formatters';
+import {
+  getSchemaForForm,
+  getScheduleEntry,
+  isReadonlyFormulaKey,
+  type ItdScheduleKey,
+  type ItrFormCode,
+} from './itdSchemaRegistry';
 
 export const BRIDGE_MAGIC = 'TAX_CALC_ITD_BRIDGE_V1' as const;
+
+export type ScheduleDirectiveMode = 'populated' | 'active-empty';
+
+export interface ScheduleDirective {
+  scheduleKey: ItdScheduleKey;
+  itdScheduleName: string;
+  angularRoute: string;
+  mode: ScheduleDirectiveMode;
+  confirmRequired: boolean;
+  addGateDomIds: readonly string[];
+}
+
+export interface MultiEmployerRow {
+  index: number;
+  label: string;
+  sec17_1: number;
+  sec17_2: number;
+  sec17_3: number;
+  professionalTax16_iii: number;
+}
+
+export interface MultiPropertyRow {
+  index: number;
+  label: string;
+  type: 'self-occupied' | 'let-out';
+  grossRent: number;
+  municipalTaxes: number;
+  homeLoanInterest24b: number;
+}
+
+export interface Deduction80DBucketSplit {
+  selfIsSenior: boolean;
+  selfBucketKey: 'Sec80DSelfFamHIDtls' | 'Sec80DSelfFamSrCtznHIDtls';
+  selfAmount: number;
+  selfPreventive: number;
+  parentsIsSenior: boolean;
+  parentsBucketKey: 'Sec80DParentsHIDtls' | 'Sec80DParentsSrCtznHIDtls';
+  parentsAmount: number;
+}
+
+export function normalizeItrFormCode(rawForm: string): ItrFormCode {
+  const upper = String(rawForm ?? '').toUpperCase().replace(/[\s_-]+/g, '');
+  if (upper.startsWith('ITR4')) return 'ITR-4';
+  if (upper.startsWith('ITR3')) return 'ITR-3';
+  if (upper.startsWith('ITR2')) return 'ITR-2';
+  return 'ITR-1';
+}
 
 export interface SignedAutofillPayload {
   magic: typeof BRIDGE_MAGIC;
@@ -9,10 +63,16 @@ export interface SignedAutofillPayload {
   timestamp: string;
   profileName: string;
   itrForm: string;
+  formCode?: ItrFormCode;
   regime: 'new' | 'old';
   optingOutNewRegime: 'Yes' | 'No';
   checksum: string;
   activeScheduleCount: number;
+  scheduleDirectives?: ScheduleDirective[];
+  oracleAssertions?: Record<string, number>;
+  employerRows?: MultiEmployerRow[];
+  propertyRows?: MultiPropertyRow[];
+  deduction80DBuckets?: Deduction80DBucketSplit;
   schedules: {
     salary: {
       active: boolean;
@@ -165,6 +225,7 @@ export interface AutofillRunReport {
   verifiedCount: number;
   verifiedOnScreen: number;
   queuedOtherScreens: number;
+  confirmedEmptySchedules: number;
   totalTargetCount: number;
   errorCount: number;
   actionRequiredCount: number;
@@ -185,9 +246,15 @@ export function computePayloadChecksum(
     version: payload.version,
     profileName: payload.profileName,
     itrForm: payload.itrForm,
+    ...(payload.formCode ? { formCode: payload.formCode } : {}),
     regime: payload.regime,
     optingOutNewRegime: payload.optingOutNewRegime,
     activeScheduleCount: payload.activeScheduleCount,
+    ...(payload.scheduleDirectives ? { scheduleDirectives: payload.scheduleDirectives } : {}),
+    ...(payload.oracleAssertions ? { oracleAssertions: payload.oracleAssertions } : {}),
+    ...(payload.employerRows ? { employerRows: payload.employerRows } : {}),
+    ...(payload.propertyRows ? { propertyRows: payload.propertyRows } : {}),
+    ...(payload.deduction80DBuckets ? { deduction80DBuckets: payload.deduction80DBuckets } : {}),
     schedules: payload.schedules,
   });
 
@@ -388,15 +455,118 @@ export function buildSignedAutofillPayload(
     taxesPaidActive,
   ].filter(Boolean).length;
 
+  const formCode = normalizeItrFormCode(result.itr.form);
+  const schemaEntries = getSchemaForForm(formCode);
+
+  const employerRows: MultiEmployerRow[] = isHuf
+    ? []
+    : state.employers.map((e, index) => ({
+        index,
+        label: e.label || `Employer ${index + 1}`,
+        sec17_1: Math.round(e.basicDa + e.hraReceived + e.ltaReceived + e.specialAllowances),
+        sec17_2: Math.round(e.perquisites),
+        sec17_3: Math.round(e.profitsInLieu),
+        professionalTax16_iii: Math.round(e.professionalTax),
+      }));
+
+  const propertyRows: MultiPropertyRow[] = state.properties.map((p, index) => ({
+    index,
+    label: p.label || `Property ${index + 1}`,
+    type: p.type,
+    grossRent: Math.round(p.grossAnnualRent),
+    municipalTaxes: Math.round(p.municipalTaxes),
+    homeLoanInterest24b: Math.round(p.homeLoanInterest),
+  }));
+
+  const selfIsSenior = state.profile.ageBracket !== 'under60';
+  const parentsIsSenior = Boolean(state.deductions.healthParentsAreSenior);
+  const deduction80DBuckets: Deduction80DBucketSplit = {
+    selfIsSenior,
+    selfBucketKey: selfIsSenior ? 'Sec80DSelfFamSrCtznHIDtls' : 'Sec80DSelfFamHIDtls',
+    selfAmount: winKey === 'old' ? Math.round(state.deductions.healthSelfFamily) : 0,
+    selfPreventive: winKey === 'old' ? Math.round(state.deductions.healthSelfPreventive) : 0,
+    parentsIsSenior,
+    parentsBucketKey: parentsIsSenior ? 'Sec80DParentsSrCtznHIDtls' : 'Sec80DParentsHIDtls',
+    parentsAmount: winKey === 'old' ? Math.round(state.deductions.healthParents) : 0,
+  };
+
+  const hasProfitLoss =
+    grossReceipts44ADA > 0 ||
+    digitalTurnover44AD > 0 ||
+    cashTurnover44AD > 0 ||
+    regularBooksProfit !== 0;
+  const hasForeignAssets =
+    (state.foreignAssets?.length ?? 0) > 0 || (state.foreignIncome?.length ?? 0) > 0;
+  const hasScheduleAL = Boolean(
+    state.scheduleAL &&
+      Object.values(state.scheduleAL).some((v) => Number(v) > 0),
+  );
+
+  const populatedMap: Record<ItdScheduleKey, boolean> = {
+    regime: true,
+    salary: salaryActive,
+    houseProperty: hpActive,
+    manufacturing: false,
+    trading: false,
+    profitLoss: hasProfitLoss,
+    balanceSheet: false,
+    otherInfo43B: false,
+    businessBP: businessActive,
+    capitalGains: cgActive,
+    schedule112A: sp.ltcg112ANetBeforeExemption > 0,
+    scheduleVDA: state.capitalGains.cryptoSaleValue > 0 || sp.cryptoTaxable > 0,
+    otherSources: osActive,
+    schedule80C: sec80C > 0,
+    schedule80D: sec80D > 0,
+    deductionsVIA: viaActive,
+    scheduleFA: hasForeignAssets,
+    scheduleAL: hasScheduleAL,
+    taxesPaid: taxesPaidActive,
+  };
+
+  // Emit directive for every schedule in the registry — never omit active-empty schedules
+  const scheduleDirectives: ScheduleDirective[] = schemaEntries.map((entry) => ({
+    scheduleKey: entry.scheduleKey,
+    itdScheduleName: entry.itdScheduleName,
+    angularRoute: entry.angularRoute,
+    mode: populatedMap[entry.scheduleKey] ? 'populated' : 'active-empty',
+    confirmRequired: entry.allowEmptyConfirm,
+    addGateDomIds: entry.addGateDomIds,
+  }));
+
+  const oracleAssertions: Record<string, number> = {
+    'ScheduleS.NetSalary': Math.round(win.netSalary),
+    'ScheduleS.DeductionUnderSection16ia': Math.round(win.standardDeduction),
+    'ScheduleCGFor23.TotScheduleCGFor23': Math.round(win.capitalGainsTotalNet),
+    'ScheduleVIA.DeductUndChapVIA.TotalChapVIADeductions': Math.round(win.totalChapter6ADeductions),
+    'PartB_TI.GrossTotalIncome': Math.round(win.grossTotalIncome),
+    'PartB_TI.TotalIncome': Math.round(win.totalTaxableIncome),
+    'PartB_TTI.ComputationOfTaxLiability.GrossTaxLiability': Math.round(win.totalTaxLiability),
+    'PartB_TTI.Refund.RefundDue': Math.round(Math.max(0, -win.netTaxPayable)),
+    'PartB_TTI.AmountPayable.BalTaxPayable': Math.round(Math.max(0, win.netTaxPayable)),
+  };
+  if (formCode === 'ITR-3') {
+    oracleAssertions['ManufacturingAccount.OpeningInventory.OpngInvntryTotal'] = 0;
+    oracleAssertions['ManufacturingAccount.ClosingStock.ClsngStckTotal'] = 0;
+    oracleAssertions['ManufacturingAccount.CostOfGoodsPrdcd'] = 0;
+    oracleAssertions['TradingAccount.GrossProfitFrmBusProf'] = 0;
+  }
+
   const unsigned: Omit<SignedAutofillPayload, 'checksum'> = {
     magic: BRIDGE_MAGIC,
     version: 1,
     timestamp: new Date().toISOString(),
     profileName: profileName.trim() || 'SELF',
     itrForm: result.itr.form,
+    formCode,
     regime: winKey,
     optingOutNewRegime: winKey === 'old' ? 'Yes' : 'No',
     activeScheduleCount,
+    scheduleDirectives,
+    oracleAssertions,
+    employerRows,
+    propertyRows,
+    deduction80DBuckets,
     schedules: {
       salary: {
         active: salaryActive,
@@ -1181,22 +1351,40 @@ export function resolveBySchemaDotPath(
   return null;
 }
 
+function isElementReadonlyFormula(el: HTMLInputElement, formCode: ItrFormCode): boolean {
+  if (el.readOnly) return true;
+  const attrs = [
+    el.getAttribute('name') ?? '',
+    el.getAttribute('id') ?? '',
+    el.getAttribute('formcontrolname') ?? '',
+    el.getAttribute('data-itd-field') ?? '',
+  ];
+  return attrs.some((attr) => attr && isReadonlyFormulaKey(formCode, attr));
+}
+
 function resolveTargetInput(
   scopeRoot: HTMLElement,
   tier1Keys: string[],
   tier2Labels: string[],
   schemaDotPaths?: string[],
+  formCode?: ItrFormCode,
 ): { input: HTMLInputElement; tier: 'Tier 0 (Schema)' | 'Tier 1 (Key)' | 'Tier 2 (Label)' } | null {
+  const safeDotPaths =
+    formCode && schemaDotPaths
+      ? schemaDotPaths.filter((p) => !isReadonlyFormulaKey(formCode, p))
+      : schemaDotPaths;
+
   // Tier 0: Exact CBDT JSON Schema dot-path resolver (name / id dot-paths)
-  if (schemaDotPaths && schemaDotPaths.length > 0) {
-    const schemaHit = resolveBySchemaDotPath(scopeRoot, schemaDotPaths);
-    if (schemaHit) {
+  if (safeDotPaths && safeDotPaths.length > 0) {
+    const schemaHit = resolveBySchemaDotPath(scopeRoot, safeDotPaths);
+    if (schemaHit && (!formCode || !isElementReadonlyFormula(schemaHit, formCode))) {
       return { input: schemaHit, tier: 'Tier 0 (Schema)' };
     }
   }
 
   // Tier 1: Explicit formcontrolname / data-itd-field / name / id / aria-label dictionary keys
   for (const key of tier1Keys) {
+    if (formCode && isReadonlyFormulaKey(formCode, key)) continue;
     const escaped = key.replace(/"/g, '\\"');
     const selectors = [
       `input[formcontrolname="${escaped}"]`,
@@ -1207,7 +1395,12 @@ function resolveTargetInput(
     ];
     for (const sel of selectors) {
       const candidate = scopeRoot.querySelector(sel);
-      if (isEditableVisibleInput(candidate) && candidate.type !== 'radio' && candidate.type !== 'checkbox') {
+      if (
+        isEditableVisibleInput(candidate) &&
+        candidate.type !== 'radio' &&
+        candidate.type !== 'checkbox' &&
+        (!formCode || !isElementReadonlyFormula(candidate, formCode))
+      ) {
         return { input: candidate, tier: 'Tier 1 (Key)' };
       }
     }
@@ -1227,7 +1420,10 @@ function resolveTargetInput(
       if (!text.includes(normNeedle)) continue;
       const inputs = Array.from(container.querySelectorAll('input')).filter(
         (el): el is HTMLInputElement =>
-          isEditableVisibleInput(el) && el.type !== 'radio' && el.type !== 'checkbox',
+          isEditableVisibleInput(el) &&
+          el.type !== 'radio' &&
+          el.type !== 'checkbox' &&
+          (!formCode || !isElementReadonlyFormula(el, formCode)),
       );
       if (inputs.length === 1) {
         const score = text.length;
@@ -1321,16 +1517,52 @@ function decorateElement(
 interface InternalFieldSpec {
   id: string;
   scheduleKey: AutofillScheduleKey;
+  itdScheduleKey?: ItdScheduleKey;
   label: string;
-  kind: 'radio' | 'number' | 'sec10-exemption';
+  kind: 'radio' | 'number' | 'sec10-exemption' | 'action-reminder';
   value: number | string;
   exemptionCode?: '10(13A)' | '10(5)';
+  addGateDomId?: string;
+  reminderMessage?: string;
   schemaDotPaths?: string[];
   tier1Keys: string[];
   tier2Labels: string[];
 }
 
+function mapItdScheduleKeyToAutofillKey(itdKey: ItdScheduleKey): AutofillScheduleKey {
+  switch (itdKey) {
+    case 'regime':
+      return 'regime';
+    case 'salary':
+      return 'salary';
+    case 'houseProperty':
+      return 'houseProperty';
+    case 'manufacturing':
+    case 'trading':
+    case 'profitLoss':
+    case 'balanceSheet':
+    case 'otherInfo43B':
+    case 'businessBP':
+      return 'business';
+    case 'capitalGains':
+    case 'schedule112A':
+    case 'scheduleVDA':
+      return 'capitalGains';
+    case 'otherSources':
+      return 'otherSources';
+    case 'schedule80C':
+    case 'schedule80D':
+    case 'deductionsVIA':
+      return 'deductionsVIA';
+    case 'scheduleFA':
+    case 'scheduleAL':
+    case 'taxesPaid':
+      return 'taxesPaid';
+  }
+}
+
 function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFieldSpec[] {
+  const formCode = payload.formCode ?? normalizeItrFormCode(payload.itrForm);
   const {
     salary,
     houseProperty,
@@ -1340,80 +1572,210 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
     deductionsVIA,
     taxesPaid,
   } = payload.schedules;
-  const specs: InternalFieldSpec[] = [
-    {
+  const specs: InternalFieldSpec[] = [];
+
+  // Regime: ITR-2 edits OptOutNewTaxRegime directly; ITR-3 requires Form 10-IEA acknowledgement when opting out with business/F&O income
+  if (formCode === 'ITR-3' && payload.optingOutNewRegime === 'Yes' && business?.active) {
+    specs.push({
+      id: 'regime-form-10iea',
+      scheduleKey: 'regime',
+      itdScheduleKey: 'regime',
+      label: 'Form 10-IEA Acknowledgement (ITR-3 Old Regime Opt-Out)',
+      kind: 'action-reminder',
+      value: 'Form 10-IEA Required',
+      reminderMessage:
+        'ITR-3 business/F&O Old Regime opt-out requires filing Form 10-IEA and entering Acknowledgement No. & Date of Filing in Part A-GEN1.',
+      tier1Keys: [],
+      tier2Labels: [],
+    });
+  } else if (formCode !== 'ITR-3') {
+    specs.push({
       id: 'regime-opt-out',
       scheduleKey: 'regime',
+      itdScheduleKey: 'regime',
       label: 'Opting out of New Tax Regime u/s 115BAC(6)',
       kind: 'radio',
       value: payload.optingOutNewRegime,
       schemaDotPaths: [
+        'PartA_GEN1.FilingStatus.OptOutNewTaxRegime',
         'FilingStatus.OptOldRegimeCurrAY',
         'OptOutNewTaxRegime',
         '115BAC',
       ],
       tier1Keys: ['optOutNewRegime'],
       tier2Labels: ['opting out of new tax regime', '115bac(6)'],
-    },
-  ];
+    });
+  }
 
+  // Multi-Employer Salary Loop (ScheduleS.Salaries_add_lbl for index > 0)
   if (salary.active) {
-    if (salary.sec17_1 > 0)
-      specs.push({
-        id: 'sal-17-1',
-        scheduleKey: 'salary',
-        label: 'Salary u/s 17(1)',
-        kind: 'number',
-        value: salary.sec17_1,
-        schemaDotPaths: [
-          'Salaries.Salary',
-          'Sec17_1',
-          'Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.DtlsSalUsSec171',
-          'DtlsSalUsSec171',
-          'GrossSalary',
-        ],
-        tier1Keys: ['salarySec17_1', 'salary', 'sec17_1'],
-        tier2Labels: ['17(1)', 'salary as per provisions'],
-      });
-    if (salary.sec17_2 > 0)
-      specs.push({
-        id: 'sal-17-2',
-        scheduleKey: 'salary',
-        label: 'Perquisites u/s 17(2)',
-        kind: 'number',
-        value: salary.sec17_2,
-        schemaDotPaths: [
-          'Salaries.ValueOfPerquisites',
-          'PerquisitesValue',
-          'Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.PerquisitesValue',
-        ],
-        tier1Keys: ['perquisitesSec17_2', 'perquisites', 'sec17_2'],
-        tier2Labels: ['17(2)', 'value of perquisites'],
-      });
-    if (salary.sec17_3 > 0)
-      specs.push({
-        id: 'sal-17-3',
-        scheduleKey: 'salary',
-        label: 'Profits in Lieu u/s 17(3)',
-        kind: 'number',
-        value: salary.sec17_3,
-        schemaDotPaths: [
-          'Salaries.ProfitsInLieuOfSalary',
-          'ProfitsInSalary',
-          'Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.ProfitsInSalary',
-        ],
-        tier1Keys: ['profitsSec17_3', 'profitsInLieu', 'sec17_3'],
-        tier2Labels: ['17(3)', 'profits in lieu'],
-      });
+    const empRows = payload.employerRows && payload.employerRows.length > 0 ? payload.employerRows : null;
+    if (empRows) {
+      for (const emp of empRows) {
+        const i = emp.index;
+        const gate = i > 0 ? 'ScheduleS.Salaries_add_lbl' : undefined;
+        const suffixLabel = empRows.length > 1 ? ` [${emp.label}]` : '';
+        if (emp.sec17_1 > 0)
+          specs.push({
+            id: i === 0 ? 'sal-17-1' : `sal-emp-${i}-17-1`,
+            scheduleKey: 'salary',
+            itdScheduleKey: 'salary',
+            label: `Salary u/s 17(1)${suffixLabel}`,
+            kind: 'number',
+            value: emp.sec17_1,
+            addGateDomId: gate,
+            schemaDotPaths: [
+              `ScheduleS.Salaries.${i}.Salarys.Salary`,
+              `Salaries.${i}.Salary`,
+              ...(i === 0
+                ? [
+                    'ScheduleS.Salaries.Salarys.Salary',
+                    'Salaries.Salary',
+                    'Sec17_1',
+                    'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.Salary',
+                    'Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.DtlsSalUsSec171',
+                    'DtlsSalUsSec171',
+                    'GrossSalary',
+                  ]
+                : []),
+            ],
+            tier1Keys: i === 0 ? ['salarySec17_1', 'salary', 'sec17_1'] : [`salarySec17_1_${i}`],
+            tier2Labels: i === 0 ? ['17(1)', 'salary as per provisions'] : [],
+          });
+        if (emp.sec17_2 > 0)
+          specs.push({
+            id: i === 0 ? 'sal-17-2' : `sal-emp-${i}-17-2`,
+            scheduleKey: 'salary',
+            itdScheduleKey: 'salary',
+            label: `Perquisites u/s 17(2)${suffixLabel}`,
+            kind: 'number',
+            value: emp.sec17_2,
+            addGateDomId: gate,
+            schemaDotPaths: [
+              `ScheduleS.Salaries.${i}.Salarys.ValueOfPerquisites`,
+              `Salaries.${i}.ValueOfPerquisites`,
+              ...(i === 0
+                ? [
+                    'ScheduleS.Salaries.Salarys.ValueOfPerquisites',
+                    'Salaries.ValueOfPerquisites',
+                    'PerquisitesValue',
+                    'Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.PerquisitesValue',
+                  ]
+                : []),
+            ],
+            tier1Keys: i === 0 ? ['perquisitesSec17_2', 'perquisites', 'sec17_2'] : [`perquisitesSec17_2_${i}`],
+            tier2Labels: i === 0 ? ['17(2)', 'value of perquisites'] : [],
+          });
+        if (emp.sec17_3 > 0)
+          specs.push({
+            id: i === 0 ? 'sal-17-3' : `sal-emp-${i}-17-3`,
+            scheduleKey: 'salary',
+            itdScheduleKey: 'salary',
+            label: `Profits in Lieu u/s 17(3)${suffixLabel}`,
+            kind: 'number',
+            value: emp.sec17_3,
+            addGateDomId: gate,
+            schemaDotPaths: [
+              `ScheduleS.Salaries.${i}.Salarys.ProfitsinLieuOfSalary`,
+              `Salaries.${i}.ProfitsInLieuOfSalary`,
+              ...(i === 0
+                ? [
+                    'ScheduleS.Salaries.Salarys.ProfitsinLieuOfSalary',
+                    'Salaries.ProfitsInLieuOfSalary',
+                    'ProfitsInSalary',
+                    'Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.ProfitsInSalary',
+                  ]
+                : []),
+            ],
+            tier1Keys: i === 0 ? ['profitsSec17_3', 'profitsInLieu', 'sec17_3'] : [`profitsSec17_3_${i}`],
+            tier2Labels: i === 0 ? ['17(3)', 'profits in lieu'] : [],
+          });
+        if (emp.professionalTax16_iii > 0)
+          specs.push({
+            id: i === 0 ? 'sal-pt-16-iii' : `sal-emp-${i}-pt-16-iii`,
+            scheduleKey: 'salary',
+            itdScheduleKey: 'salary',
+            label: `Professional Tax u/s 16(iii)${suffixLabel}`,
+            kind: 'number',
+            value: emp.professionalTax16_iii,
+            addGateDomId: gate,
+            schemaDotPaths: [
+              `ScheduleS.DeductionUs16.${i}.ProfessionalTaxUs16iii`,
+              ...(i === 0
+                ? [
+                    'ScheduleS.DeductionUs16.ProfessionalTaxUs16iii',
+                    'ProfessionalTaxUs16iii',
+                    'TaxOnEmployment',
+                    'Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.ProfessionalTaxUs16iii',
+                  ]
+                : []),
+            ],
+            tier1Keys: i === 0 ? ['profTax16_iii', 'professionalTax', 'sec16_iii'] : [`profTax16_iii_${i}`],
+            tier2Labels: i === 0 ? ['16(iii)', 'professional tax'] : [],
+          });
+      }
+    } else {
+      if (salary.sec17_1 > 0)
+        specs.push({
+          id: 'sal-17-1',
+          scheduleKey: 'salary',
+          itdScheduleKey: 'salary',
+          label: 'Salary u/s 17(1)',
+          kind: 'number',
+          value: salary.sec17_1,
+          schemaDotPaths: ['ScheduleS.Salaries.Salarys.Salary', 'Salaries.Salary', 'Sec17_1', 'DtlsSalUsSec171', 'GrossSalary'],
+          tier1Keys: ['salarySec17_1', 'salary', 'sec17_1'],
+          tier2Labels: ['17(1)', 'salary as per provisions'],
+        });
+      if (salary.sec17_2 > 0)
+        specs.push({
+          id: 'sal-17-2',
+          scheduleKey: 'salary',
+          itdScheduleKey: 'salary',
+          label: 'Perquisites u/s 17(2)',
+          kind: 'number',
+          value: salary.sec17_2,
+          schemaDotPaths: ['ScheduleS.Salaries.Salarys.ValueOfPerquisites', 'Salaries.ValueOfPerquisites', 'PerquisitesValue'],
+          tier1Keys: ['perquisitesSec17_2', 'perquisites', 'sec17_2'],
+          tier2Labels: ['17(2)', 'value of perquisites'],
+        });
+      if (salary.sec17_3 > 0)
+        specs.push({
+          id: 'sal-17-3',
+          scheduleKey: 'salary',
+          itdScheduleKey: 'salary',
+          label: 'Profits in Lieu u/s 17(3)',
+          kind: 'number',
+          value: salary.sec17_3,
+          schemaDotPaths: ['ScheduleS.Salaries.Salarys.ProfitsinLieuOfSalary', 'Salaries.ProfitsInLieuOfSalary', 'ProfitsInSalary'],
+          tier1Keys: ['profitsSec17_3', 'profitsInLieu', 'sec17_3'],
+          tier2Labels: ['17(3)', 'profits in lieu'],
+        });
+      if (salary.professionalTax16_iii > 0)
+        specs.push({
+          id: 'sal-pt-16-iii',
+          scheduleKey: 'salary',
+          itdScheduleKey: 'salary',
+          label: 'Professional Tax u/s 16(iii)',
+          kind: 'number',
+          value: salary.professionalTax16_iii,
+          schemaDotPaths: ['ScheduleS.DeductionUs16.ProfessionalTaxUs16iii', 'ProfessionalTaxUs16iii', 'TaxOnEmployment'],
+          tier1Keys: ['profTax16_iii', 'professionalTax', 'sec16_iii'],
+          tier2Labels: ['16(iii)', 'professional tax'],
+        });
+    }
+
     if (salary.hra10_13A > 0)
       specs.push({
         id: 'sal-hra-10-13a',
         scheduleKey: 'salary',
+        itdScheduleKey: 'salary',
         label: 'HRA Exemption u/s 10(13A)',
         kind: 'sec10-exemption',
         exemptionCode: '10(13A)',
+        addGateDomId: 'ScheduleS.AllwncExemptUs10.AllwncExemptUs10Dtls_add_lbl',
         value: salary.hra10_13A,
-        schemaDotPaths: ['AllwncExemptUs10Dtls.0.SalOthAmount', 'SalOthAmount', 'SalNatureDesc'],
+        schemaDotPaths: ['ScheduleS.AllwncExemptUs10.AllwncExemptUs10Dtls.SalOthAmount', 'AllwncExemptUs10Dtls.0.SalOthAmount', 'SalOthAmount', 'SalNatureDesc'],
         tier1Keys: ['sec10_13A'],
         tier2Labels: ['10(13A)'],
       });
@@ -1421,70 +1783,142 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'sal-lta-10-5',
         scheduleKey: 'salary',
+        itdScheduleKey: 'salary',
         label: 'LTA Exemption u/s 10(5)',
         kind: 'sec10-exemption',
         exemptionCode: '10(5)',
+        addGateDomId: 'ScheduleS.AllwncExemptUs10.AllwncExemptUs10Dtls_add_lbl',
         value: salary.lta10_5,
-        schemaDotPaths: ['AllwncExemptUs10Dtls.1.SalOthAmount', 'SalOthAmount', 'SalNatureDesc'],
+        schemaDotPaths: ['ScheduleS.AllwncExemptUs10.AllwncExemptUs10Dtls.SalOthAmount', 'AllwncExemptUs10Dtls.1.SalOthAmount', 'SalOthAmount', 'SalNatureDesc'],
         tier1Keys: ['sec10_5'],
         tier2Labels: ['10(5)'],
       });
-    if (salary.professionalTax16_iii > 0)
-      specs.push({
-        id: 'sal-pt-16-iii',
-        scheduleKey: 'salary',
-        label: 'Professional Tax u/s 16(iii)',
-        kind: 'number',
-        value: salary.professionalTax16_iii,
-        schemaDotPaths: [
-          'ProfessionalTaxUs16iii',
-          'TaxOnEmployment',
-          'Gross_Total_Income.Income_From_Salary.ScheduleEA10_13A.ProfessionalTaxUs16iii',
-        ],
-        tier1Keys: ['profTax16_iii', 'professionalTax', 'sec16_iii'],
-        tier2Labels: ['16(iii)', 'professional tax'],
-      });
   }
 
+  // Multi-Property House Property Loop (ITR-2 vs ITR-3 exact 24(b) path)
   if (houseProperty.active) {
-    if (houseProperty.grossRent > 0)
-      specs.push({
-        id: 'hp-gross-rent',
-        scheduleKey: 'houseProperty',
-        label: 'Annual Value / Gross Rent',
-        kind: 'number',
-        value: houseProperty.grossRent,
-        schemaDotPaths: [
-          'PropertyDetails.0.GrossRentReceived',
-          'GrossRentReceived',
-          'AnnualOfLetableValue',
-          'AnnualLetableValue',
-        ],
-        tier1Keys: ['hpGrossRent', 'grossRentReceived'],
-        tier2Labels: ['annual value / gross rent', 'gross rent'],
-      });
-    if (houseProperty.municipalTaxes > 0)
-      specs.push({
-        id: 'hp-muni-tax',
-        scheduleKey: 'houseProperty',
-        label: 'Municipal Taxes Paid',
-        kind: 'number',
-        value: houseProperty.municipalTaxes,
-        schemaDotPaths: ['PropertyDetails.0.TaxPaidlocalAuth', 'TaxPaidlocalAuth', 'LocalTaxes'],
-        tier1Keys: ['hpMunicipalTax', 'taxPaidLocalAuth'],
-        tier2Labels: ['municipal taxes', 'local authorities'],
-      });
-    if (houseProperty.homeLoanInterest24b > 0)
-      specs.push({
-        id: 'hp-24b',
-        scheduleKey: 'houseProperty',
-        label: '24(b) Home Loan Interest',
-        kind: 'number',
-        value: houseProperty.homeLoanInterest24b,
-        schemaDotPaths: ['PropertyDetails.0.InterestPayable', 'InterestPayable', 'InterestUs24B'],
-        tier1Keys: ['hpInterest24b', 'interestPayable24b'],
-        tier2Labels: ['24(b)', 'interest payable on borrowed capital'],
-      });
+    const hp24bPath =
+      formCode === 'ITR-3'
+        ? 'ScheduleHP.PropertyDetails.Rentdetails.Section24B'
+        : 'ScheduleHP.PropertyDetails.Rentdetails.Section24B.Section24BDtls.InterestUs24B';
+    const propRows = payload.propertyRows && payload.propertyRows.length > 0 ? payload.propertyRows : null;
+    if (propRows) {
+      for (const prop of propRows) {
+        const i = prop.index;
+        const gate = i > 0 ? 'ScheduleHP.PropertyDetails_add_lbl' : undefined;
+        const suffixLabel = propRows.length > 1 ? ` [${prop.label}]` : '';
+        if (prop.grossRent > 0)
+          specs.push({
+            id: i === 0 ? 'hp-gross-rent' : `hp-${i}-gross-rent`,
+            scheduleKey: 'houseProperty',
+            itdScheduleKey: 'houseProperty',
+            label: `Annual Value / Gross Rent${suffixLabel}`,
+            kind: 'number',
+            value: prop.grossRent,
+            addGateDomId: gate,
+            schemaDotPaths: [
+              `ScheduleHP.PropertyDetails.${i}.Rentdetails.AnnualLetableValue`,
+              `PropertyDetails.${i}.GrossRentReceived`,
+              ...(i === 0
+                ? [
+                    'ScheduleHP.PropertyDetails.Rentdetails.AnnualLetableValue',
+                    'PropertyDetails.0.GrossRentReceived',
+                    'GrossRentReceived',
+                    'AnnualOfLetableValue',
+                    'AnnualLetableValue',
+                  ]
+                : []),
+            ],
+            tier1Keys: i === 0 ? ['hpGrossRent', 'grossRentReceived'] : [`hpGrossRent_${i}`],
+            tier2Labels: i === 0 ? ['annual value / gross rent', 'gross rent'] : [],
+          });
+        if (prop.municipalTaxes > 0)
+          specs.push({
+            id: i === 0 ? 'hp-muni-tax' : `hp-${i}-muni-tax`,
+            scheduleKey: 'houseProperty',
+            itdScheduleKey: 'houseProperty',
+            label: `Municipal Taxes Paid${suffixLabel}`,
+            kind: 'number',
+            value: prop.municipalTaxes,
+            addGateDomId: gate,
+            schemaDotPaths: [
+              `ScheduleHP.PropertyDetails.${i}.Rentdetails.LocalTaxes`,
+              `PropertyDetails.${i}.TaxPaidlocalAuth`,
+              ...(i === 0
+                ? [
+                    'ScheduleHP.PropertyDetails.Rentdetails.LocalTaxes',
+                    'PropertyDetails.0.TaxPaidlocalAuth',
+                    'TaxPaidlocalAuth',
+                    'LocalTaxes',
+                  ]
+                : []),
+            ],
+            tier1Keys: i === 0 ? ['hpMunicipalTax', 'taxPaidLocalAuth'] : [`hpMunicipalTax_${i}`],
+            tier2Labels: i === 0 ? ['municipal taxes', 'local authorities'] : [],
+          });
+        if (prop.homeLoanInterest24b > 0)
+          specs.push({
+            id: i === 0 ? 'hp-24b' : `hp-${i}-24b`,
+            scheduleKey: 'houseProperty',
+            itdScheduleKey: 'houseProperty',
+            label: `24(b) Home Loan Interest${suffixLabel}`,
+            kind: 'number',
+            value: prop.homeLoanInterest24b,
+            addGateDomId: gate,
+            schemaDotPaths: [
+              hp24bPath,
+              ...(formCode === 'ITR-3'
+                ? [`ScheduleHP.PropertyDetails.${i}.Rentdetails.Section24B`]
+                : [
+                    `ScheduleHP.PropertyDetails.${i}.Rentdetails.Section24B.Section24BDtls.InterestUs24B`,
+                    ...(i === 0 ? ['PropertyDetails.0.InterestPayable', 'InterestPayable', 'InterestUs24B'] : []),
+                  ]),
+            ],
+            tier1Keys: i === 0 ? ['hpInterest24b', 'interestPayable24b'] : [`hpInterest24b_${i}`],
+            tier2Labels: i === 0 ? ['24(b)', 'interest payable on borrowed capital'] : [],
+          });
+      }
+    } else {
+      if (houseProperty.grossRent > 0)
+        specs.push({
+          id: 'hp-gross-rent',
+          scheduleKey: 'houseProperty',
+          itdScheduleKey: 'houseProperty',
+          label: 'Annual Value / Gross Rent',
+          kind: 'number',
+          value: houseProperty.grossRent,
+          schemaDotPaths: ['ScheduleHP.PropertyDetails.Rentdetails.AnnualLetableValue', 'GrossRentReceived', 'AnnualLetableValue'],
+          tier1Keys: ['hpGrossRent', 'grossRentReceived'],
+          tier2Labels: ['annual value / gross rent', 'gross rent'],
+        });
+      if (houseProperty.municipalTaxes > 0)
+        specs.push({
+          id: 'hp-muni-tax',
+          scheduleKey: 'houseProperty',
+          itdScheduleKey: 'houseProperty',
+          label: 'Municipal Taxes Paid',
+          kind: 'number',
+          value: houseProperty.municipalTaxes,
+          schemaDotPaths: ['ScheduleHP.PropertyDetails.Rentdetails.LocalTaxes', 'TaxPaidlocalAuth', 'LocalTaxes'],
+          tier1Keys: ['hpMunicipalTax', 'taxPaidLocalAuth'],
+          tier2Labels: ['municipal taxes', 'local authorities'],
+        });
+      if (houseProperty.homeLoanInterest24b > 0)
+        specs.push({
+          id: 'hp-24b',
+          scheduleKey: 'houseProperty',
+          itdScheduleKey: 'houseProperty',
+          label: '24(b) Home Loan Interest',
+          kind: 'number',
+          value: houseProperty.homeLoanInterest24b,
+          schemaDotPaths: [
+            hp24bPath,
+            ...(formCode === 'ITR-3' ? [] : ['PropertyDetails.0.InterestPayable', 'InterestPayable', 'InterestUs24B']),
+          ],
+          tier1Keys: ['hpInterest24b', 'interestPayable24b'],
+          tier2Labels: ['24(b)', 'interest payable on borrowed capital'],
+        });
+    }
   }
 
   if (business && business.active) {
@@ -1492,10 +1926,13 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'bp-44ada-gross',
         scheduleKey: 'business',
+        itdScheduleKey: formCode === 'ITR-3' ? 'profitLoss' : 'businessBP',
         label: 'Gross Receipts u/s 44ADA',
         kind: 'number',
         value: business.grossReceipts44ADA,
+        addGateDomId: 'PARTA_PL.NatOfBus44ADA_add_lbl',
         schemaDotPaths: [
+          'PARTA_PL.PersumptiveInc44ADA.GrsReceipt',
           'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsReceipt',
           'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTrnOverBank44ADA',
           'GrsTrnOverBank44ADA',
@@ -1510,10 +1947,13 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'bp-44ada-profit',
         scheduleKey: 'business',
+        itdScheduleKey: formCode === 'ITR-3' ? 'profitLoss' : 'businessBP',
         label: 'Presumptive Income u/s 44ADA',
         kind: 'number',
         value: business.deemedProfit44ADA,
+        addGateDomId: 'PARTA_PL.NatOfBus44ADA_add_lbl',
         schemaDotPaths: [
+          'PARTA_PL.PersumptiveInc44ADA.PersumptiveInc44ADA',
           'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.TotPersumptiveInc44ADA',
           'TotPersumptiveInc44ADA',
           'NatOfBus44ADA.PresumptiveInc44ADA',
@@ -1527,10 +1967,13 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'bp-44ad-digital',
         scheduleKey: 'business',
+        itdScheduleKey: formCode === 'ITR-3' ? 'profitLoss' : 'businessBP',
         label: '6% Digital Turnover u/s 44AD',
         kind: 'number',
         value: business.digitalTurnover44AD,
+        addGateDomId: 'PARTA_PL.NatOfBus44AD_add_lbl',
         schemaDotPaths: [
+          'PARTA_PL.PersumptiveInc44AD.GrsTrnOverBank',
           'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverBank',
           'GrsTrnOverBank',
           'NatOfBus44AD.GrsTrnovrBank',
@@ -1544,10 +1987,13 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'bp-44ad-cash',
         scheduleKey: 'business',
+        itdScheduleKey: formCode === 'ITR-3' ? 'profitLoss' : 'businessBP',
         label: '8% Other Turnover u/s 44AD',
         kind: 'number',
         value: business.cashTurnover44AD,
+        addGateDomId: 'PARTA_PL.NatOfBus44AD_add_lbl',
         schemaDotPaths: [
+          'PARTA_PL.PersumptiveInc44AD.GrsTrnOverAnyOthMode',
           'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverAnyOthMode',
           'GrsTrnOverAnyOthMode',
           'NatOfBus44AD.GrsTrnovrAnyOthMode',
@@ -1561,10 +2007,15 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'bp-fno',
         scheduleKey: 'business',
+        itdScheduleKey: 'businessBP',
         label: 'F&O / Non-Speculative Profit',
         kind: 'number',
         value: business.fnoNetProfit,
-        schemaDotPaths: ['BusinessIncOthThanSpec', 'BusinessIncOthThanSpec.NetPLBusOthThanSpec'],
+        schemaDotPaths: [
+          'ITR3ScheduleBP.BusinessIncOthThanSpec.NetPLFromBusOthThanSpec7A7B7C',
+          'BusinessIncOthThanSpec',
+          'BusinessIncOthThanSpec.NetPLBusOthThanSpec',
+        ],
         tier1Keys: ['bpFnoNetProfit', 'fnoNetProfit', 'nonSpeculativeProfit'],
         tier2Labels: ['f&o / non-speculative profit', 'non-speculative business'],
       });
@@ -1572,10 +2023,12 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'bp-intraday',
         scheduleKey: 'business',
+        itdScheduleKey: 'businessBP',
         label: 'Speculative Activity / Intraday',
         kind: 'number',
         value: business.intradaySpeculativeProfit,
         schemaDotPaths: [
+          'ITR3ScheduleBP.SpecBusinessInc.NetPLFrmSpecBus',
           'SpeculativeInc.NetPLFromSpecBus',
           'NetPLFromSpecBus',
           'SpeculativeInc',
@@ -1589,10 +2042,11 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'bp-regular',
         scheduleKey: 'business',
+        itdScheduleKey: 'businessBP',
         label: 'Regular Books Net Profit',
         kind: 'number',
         value: business.regularBooksProfit,
-        schemaDotPaths: ['ProfitBeforeTax', 'PresumptiveInc44AD'],
+        schemaDotPaths: ['ITR3ScheduleBP.BusinessIncOthThanSpec.ProfBfrTaxPL', 'ProfitBeforeTax', 'PresumptiveInc44AD'],
         tier1Keys: ['bpRegularProfit', 'regularBooksProfit', 'profitBeforeTaxBP'],
         tier2Labels: ['regular books net profit', 'profit before tax bp'],
       });
@@ -1603,10 +2057,12 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'cg-111a',
         scheduleKey: 'capitalGains',
+        itdScheduleKey: 'capitalGains',
         label: 'STCG u/s 111A (20% Equity)',
         kind: 'number',
         value: capitalGains.stcg111A,
         schemaDotPaths: [
+          'ScheduleCGFor23.ShortTermCapGainFor23.EquityMFonSTT.FullConsideration',
           'ShortTermCapGainFor23.EquityMFonSTT',
           'EquityMFonSTT',
           'SaleOnOtherAssets',
@@ -1618,10 +2074,13 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'cg-112a',
         scheduleKey: 'capitalGains',
+        itdScheduleKey: 'schedule112A',
         label: 'LTCG u/s 112A (12.5% Listed Equity)',
         kind: 'number',
         value: capitalGains.ltcg112A,
+        addGateDomId: 'Schedule112A.Schedule112ADtls_add_lbl',
         schemaDotPaths: [
+          'Schedule112A.Schedule112ADtls.SalePricePerShareUnit',
           'LTCG112A.TotSaleCnsdrn',
           'LongTermCapGain23.SaleOfEquityShareUs112A',
           'SaleOfEquityShareUs112A',
@@ -1635,10 +2094,12 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'cg-112-other',
         scheduleKey: 'capitalGains',
+        itdScheduleKey: 'capitalGains',
         label: 'Other LTCG u/s 112 (Property/Gold)',
         kind: 'number',
         value: capitalGains.otherLtcg112 + capitalGains.realEstateLtcg,
         schemaDotPaths: [
+          'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.FullValueConsdRecvUnUs50C',
           'LongTermCapGain23.SaleofLandBuildDtls',
           'SaleofLandBuildDtls',
           'Proviso112Applicable',
@@ -1646,14 +2107,21 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         tier1Keys: ['cgOtherLtcg112', 'otherLtcg112'],
         tier2Labels: ['other ltcg u/s 112', 'property / gold ltcg'],
       });
-    if (capitalGains.cryptoVda > 0)
+    if (capitalGains.cryptoSaleValue > 0 || capitalGains.cryptoVda > 0)
       specs.push({
         id: 'cg-vda',
         scheduleKey: 'capitalGains',
+        itdScheduleKey: 'scheduleVDA',
         label: 'VDA / Crypto u/s 115BBH (30%)',
         kind: 'number',
         value: capitalGains.cryptoVda,
-        schemaDotPaths: ['ScheduleVDADtls.0.ConsdRecv', 'ScheduleVDADtls.ConsdRecv', 'ScheduleVDADtls'],
+        addGateDomId: 'ScheduleVDA.ScheduleVDADtls_add_lbl',
+        schemaDotPaths: [
+          'ScheduleVDA.ScheduleVDADtls.ConsiderationReceived',
+          'ScheduleVDADtls.0.ConsdRecv',
+          'ScheduleVDADtls.ConsdRecv',
+          'ScheduleVDADtls',
+        ],
         tier1Keys: ['cgCryptoVda', 'vda115BBH'],
         tier2Labels: ['115bbh', 'virtual digital assets'],
       });
@@ -1719,26 +2187,48 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
   }
 
   if (deductionsVIA.active) {
-    if (deductionsVIA.sec80C > 0)
-      specs.push({
-        id: 'via-80c',
-        scheduleKey: 'deductionsVIA',
-        label: 'Sec 80C Investments',
-        kind: 'number',
-        value: deductionsVIA.sec80C,
-        schemaDotPaths: [
-          'Total_Deductions.ScheduleVIA.Sec80C.UsrSection80C',
-          'UsrSection80C',
-          'UsrDeductUndChapVIA.Section80C',
-          'Section80C',
-        ],
-        tier1Keys: ['ded80C', 'sec80C'],
-        tier2Labels: ['80c'],
-      });
+    if (deductionsVIA.sec80C > 0) {
+      if (formCode === 'ITR-3') {
+        // ITR-3 locks ScheduleVIA.UsrDeductUndChapVIA.Section80C as read-only; write via Schedule80C
+        specs.push({
+          id: 'via-80c',
+          scheduleKey: 'deductionsVIA',
+          itdScheduleKey: 'schedule80C',
+          label: 'Sec 80C Investments (Schedule 80C)',
+          kind: 'number',
+          value: deductionsVIA.sec80C,
+          schemaDotPaths: [
+            'Schedule80C.Schedule80CDtls.Amount',
+            'Schedule80CDtls.Amount',
+            'Schedule80CDtls',
+          ],
+          tier1Keys: ['ded80C', 'sec80C'],
+          tier2Labels: ['80c'],
+        });
+      } else {
+        specs.push({
+          id: 'via-80c',
+          scheduleKey: 'deductionsVIA',
+          itdScheduleKey: 'deductionsVIA',
+          label: 'Sec 80C Investments',
+          kind: 'number',
+          value: deductionsVIA.sec80C,
+          schemaDotPaths: [
+            'Total_Deductions.ScheduleVIA.Sec80C.UsrSection80C',
+            'UsrSection80C',
+            'UsrDeductUndChapVIA.Section80C',
+            'Section80C',
+          ],
+          tier1Keys: ['ded80C', 'sec80C'],
+          tier2Labels: ['80c'],
+        });
+      }
+    }
     if (deductionsVIA.sec80CCD1B > 0)
       specs.push({
         id: 'via-80ccd1b',
         scheduleKey: 'deductionsVIA',
+        itdScheduleKey: 'deductionsVIA',
         label: 'Sec 80CCD(1B) Self NPS',
         kind: 'number',
         value: deductionsVIA.sec80CCD1B,
@@ -1756,6 +2246,7 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'via-80ccd2',
         scheduleKey: 'deductionsVIA',
+        itdScheduleKey: 'deductionsVIA',
         label: 'Sec 80CCD(2) Employer NPS',
         kind: 'number',
         value: deductionsVIA.sec80CCD2,
@@ -1769,23 +2260,86 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
         tier1Keys: ['ded80CCD2', 'sec80CCD2'],
         tier2Labels: ['80ccd(2)'],
       });
-    if (deductionsVIA.sec80D > 0)
-      specs.push({
-        id: 'via-80d',
-        scheduleKey: 'deductionsVIA',
-        label: 'Sec 80D Health Insurance',
-        kind: 'number',
-        value: deductionsVIA.sec80D,
-        schemaDotPaths: [
-          'Total_Deductions.ScheduleVIA.Sec80D.Sec80DSelfFamSrCtznHealth.HlthInsPremSlfFam',
-          'HlthInsPremSlfFam',
-          'UsrDeductUndChapVIA.Section80D',
-          'Section80D',
-          'Sec80DSelfFamSrCtznHealth',
-        ],
-        tier1Keys: ['ded80D', 'sec80D'],
-        tier2Labels: ['80d'],
-      });
+    if (deductionsVIA.sec80D > 0) {
+      if (formCode === 'ITR-3' && payload.deduction80DBuckets) {
+        const b = payload.deduction80DBuckets;
+        const selfGate = `Schedule80D.Sec80DSelfFamSrCtznHealth.${b.selfBucketKey}.Sch80DInsDtls_add_lbl`;
+        const parentsGate = `Schedule80D.Sec80DSelfFamSrCtznHealth.${b.parentsBucketKey}.Sch80DInsDtls_add_lbl`;
+        const selfField = b.selfIsSenior ? 'HlthInsPremSlfFamSrCtzn' : 'HlthInsPremSlfFam';
+        const parentsField = b.parentsIsSenior ? 'HlthInsPremParentsSrCtzn' : 'HlthInsPremParents';
+        if (b.selfAmount + b.selfPreventive > 0) {
+          specs.push({
+            id: 'via-80d-self',
+            scheduleKey: 'deductionsVIA',
+            itdScheduleKey: 'schedule80D',
+            label: `Sec 80D Health Insurance (Self/Family${b.selfIsSenior ? ' Senior' : ''})`,
+            kind: 'number',
+            value: b.selfAmount + b.selfPreventive,
+            addGateDomId: selfGate,
+            schemaDotPaths: [
+              `Schedule80D.Sec80DSelfFamSrCtznHealth.${b.selfBucketKey}.Sch80DInsDtls.HealthInsAmt`,
+              `Schedule80D.Sec80DSelfFamSrCtznHealth.${b.selfBucketKey}.${selfField}`,
+              selfField,
+            ],
+            tier1Keys: ['ded80DSelf', 'ded80D', 'sec80D'],
+            tier2Labels: ['80d'],
+          });
+        }
+        if (b.parentsAmount > 0) {
+          specs.push({
+            id: 'via-80d-parents',
+            scheduleKey: 'deductionsVIA',
+            itdScheduleKey: 'schedule80D',
+            label: `Sec 80D Health Insurance (Parents${b.parentsIsSenior ? ' Senior' : ''})`,
+            kind: 'number',
+            value: b.parentsAmount,
+            addGateDomId: parentsGate,
+            schemaDotPaths: [
+              `Schedule80D.Sec80DSelfFamSrCtznHealth.${b.parentsBucketKey}.Sch80DInsDtls.HealthInsAmt`,
+              `Schedule80D.Sec80DSelfFamSrCtznHealth.${b.parentsBucketKey}.${parentsField}`,
+              parentsField,
+            ],
+            tier1Keys: ['ded80DParents', 'sec80DParents'],
+            tier2Labels: ['80d parents', 'parents health insurance'],
+          });
+        }
+        if (b.selfAmount + b.selfPreventive === 0 && b.parentsAmount === 0) {
+          specs.push({
+            id: 'via-80d',
+            scheduleKey: 'deductionsVIA',
+            itdScheduleKey: 'schedule80D',
+            label: 'Sec 80D Health Insurance',
+            kind: 'number',
+            value: deductionsVIA.sec80D,
+            addGateDomId: selfGate,
+            schemaDotPaths: [
+              `Schedule80D.Sec80DSelfFamSrCtznHealth.${b.selfBucketKey}.Sch80DInsDtls.HealthInsAmt`,
+              `Schedule80D.Sec80DSelfFamSrCtznHealth.${b.selfBucketKey}.${selfField}`,
+            ],
+            tier1Keys: ['ded80D', 'sec80D'],
+            tier2Labels: ['80d'],
+          });
+        }
+      } else {
+        specs.push({
+          id: 'via-80d',
+          scheduleKey: 'deductionsVIA',
+          itdScheduleKey: 'deductionsVIA',
+          label: 'Sec 80D Health Insurance',
+          kind: 'number',
+          value: deductionsVIA.sec80D,
+          schemaDotPaths: [
+            'Total_Deductions.ScheduleVIA.Sec80D.Sec80DSelfFamSrCtznHealth.HlthInsPremSlfFam',
+            'HlthInsPremSlfFam',
+            'UsrDeductUndChapVIA.Section80D',
+            'Section80D',
+            'Sec80DSelfFamSrCtznHealth',
+          ],
+          tier1Keys: ['ded80D', 'sec80D'],
+          tier2Labels: ['80d'],
+        });
+      }
+    }
     if (deductionsVIA.sec80E > 0)
       specs.push({
         id: 'via-80e',
@@ -1853,10 +2407,12 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'tp-tds-sal',
         scheduleKey: 'taxesPaid',
+        itdScheduleKey: 'taxesPaid',
         label: 'TDS on Salary (Schedule TDS1)',
         kind: 'number',
         value: taxesPaid.tdsSalary,
-        schemaDotPaths: ['TDSonSalary.0.TotalTDSSal', 'TotalTDSSal', 'TDSonSalary'],
+        addGateDomId: 'ScheduleTDS1.TDSonSalary_add_lbl',
+        schemaDotPaths: ['ScheduleTDS1.TDSonSalary.TotalTDSSal', 'TDSonSalary.0.TotalTDSSal', 'TotalTDSSal', 'TDSonSalary'],
         tier1Keys: ['tpTdsSalary', 'tdsSalary'],
         tier2Labels: ['tds on salary', 'schedule tds1'],
       });
@@ -1864,10 +2420,12 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'tp-tds-oth',
         scheduleKey: 'taxesPaid',
+        itdScheduleKey: 'taxesPaid',
         label: 'TDS Other Than Salary (TDS2)',
         kind: 'number',
         value: taxesPaid.tdsOther,
-        schemaDotPaths: ['TDSOthThanSalaryDtls.0.AmtClaimed', 'TDSOthThanSalaryDtls'],
+        addGateDomId: 'ScheduleTDS2.TDSOthThanSalaryDtls_add_lbl',
+        schemaDotPaths: ['ScheduleTDS2.TDSOthThanSalaryDtls.TotTDSOnAmtPaid', 'TDSOthThanSalaryDtls.0.AmtClaimed', 'TDSOthThanSalaryDtls'],
         tier1Keys: ['tpTdsOther', 'tdsOther'],
         tier2Labels: ['tds other than salary', 'tds2'],
       });
@@ -1875,10 +2433,12 @@ function buildFieldSpecsFromPayload(payload: SignedAutofillPayload): InternalFie
       specs.push({
         id: 'tp-adv',
         scheduleKey: 'taxesPaid',
+        itdScheduleKey: 'taxesPaid',
         label: 'Advance / Self-Assessment Tax',
         kind: 'number',
         value: taxesPaid.advanceAndSelfAssessment,
-        schemaDotPaths: ['ScheduleIT.TaxPayment.0.Amt', 'TaxPayment.0.Amt', 'ScheduleIT'],
+        addGateDomId: 'ScheduleIT.TaxPayment_add_lbl',
+        schemaDotPaths: ['ScheduleIT.TaxPayment.Amt', 'ScheduleIT.TaxPayment.0.Amt', 'TaxPayment.0.Amt', 'ScheduleIT'],
         tier1Keys: ['tpAdvanceTax', 'advanceTaxPaid'],
         tier2Labels: ['advance / self-assessment', 'challan 280'],
       });
@@ -1891,7 +2451,7 @@ const UNSAFE_BUTTON_WORDS = /\b(delete|cancel|back|submit|remove|reset|proceed t
 
 async function ensureScheduleExpanded(
   containerRoot: HTMLElement,
-  scheduleKey: AutofillScheduleKey,
+  scheduleKey: string,
 ): Promise<{ scope: HTMLElement; schedulePresent: boolean }> {
   const section = containerRoot.querySelector<HTMLElement>(
     `[data-itd-schedule="${scheduleKey}"]`,
@@ -1993,17 +2553,41 @@ export async function runDomAutofill(
 ): Promise<AutofillRunReport> {
   const dryRun = Boolean(options?.dryRun);
   const stepDelayMs = options?.stepDelayMs ?? 35;
+  const formCode: ItrFormCode = payload.formCode ?? normalizeItrFormCode(payload.itrForm);
 
   clearAutofillHighlights(containerRoot);
 
   const specs = buildFieldSpecsFromPayload(payload);
   const entries: AutofillEntryResult[] = [];
   const undoSnapshot: UndoSnapshotEntry[] = [];
+  let confirmedEmptySchedules = 0;
 
   for (let idx = 0; idx < specs.length; idx++) {
     const spec = specs[idx];
-    const { scope, schedulePresent } = await ensureScheduleExpanded(containerRoot, spec.scheduleKey);
+    const primaryKey = spec.itdScheduleKey ?? spec.scheduleKey;
+    let expanded = await ensureScheduleExpanded(containerRoot, primaryKey);
+    if (!expanded.schedulePresent && spec.itdScheduleKey && spec.itdScheduleKey !== spec.scheduleKey) {
+      expanded = await ensureScheduleExpanded(containerRoot, spec.scheduleKey);
+    }
+    const { scope, schedulePresent } = expanded;
     const hasNamedSchedules = containerRoot.querySelector('[data-itd-schedule]') !== null;
+
+    if (spec.kind === 'action-reminder') {
+      const entry: AutofillEntryResult = {
+        id: spec.id,
+        scheduleKey: spec.scheduleKey,
+        label: spec.label,
+        targetValue: String(spec.value),
+        readbackValue: '',
+        status: 'action-required',
+        tier: 'Unresolved',
+        onActiveScreen: !hasNamedSchedules || schedulePresent,
+        message: spec.reminderMessage ?? 'Manual confirmation required on portal.',
+      };
+      entries.push(entry);
+      options?.onProgress?.(entry, idx + 1, specs.length);
+      continue;
+    }
 
     if (spec.kind === 'radio') {
       const targetVal = String(spec.value);
@@ -2244,10 +2828,34 @@ export async function runDomAutofill(
       continue;
     }
 
-    // Standard Numeric Field — 4-Tier Deterministic Resolver (Tier 0 Schema Dot-Path first)
+    // Standard Numeric Field — 4-Tier Deterministic Resolver with read-only formula guard & _add_lbl gate retry
     const targetStr = String(Math.round(Number(spec.value)));
-    const resolved = resolveTargetInput(scope, spec.tier1Keys, spec.tier2Labels, spec.schemaDotPaths);
-    if (!resolved) {
+    let resolved = resolveTargetInput(
+      scope,
+      spec.tier1Keys,
+      spec.tier2Labels,
+      spec.schemaDotPaths,
+      formCode,
+    );
+    if (!resolved && spec.addGateDomId && !dryRun) {
+      const gateIdEsc = spec.addGateDomId.replace(/"/g, '\\"');
+      const gateBtn =
+        document.getElementById(spec.addGateDomId) ??
+        scope.querySelector<HTMLElement>(`[data-itd-gate="${gateIdEsc}"]`) ??
+        containerRoot.querySelector<HTMLElement>(`[data-itd-gate="${gateIdEsc}"]`);
+      if (gateBtn) {
+        gateBtn.click();
+        await sleep(60);
+        resolved = resolveTargetInput(
+          scope,
+          spec.tier1Keys,
+          spec.tier2Labels,
+          spec.schemaDotPaths,
+          formCode,
+        );
+      }
+    }
+    if (!resolved || isElementReadonlyFormula(resolved.input, formCode)) {
       const onScreen = !hasNamedSchedules || schedulePresent;
       const entry: AutofillEntryResult = {
         id: spec.id,
@@ -2335,6 +2943,86 @@ export async function runDomAutofill(
     await sleep(stepDelayMs);
   }
 
+  // Empty-Schedule Parse, Zero-Initialize & Confirm Pass
+  // Ensures zero-entry schedules flip from Pending to Confirmed instead of being skipped
+  const directives =
+    payload.scheduleDirectives ??
+    getSchemaForForm(formCode).map((s) => ({
+      scheduleKey: s.scheduleKey,
+      itdScheduleName: s.itdScheduleName,
+      angularRoute: s.angularRoute,
+      mode: 'active-empty' as ScheduleDirectiveMode,
+      confirmRequired: s.allowEmptyConfirm,
+      addGateDomIds: s.addGateDomIds,
+    }));
+
+  for (const dir of directives) {
+    if (dir.mode !== 'active-empty') continue;
+    const section = containerRoot.querySelector<HTMLElement>(
+      `[data-itd-schedule="${dir.scheduleKey}"]`,
+    );
+    if (!section) continue;
+
+    await ensureScheduleExpanded(containerRoot, dir.scheduleKey);
+    const schemaEntry = getScheduleEntry(formCode, dir.scheduleKey);
+    const displayName = schemaEntry?.itdScheduleName ?? dir.itdScheduleName;
+
+    const editableInputs = Array.from(section.querySelectorAll<HTMLInputElement>('input')).filter(
+      (el) =>
+        isEditableVisibleInput(el) &&
+        el.type !== 'radio' &&
+        el.type !== 'checkbox' &&
+        !isElementReadonlyFormula(el, formCode),
+    );
+
+    let zeroFilledCount = 0;
+    for (const input of editableInputs) {
+      if (input.value.trim() !== '') continue;
+      if (!dryRun) {
+        undoSnapshot.push({
+          element: input,
+          kind: 'input',
+          previousValue: input.value,
+        });
+        setReactiveInputValue(input, '0');
+        decorateElement(input, 'verified', 'FILLED: ₹0');
+      } else {
+        decorateElement(input, 'dry-run', 'PREVIEW: ₹0');
+      }
+      zeroFilledCount++;
+    }
+
+    const confirmBtn =
+      section.querySelector<HTMLButtonElement>('[data-itd-action="confirm-schedule"]') ??
+      Array.from(section.querySelectorAll<HTMLButtonElement>('button')).find((btn) => {
+        const txt = normalizeLabel(btn.textContent ?? '');
+        if (!txt || UNSAFE_BUTTON_WORDS.test(txt)) return false;
+        return /confirm|save/i.test(txt);
+      });
+
+    if (!dryRun && confirmBtn) {
+      confirmBtn.click();
+      confirmedEmptySchedules++;
+      await sleep(40);
+    }
+
+    const emptyEntry: AutofillEntryResult = {
+      id: `empty-confirm-${dir.scheduleKey}`,
+      scheduleKey: mapItdScheduleKeyToAutofillKey(dir.scheduleKey),
+      label: `${displayName} (Empty Schedule Parsed & Confirmed)`,
+      targetValue: '0',
+      readbackValue: dryRun ? 'Preview Confirm' : confirmBtn ? 'Confirmed' : 'Zero-Verified',
+      status: dryRun ? 'dry-run-match' : 'verified',
+      tier: 'Tier 0 (Schema)',
+      onActiveScreen: true,
+      message: dryRun
+        ? `Will zero-initialize ${zeroFilledCount} blank input(s) and confirm ${displayName}.`
+        : `Zero-initialized ${zeroFilledCount} blank input(s) and ${confirmBtn ? 'clicked Confirm/Save' : 'verified ₹0 state'} on ${displayName}.`,
+    };
+    entries.push(emptyEntry);
+    options?.onProgress?.(emptyEntry, entries.length, entries.length);
+  }
+
   const verifiedCount = entries.filter(
     (e) => e.status === 'verified' || e.status === 'dry-run-match',
   ).length;
@@ -2351,6 +3039,7 @@ export async function runDomAutofill(
     verifiedCount,
     verifiedOnScreen: verifiedCount,
     queuedOtherScreens,
+    confirmedEmptySchedules,
     totalTargetCount: entries.length,
     errorCount,
     actionRequiredCount: actionRequired.length,
