@@ -212,6 +212,28 @@ describe('Stage 5: Signed Autofill Payload, Integrity Checksum & 5-Step ITD Mirr
     tampered.schedules.capitalGains.cryptoSaleValue += 1;
     assert.equal(verifySignedPayload(tampered).ok, false);
   });
+
+  it('preserves negative intraday speculative loss and computes deterministic ITR-3 audit metadata for DEMO_PERSONAS[2]', () => {
+    const persona = DEMO_PERSONAS[2];
+    assert.equal(persona.id, 'freelancer-fno-45');
+    const result = calculateTaxes(persona.state);
+    const payload = buildSignedAutofillPayload(persona.state, result, 'FREELANCER');
+
+    assert.equal(payload.schedules.business.intradaySpeculativeProfit, -32_000);
+    assert.equal(payload.schedules.business.fnoNetProfit, -225_000);
+    assert.equal(payload.schedules.business.fnoAbsoluteTurnover, 1_840_000);
+    assert.equal(payload.schedules.business.hasNonPresumptiveBusiness, true);
+    assert.equal(payload.schedules.business.onlyPresumptive44AD_44ADA, false);
+    assert.equal(payload.schedules.business.liable44AA, true);
+    assert.equal(payload.schedules.business.totalBusinessTurnover, 6_372_000);
+    assert.equal(payload.schedules.business.liable44ABAudit, false);
+    assert.equal(verifySignedPayload(payload).ok, true);
+
+    // Tampering with any new audit metadata field must invalidate checksum
+    const tampered = structuredClone(payload);
+    tampered.schedules.business.liable44AA = false;
+    assert.equal(verifySignedPayload(tampered).ok, false);
+  });
 });
 
 describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager', () => {
@@ -229,7 +251,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.ok(paths.includes('tax-calc-itd-autofill/contentScript.js'));
     assert.ok(paths.includes('tax-calc-itd-autofill/README_INSTALL.txt'));
 
-    // Verify Manifest V3 schema, v3.4.0 version & scoped permissions
+    // Verify Manifest V3 schema, v3.4.1 version & scoped permissions
     const manifestEntry = files.find((f) => f.path.endsWith('manifest.json'))!;
     const manifest = JSON.parse(String(manifestEntry.content)) as {
       manifest_version: number;
@@ -239,13 +261,13 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       action: { default_title: string };
     };
     assert.equal(manifest.manifest_version, 3);
-    assert.equal(manifest.version, '3.4.0');
-    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v3.4.0');
+    assert.equal(manifest.version, '3.4.1');
+    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v3.4.1');
     assert.deepEqual(manifest.permissions, ['activeTab', 'scripting', 'storage', 'clipboardRead']);
     assert.ok(manifest.host_permissions.includes('https://eportal.incometax.gov.in/*'));
     assert.ok(!manifest.host_permissions.includes('<all_urls>'));
 
-    // Security & v3.4.0 capability checks in extension JS/HTML files
+    // Security & v3.4.1 capability checks in extension JS/HTML files
     const popupHtml = String(files.find((f) => f.path.endsWith('popup.html'))!.content);
     const popupJs = String(files.find((f) => f.path.endsWith('popup.js'))!.content);
     const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
@@ -254,7 +276,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.doesNotThrow(() => new Function(popupJs));
     assert.doesNotThrow(() => new Function(contentJs));
 
-    assert.equal(popupHtml.includes('MV3 AUTO-PILOT V3.4.0'), true);
+    assert.equal(popupHtml.includes('MV3 AUTO-PILOT V3.4.1'), true);
     assert.equal(popupHtml.includes('btn-autopilot'), true);
     assert.equal(popupHtml.includes('fonts.googleapis.com/css2?family=Montserrat'), true);
     assert.equal(popupJs.includes('TAX_CALC_AUTOPILOT_START'), true);
@@ -334,8 +356,17 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('visitedPanels'), true);
     assert.equal(contentJs.includes('back to summary'), true);
     assert.equal(contentJs.includes('lib-breadcrumbs'), true);
-    assert.equal(contentJs.includes('TAX CALC. AUTO-PILOT V3.4.0'), true);
-    assert.equal(contentJs.includes('READY V3.4.0'), true);
+    assert.equal(contentJs.includes('TAX CALC. AUTO-PILOT V3.4.1'), true);
+    assert.equal(contentJs.includes('READY V3.4.1'), true);
+    assert.equal(contentJs.includes('fillPartAGeneralAuditAndNature'), true);
+    assert.equal(contentJs.includes('isSpeculativeOnlyContext'), true);
+    assert.equal(contentJs.includes('isOnScheduleBpPage'), true);
+    assert.equal(contentJs.includes('forbidSpeculativeOnly'), true);
+    assert.equal(contentJs.includes('bp-speculative'), true);
+    assert.equal(contentJs.includes('scheduleBP'), true);
+    assert.equal(contentJs.includes('liablesec44aaflg'), true);
+    assert.equal(contentJs.includes('liablesec44abflg'), true);
+    assert.equal(contentJs.includes('13010'), true);
     assert.equal(contentJs.includes('detectReturnSummaryDom'), true);
     assert.equal(contentJs.includes('select schedule'), true);
     assert.equal(contentJs.includes('ON RETURN SUMMARY'), true);

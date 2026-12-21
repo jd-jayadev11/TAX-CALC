@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   AdvanceTaxChallan,
   AdvanceTaxInput,
@@ -92,6 +93,7 @@ export default function App() {
   const [vault, setVault] = useState<FamilyVaultState>(() => loadVaultFromStorage());
   const [activeTab, setActiveTab] = useState<NavTabId>('overview');
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
 
   // Stage 4: Zero-Server Share & Safe Read-Only Sandbox Mode
   const [shareModalOpen, setShareModalOpen] = useState(false);
@@ -147,6 +149,16 @@ export default function App() {
   useEffect(() => {
     saveVaultToStorage(vault);
   }, [vault]);
+
+  // Reset center workspace scroll position on module switch
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.innerWidth >= 1024) {
+      mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [activeTab]);
 
   // Synchronous <1ms deterministic computation via useMemo
   const result = useMemo(() => calculateTaxes(taxState), [taxState]);
@@ -271,23 +283,50 @@ export default function App() {
     setActiveTab('computation');
     setMobileSheetOpen(false);
     if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (window.innerWidth >= 1024) {
+        mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     }
   };
 
-  const withViewTransition = (updateFn: () => void) => {
+  const withViewTransition = (
+    direction: 'to-dark' | 'to-light' | 'palette',
+    updateFn: () => void,
+  ) => {
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const doc = document as Document & {
-      startViewTransition?: (cb: () => void) => void;
+      startViewTransition?: (cb: () => void) => { finished?: Promise<void> };
     };
-    if (typeof doc.startViewTransition === 'function') {
-      doc.startViewTransition(updateFn);
-    } else {
+    if (prefersReducedMotion || typeof doc.startViewTransition !== 'function') {
       updateFn();
+      return;
+    }
+    const root = document.documentElement;
+    root.setAttribute('data-vt-active', 'true');
+    root.setAttribute('data-vt-dir', direction);
+    const cleanup = () => {
+      root.removeAttribute('data-vt-active');
+      root.removeAttribute('data-vt-dir');
+    };
+    const transition = doc.startViewTransition(() => {
+      flushSync(() => {
+        updateFn();
+      });
+    });
+    if (transition && transition.finished && typeof transition.finished.finally === 'function') {
+      transition.finished.finally(cleanup);
+    } else {
+      cleanup();
     }
   };
 
   const handleChangeTheme = (nextTheme: ThemeId) => {
-    withViewTransition(() => {
+    withViewTransition('palette', () => {
       setVault((prev) => ({ ...prev, theme: nextTheme }));
       applyThemeAttributes(nextTheme, vault.mode);
     });
@@ -295,7 +334,7 @@ export default function App() {
 
   const handleToggleMode = () => {
     const nextMode: ThemeMode = vault.mode === 'light' ? 'dark' : 'light';
-    withViewTransition(() => {
+    withViewTransition(nextMode === 'dark' ? 'to-dark' : 'to-light', () => {
       setVault((prev) => ({ ...prev, mode: nextMode }));
       applyThemeAttributes(vault.theme, nextMode);
     });
@@ -544,13 +583,15 @@ export default function App() {
       : '₹0';
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="min-h-screen lg:h-dvh lg:max-h-dvh lg:overflow-hidden flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {sandbox && (
-        <SandboxModeBanner
-          profileName={sandbox.profileName}
-          onCloneToVault={handleCloneSandboxToVault}
-          onExitSandbox={handleExitSandbox}
-        />
+        <div className="shrink-0">
+          <SandboxModeBanner
+            profileName={sandbox.profileName}
+            onCloneToVault={handleCloneSandboxToVault}
+            onExitSandbox={handleExitSandbox}
+          />
+        </div>
       )}
 
       <TopHeader
@@ -656,7 +697,7 @@ export default function App() {
       />
 
       {/* 3-Pane Institutional Workspace */}
-      <div className="mx-auto flex max-w-[1600px] items-start gap-6 py-6 pb-36 pwa-safe-x lg:px-6 lg:pb-24 xl:pb-10">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1 min-h-0 items-start lg:items-stretch gap-6 py-6 pb-36 pwa-safe-x lg:px-6 lg:py-0 lg:pb-0 lg:overflow-hidden">
         <DesktopSidebarNav
           activeTab={activeTab}
           onSelectTab={setActiveTab}
@@ -670,7 +711,10 @@ export default function App() {
           profileCount={vault.profiles.length}
         />
 
-        <main className="min-w-0 flex-1">
+        <main
+          ref={mainScrollRef}
+          className="min-w-0 flex-1 lg:h-full lg:overflow-y-auto lg:pt-5 lg:pb-24 xl:pb-5 lg:pr-1"
+        >
           {activeTab === 'overview' && (
             <OverviewDashboardModule
               profileName={displayProfileName}

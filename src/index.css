@@ -180,8 +180,6 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   max-width: 100vw;
-  overflow-x: hidden;
-  overflow-x: clip;
 }
 
 body {
@@ -190,8 +188,62 @@ body {
   color: var(--text-primary);
   transition: background-color 200ms ease, color 200ms ease;
   max-width: 100vw;
-  overflow-x: hidden;
-  overflow-x: clip;
+}
+
+@media (max-width: 1023px) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+}
+
+/* Editorial Silk Curtain View Transition (Theme Palette & Light/Dark Wipe) */
+html[data-vt-active="true"] *,
+html[data-vt-active="true"] *::before,
+html[data-vt-active="true"] *::after {
+  transition: none !important;
+}
+
+::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  animation-duration: 460ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  mix-blend-mode: normal;
+  z-index: 2;
+}
+
+html[data-vt-dir="to-dark"]::view-transition-new(root) {
+  animation-name: silkCurtainRtl;
+  filter: drop-shadow(-2px 0 0 var(--accent));
+}
+
+html[data-vt-dir="to-light"]::view-transition-new(root),
+html[data-vt-dir="palette"]::view-transition-new(root) {
+  animation-name: silkCurtainLtr;
+  filter: drop-shadow(2px 0 0 var(--accent));
+}
+
+@keyframes silkCurtainRtl {
+  from {
+    clip-path: inset(0 0 0 100%);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes silkCurtainLtr {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
 }
 
 /* Standalone PWA & mobile safe-area inset utilities */
@@ -301,6 +353,15 @@ th,
     --border: #D4D4D8 !important;
     --accent: #18181B !important;
     --accent-soft: #F4F4F5 !important;
+  }
+
+  #root,
+  #root > div,
+  main {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
   }
 
   .no-print {

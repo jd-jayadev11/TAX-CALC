@@ -406,9 +406,9 @@ export function IntelligenceDock({
       {/* Desktop Sticky Right Dock (356px) */}
       <aside
         aria-label="Live tax intelligence dock"
-        className="no-print hidden xl:block xl:w-[356px] xl:shrink-0 xl:sticky xl:top-[105px]"
+        className="no-print hidden xl:flex xl:w-[356px] xl:shrink-0 xl:flex-col xl:h-full xl:py-5 xl:overflow-hidden"
       >
-        <div className="theme-surface max-h-[calc(100vh-120px)] overflow-y-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
+        <div className="theme-surface max-h-full overflow-y-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
           <IntelligenceContent
             result={result}
             onOpenComputation={onOpenComputation}

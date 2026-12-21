@@ -41,9 +41,15 @@ export interface SignedAutofillPayload {
       cashTurnover44AD: number;
       deemedProfit44AD: number;
       fnoNetProfit: number;
+      fnoAbsoluteTurnover: number;
       intradaySpeculativeProfit: number;
       regularBooksProfit: number;
       netBusinessIncome: number;
+      hasNonPresumptiveBusiness: boolean;
+      onlyPresumptive44AD_44ADA: boolean;
+      liable44AA: boolean;
+      totalBusinessTurnover: number;
+      liable44ABAudit: boolean;
     };
     capitalGains: {
       active: boolean;
@@ -283,9 +289,37 @@ export function buildSignedAutofillPayload(
   const cashTurnover44AD = Math.round(state.business.cashReceipts44AD);
   const deemedProfit44AD = Math.round(win.business44AD);
   const fnoNetProfit = Math.round(win.businessFnoNet);
-  const intradaySpeculativeProfit = Math.round(win.businessIntradayNet);
+  const fnoAbsoluteTurnover = Math.round(state.business.fnoAbsoluteTurnover);
+  const intradaySpeculativeProfit = Math.round(state.business.intradayNetPnl);
   const regularBooksProfit = Math.round(win.businessRegularNet);
   const netBusinessIncome = Math.round(win.businessTotalNet);
+  const hasNonPresumptiveBusiness = Boolean(
+    state.business.fnoNetPnl !== 0 ||
+      state.business.fnoExpenses > 0 ||
+      state.business.intradayNetPnl !== 0 ||
+      state.business.regularBooksNetProfit !== 0,
+  );
+  const hasAnyPresumptive =
+    grossReceipts44ADA > 0 || digitalTurnover44AD > 0 || cashTurnover44AD > 0;
+  const onlyPresumptive44AD_44ADA = Boolean(hasAnyPresumptive && !hasNonPresumptiveBusiness);
+  const liable44AA = Boolean(
+    grossReceipts44ADA > 2_50_000 ||
+      state.business.fnoNetPnl !== 0 ||
+      state.business.regularBooksNetProfit !== 0 ||
+      digitalTurnover44AD + cashTurnover44AD > 25_00_000,
+  );
+  const totalBusinessTurnover = Math.round(
+    grossReceipts44ADA +
+      digitalTurnover44AD +
+      cashTurnover44AD +
+      Math.abs(state.business.fnoAbsoluteTurnover) +
+      Math.abs(state.business.intradayNetPnl),
+  );
+  const liable44ABAudit = Boolean(
+    state.business.fnoAbsoluteTurnover > 10_00_00_000 ||
+      digitalTurnover44AD + cashTurnover44AD > 10_00_00_000 ||
+      grossReceipts44ADA > 75_00_000,
+  );
   const businessActive =
     grossReceipts44ADA > 0 ||
     digitalTurnover44AD > 0 ||
@@ -378,9 +412,15 @@ export function buildSignedAutofillPayload(
         cashTurnover44AD,
         deemedProfit44AD,
         fnoNetProfit,
+        fnoAbsoluteTurnover,
         intradaySpeculativeProfit,
         regularBooksProfit,
         netBusinessIncome,
+        hasNonPresumptiveBusiness,
+        onlyPresumptive44AD_44ADA,
+        liable44AA,
+        totalBusinessTurnover,
+        liable44ABAudit,
       },
       capitalGains: {
         active: cgActive,

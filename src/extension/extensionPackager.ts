@@ -2,7 +2,7 @@ import { downloadZipArchive, ZipFileEntry } from '../utils/zipBuilder';
 
 /**
  * Generates the complete, ready-to-unzip Manifest V3 Chrome/Edge Companion Extension
- * ("TAX CALC. Portal Autofill Bridge" v3.4.0) directly in browser memory — zero backend required.
+ * ("TAX CALC. Portal Autofill Bridge" v3.4.1) directly in browser memory — zero backend required.
  *
  * Security guarantees enforced in generated extension files:
  * - Zero `innerHTML` with dynamic data (strictly `document.createElement` + `textContent`)
@@ -18,9 +18,9 @@ const MANIFEST_JSON = JSON.stringify(
   {
     manifest_version: 3,
     name: 'TAX CALC. Portal Autofill Bridge',
-    version: '3.4.0',
+    version: '3.4.1',
     description:
-      '100% local, zero-server Unified ITR Auto-Pilot (v3.4.0) with zero-refresh Return Summary DOM detection, 0ms chrome.storage sync, SPA route watcher, schedule API hydration waits, unified sub-card loop, and isSessionEnded() kill-switch (Tax Year 2026-27).',
+      '100% local, zero-server Unified ITR Auto-Pilot (v3.4.1) with ITR-3 Part A-General Audit & Nature unlocking, hard-walled F&O vs Speculative anti-collision guards, negative loss sign preservation, zero-refresh Return Summary detection, and isSessionEnded() kill-switch (Tax Year 2026-27).',
     permissions: ['activeTab', 'scripting', 'storage', 'clipboardRead'],
     host_permissions: [
       'https://*.incometax.gov.in/*',
@@ -29,7 +29,7 @@ const MANIFEST_JSON = JSON.stringify(
       'https://*.vercel.app/*',
     ],
     action: {
-      default_title: 'TAX CALC. Autofill Bridge v3.4.0',
+      default_title: 'TAX CALC. Autofill Bridge v3.4.1',
       default_popup: 'popup.html',
     },
     content_scripts: [
@@ -223,7 +223,7 @@ const POPUP_HTML = `<!doctype html>
 <body>
   <div class="header">
     <div class="brand">TAX CALC.</div>
-    <div class="tag">MV3 AUTO-PILOT V3.4.0</div>
+    <div class="tag">MV3 AUTO-PILOT V3.4.1</div>
   </div>
 
   <div class="card">
@@ -667,9 +667,9 @@ const CONTENT_SCRIPT_JS = `(() => {
       if (Number(s.business.cashTurnover44AD) > 0)
         specs.push({ id: 'bp-44ad-cash', sch: 'business', kind: 'number', label: '8% Other Turnover 44AD', val: s.business.cashTurnover44AD, dp: ['NatOfBus44AD.GrsTrnovrAnyOthMode', 'PARTA_PL_Gr269.GrsTrnovrAnyOthMode', 'GrsTrnovrAnyOthMode'], k: ['bpCashTurnover44AD', 'cashTurnover44AD', 'cashReceipts44AD'], l: ['8% other turnover 44ad', 'cash turnover u/s 44ad'] });
       if (Number(s.business.fnoNetProfit) !== 0)
-        specs.push({ id: 'bp-fno', sch: 'business', kind: 'number', label: 'F&O / Non-Speculative Profit', val: s.business.fnoNetProfit, dp: ['BusinessIncOthThanSpec', 'BusinessIncOthThanSpec.NetPLBusOthThanSpec'], k: ['bpFnoNetProfit', 'fnoNetProfit', 'nonSpeculativeProfit'], l: ['f&o / non-speculative profit', 'non-speculative business'] });
+        specs.push({ id: 'bp-fno', sch: 'business', kind: 'number', label: 'F&O / Non-Speculative Profit', val: s.business.fnoNetProfit, dp: ['BusinessIncOthThanSpec', 'BusinessIncOthThanSpec.NetPLBusOthThanSpec', 'NetPLBusOthThanSpec'], k: ['bpFnoNetProfit', 'fnoNetProfit', 'nonSpeculativeProfit'], l: ['f&o / non-speculative profit', 'non-speculative business', 'other than speculative', 'net profit or loss from business or profession'], neg: ['intraday', 'netplfromspecbus', 'speculativeinc'], forbidSpeculativeOnly: true });
       if (Number(s.business.intradaySpeculativeProfit) !== 0)
-        specs.push({ id: 'bp-intraday', sch: 'business', kind: 'number', label: 'Speculative / Intraday Profit', val: s.business.intradaySpeculativeProfit, dp: ['SpeculativeInc.NetPLFromSpecBus', 'NetPLFromSpecBus', 'SpeculativeInc', 'IntraDay', 'TurnOverSpecAct'], k: ['bpIntradayProfit', 'intradaySpeculativeProfit', 'speculativeProfit'], l: ['speculative activity / intraday', 'speculative business'] });
+        specs.push({ id: 'bp-intraday', sch: 'business', kind: 'number', label: 'Speculative / Intraday Profit', val: s.business.intradaySpeculativeProfit, dp: ['SpeculativeInc.NetPLFromSpecBus', 'NetPLFromSpecBus', 'SpeculativeInc', 'IntraDay'], k: ['bpIntradayProfit', 'intradaySpeculativeProfit', 'speculativeProfit'], l: ['net profit or loss from speculative business', 'speculative activity / intraday', 'speculative business'], neg: ['other than speculative', 'non-speculative', 'oththanspec', 'turnover'] });
       if (Number(s.business.regularBooksProfit) !== 0)
         specs.push({ id: 'bp-regular', sch: 'business', kind: 'number', label: 'Regular Books Net Profit', val: s.business.regularBooksProfit, dp: ['ProfitBeforeTax', 'PresumptiveInc44AD'], k: ['bpRegularProfit', 'regularBooksProfit', 'profitBeforeTaxBP'], l: ['regular books net profit', 'profit before tax bp'] });
     }
@@ -943,9 +943,64 @@ const CONTENT_SCRIPT_JS = `(() => {
     return String(raw || '').toLowerCase().replace(/\\[\\d+\\]/g, '').replace(/\\.\\d+\\./g, '.').replace(/\\.\\d+$/g, '').trim();
   }
 
+  // Anti-collision guard: detects speculative-only ITD contexts while allowing "other than speculative" / "non-speculative"
+  function isSpeculativeOnlyText(rawText) {
+    const t = String(rawText || '').toLowerCase();
+    if (!t) return false;
+    const mentionsSpec = t.includes('speculative') || t.includes('netplfromspecbus') || t.includes('speculativeinc');
+    if (!mentionsSpec) return false;
+    const explicitlyNonSpec =
+      t.includes('other than speculative') ||
+      t.includes('non-speculative') ||
+      t.includes('non speculative') ||
+      t.includes('oththanspec');
+    return !explicitlyNonSpec;
+  }
+
+  function isSpeculativeOnlyContext(el) {
+    if (!el) return false;
+    const attrBlob =
+      String(el.getAttribute('name') || '') +
+      ' ' +
+      String(el.getAttribute('id') || '') +
+      ' ' +
+      String(el.getAttribute('formcontrolname') || '') +
+      ' ' +
+      String(el.getAttribute('aria-label') || '') +
+      ' ' +
+      String(el.getAttribute('placeholder') || '');
+    if (isSpeculativeOnlyText(attrBlob)) return true;
+    const explicitLbl = getExplicitInputLabel(el);
+    if (isSpeculativeOnlyText(explicitLbl)) return true;
+    const row = el.closest('tr, [data-itd-row], mat-form-field, .form-group, .row');
+    if (row && String(row.textContent || '').length < 420 && isSpeculativeOnlyText(row.textContent)) {
+      return true;
+    }
+    const panel = el.closest('mat-expansion-panel, section, .card');
+    if (panel) {
+      const hdr = panel.querySelector('mat-expansion-panel-header, h1, h2, h3, h4, .card-header, legend');
+      if (hdr && isSpeculativeOnlyText(hdr.textContent)) return true;
+    }
+    return false;
+  }
+
+  function isOnScheduleBpPage() {
+    const href = String(window.location.href || '').toLowerCase();
+    if (href.includes('itr3schedulebp')) return true;
+    const headings = document.querySelectorAll('app-itr-online h1, app-itr-online h2, app-itr-online h3, main h1, main h2');
+    for (const h of headings) {
+      const t = normalize(h.textContent);
+      if (t.includes('schedule bp') && t.includes('computation of income from business')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // Tier-0 Exact CBDT JSON Schema dot-path & distinctive token resolver (name / id / formcontrolname)
-  function resolveBySchemaDotPath(scope, dotPathPatterns) {
+  function resolveBySchemaDotPath(scope, dotPathPatterns, rejectFn) {
     if (!dotPathPatterns || !dotPathPatterns.length) return null;
+    const allow = (el) => !(typeof rejectFn === 'function' && rejectFn(el));
     for (const pat of dotPathPatterns) {
       const exactName = String(pat || '').trim();
       if (exactName && typeof document.getElementsByName === 'function') {
@@ -955,13 +1010,14 @@ const CONTENT_SCRIPT_JS = `(() => {
             scope.contains(el) &&
             isEditableInput(el) &&
             el.type !== 'radio' &&
-            el.type !== 'checkbox',
+            el.type !== 'checkbox' &&
+            allow(el),
         );
         if (directHit) return directHit;
       }
     }
     const candidates = Array.from(scope.querySelectorAll('input')).filter(
-      (el) => isEditableInput(el) && el.type !== 'radio' && el.type !== 'checkbox',
+      (el) => isEditableInput(el) && el.type !== 'radio' && el.type !== 'checkbox' && allow(el),
     );
     for (const pat of dotPathPatterns) {
       const rawPat = String(pat || '').toLowerCase().trim();
@@ -1051,7 +1107,7 @@ const CONTENT_SCRIPT_JS = `(() => {
   }
 
   // Tier-2 Multi-Column Safe Bottom-Up Row Climber
-  function resolveByRowClimber(scope, tier2Labels, negExclusions) {
+  function resolveByRowClimber(scope, tier2Labels, negExclusions, rejectFn) {
     if (!tier2Labels || !tier2Labels.length) return null;
     const normNegs = Array.isArray(negExclusions) ? negExclusions.map((n) => normalize(n)).filter(Boolean) : [];
     const searchRoot = scope || document.querySelector('app-itr-online') || document.body;
@@ -1061,7 +1117,8 @@ const CONTENT_SCRIPT_JS = `(() => {
         isEditableInput(el) &&
         el.type !== 'radio' &&
         el.type !== 'checkbox' &&
-        isElementVisible(el),
+        isElementVisible(el) &&
+        !(typeof rejectFn === 'function' && rejectFn(el)),
     );
     const metaList = inputs.map((el) => {
       const explicitText = getExplicitInputLabel(el);
@@ -1136,7 +1193,8 @@ const CONTENT_SCRIPT_JS = `(() => {
     return null;
   }
 
-  function resolveInput(scope, tier1Keys, tier2Labels, schemaDotPaths, specId, negExclusions) {
+  function resolveInput(scope, tier1Keys, tier2Labels, schemaDotPaths, specId, negExclusions, rejectFn) {
+    const allow = (el) => !(typeof rejectFn === 'function' && rejectFn(el));
     // Self-learning selector memory override from user Tap-to-Fill sessions
     if (specId && selectorMemory[specId]) {
       const memKey = String(selectorMemory[specId]).replace(/"/g, '\\\\"');
@@ -1144,10 +1202,10 @@ const CONTENT_SCRIPT_JS = `(() => {
         scope.querySelector('input[name="' + memKey + '"]') ||
         scope.querySelector('input[id="' + memKey + '"]') ||
         scope.querySelector('input[formcontrolname="' + memKey + '"]');
-      if (isEditableInput(memHit) && memHit.type !== 'radio' && memHit.type !== 'checkbox') return memHit;
+      if (isEditableInput(memHit) && memHit.type !== 'radio' && memHit.type !== 'checkbox' && allow(memHit)) return memHit;
     }
     // Tier 0: Exact CBDT JSON Schema dot-path & token resolver
-    const schemaHit = resolveBySchemaDotPath(scope, schemaDotPaths);
+    const schemaHit = resolveBySchemaDotPath(scope, schemaDotPaths, rejectFn);
     if (schemaHit) return schemaHit;
     // Tier 1: Explicit Angular formcontrolname / data-itd-field / name / id / aria-label
     for (const key of tier1Keys) {
@@ -1161,14 +1219,14 @@ const CONTENT_SCRIPT_JS = `(() => {
       ];
       for (const sel of selectors) {
         const hit = scope.querySelector(sel);
-        if (isEditableInput(hit) && hit.type !== 'radio' && hit.type !== 'checkbox') return hit;
+        if (isEditableInput(hit) && hit.type !== 'radio' && hit.type !== 'checkbox' && allow(hit)) return hit;
       }
     }
     // Tier 2: Multi-Column Safe Bottom-Up row climber with negative exclusions
-    return resolveByRowClimber(scope, tier2Labels, negExclusions);
+    return resolveByRowClimber(scope, tier2Labels, negExclusions, rejectFn);
   }
 
-  // ---- v3.4.0 Unified Human-Paced UI-Click Auto-Pilot (Zero-Refresh Summary Detection + Live Storage Sync + SPA Route Watcher) ----
+  // ---- v3.4.1 Unified Human-Paced UI-Click Auto-Pilot (ITR-3 Part A-Gen Audit Unlock + Hard-Walled F&O vs Speculative) ----
   const SCHEDULE_ROOT_SELECTORS =
     'app-itr-online, app-schedules, app-schedulehp, app-schedulecgfor23, app-schedule112a, app-schedulevda, app-scheduleos, app-schedulevia, app-schedule80d, app-taxpaid, PARTA_PL, main';
   const SCHEDULE_ROUTE_ORDER = ['regime', 'salary', 'houseProperty', 'business', 'capitalGains', 'otherSources', 'deductionsVIA', 'taxesPaid'];
@@ -1763,10 +1821,12 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
       if (
         Number(s.business.fnoNetProfit || 0) !== 0 ||
-        Number(s.business.intradaySpeculativeProfit || 0) !== 0 ||
         Number(s.business.regularBooksProfit || 0) !== 0
       ) {
-        list.push({ id: 'bp-nobooks', hints: ['no account', 'nobooksofaccpl', '61', '62', '65'] });
+        list.push({ id: 'bp-nobooks', hints: ['no account', 'nobooksofaccpl', '61', '62', '63', '64'] });
+      }
+      if (Number(s.business.intradaySpeculativeProfit || 0) !== 0) {
+        list.push({ id: 'bp-speculative', hints: ['speculative', '65', 'section b'] });
       }
       return list;
     }
@@ -1805,12 +1865,19 @@ const CONTENT_SCRIPT_JS = `(() => {
     await expandAllPanels();
     if (isSessionEnded() || autoPilotAbortRequested) return { ok: false, verifiedCount: 0, summary: lastSummaryBanner };
 
-    // Step B: Fill any direct editable inputs already visible on the summary screen
+    // Step B: On ITR-3 Part A - General, unlock Audit Information & Nature of Business FIRST
+    const formUpper = String((payload && payload.itrForm) || '').toUpperCase();
+    const isItr3 = formUpper.includes('3');
+    if (effectiveKey === 'regime' && isItr3 && s.business && s.business.active && !isOnReturnSummary()) {
+      totalFilled += await fillPartAGeneralAuditAndNature(payload);
+    }
+
+    // Step C: Fill any direct editable inputs already visible on the summary screen
     const directRes = await executeFill(payload, false);
     const directCount = Number((directRes && directRes.verifiedCount) || 0);
     totalFilled += directCount;
 
-    if (effectiveKey !== 'regime' && !isOnReturnSummary()) {
+    if (effectiveKey !== 'regime' && effectiveKey !== 'scheduleBP' && !isOnScheduleBpPage() && !isOnReturnSummary()) {
       const localVisited = new Set();
       const qState = readQueueState();
       const persistVisited = Boolean(qState && qState.active);
@@ -1867,7 +1934,16 @@ const CONTENT_SCRIPT_JS = `(() => {
         if (effectiveKey === 'houseProperty') {
           await ensurePropertyType(subRoot, s.houseProperty && s.houseProperty.type);
         } else if (effectiveKey === 'business') {
-          await ensureNatureOfBusiness(subRoot, payload);
+          if (matcherId === 'bp-44ada' || gate.ctx.includes('44ada') || gate.ctx.includes('gr293')) {
+            await ensureNatureOfBusiness(
+              subRoot,
+              payload,
+              ['14001', '16019', 'software', 'consultancy', 'professional', 'computer'],
+              String((payload && payload.profileName) || 'SELF'),
+            );
+          } else if (matcherId !== 'bp-speculative' && matcherId !== 'bp-nobooks') {
+            await ensureNatureOfBusiness(subRoot, payload);
+          }
         } else if (effectiveKey === 'capitalGains') {
           if (matcherId === 'cg-vda' || gate.ctx.includes('vda') || gate.ctx.includes('115bbh')) {
             await ensureVdaDefaults(subRoot);
@@ -1877,6 +1953,30 @@ const CONTENT_SCRIPT_JS = `(() => {
         }
 
         let subFilled = 0;
+        if (effectiveKey === 'business' && matcherId === 'bp-nobooks' && s.business && Number(s.business.fnoNetProfit || 0) !== 0) {
+          const fnoTurn =
+            Number(s.business.fnoAbsoluteTurnover || 0) > 0
+              ? Number(s.business.fnoAbsoluteTurnover)
+              : Math.abs(Number(s.business.fnoNetProfit || 0));
+          const turnInput = resolveInput(
+            subRoot,
+            ['grossTurnover', 'grossReceipts', 'grsTrnovr', 'turnover'],
+            ['gross turnover', 'gross receipts', 'total turnover'],
+            ['GrossReceipts', 'GrsTurnover', 'NoBooksOfAccPL.GrossReceipts', 'NoBooksOfAccPL.GrsTurnover'],
+            'bp-nobooks-turnover',
+            ['44ada', '44ad'],
+            isSpeculativeOnlyContext,
+          );
+          if (turnInput && (!String(turnInput.value || '').trim() || parseNormalizedIntegerReadback(turnInput.value) === 0)) {
+            setReactiveInputValue(turnInput, String(Math.round(fnoTurn)));
+            await sleep(60);
+            if (String(parseNormalizedIntegerReadback(turnInput.value)) === String(Math.round(fnoTurn))) {
+              decorate(turnInput, 'verified', 'FILLED: ' + formatINR(fnoTurn));
+              subFilled++;
+            }
+          }
+        }
+
         const subRes = await executeFill(payload, false);
         subFilled += Number((subRes && subRes.verifiedCount) || 0);
 
@@ -2075,10 +2175,14 @@ const CONTENT_SCRIPT_JS = `(() => {
     return false;
   }
 
-  async function ensureNatureOfBusiness(scope, payload) {
+  async function ensureNatureOfBusiness(scope, payload, customCodes, customTradeName) {
+    const patterns =
+      Array.isArray(customCodes) && customCodes.length > 0
+        ? customCodes
+        : ['14001', '16019', 'software', 'consultancy', 'professional', 'computer'];
     await fillSelectOptionByPatterns(
       scope,
-      ['14001', 'software', 'consultancy', 'professional', 'computer'],
+      patterns,
       true,
       ['nature', 'business', 'profession', 'code', 'natofbus'],
     );
@@ -2090,9 +2194,251 @@ const CONTENT_SCRIPT_JS = `(() => {
       'bp-biz-name',
     );
     if (nameInput && !String(nameInput.value || '').trim()) {
-      setReactiveInputValue(nameInput, String((payload && payload.profileName) || 'SELF') + ' Consultancy');
+      const targetName =
+        customTradeName || String((payload && payload.profileName) || 'SELF') + ' Consultancy';
+      setReactiveInputValue(nameInput, targetName);
       await sleep(50);
     }
+  }
+
+  function findRadioOptionInContainer(container, targetPatterns) {
+    const radios = Array.from(container.querySelectorAll('input[type="radio"]')).filter(
+      (r) => !isExcludedChrome(r) && !r.disabled,
+    );
+    for (const pat of targetPatterns) {
+      const needle = normalize(pat);
+      const hit = radios.find((r) => {
+        const valLower = normalize(r.value || '');
+        const lbl = normalize(
+          (r.closest('mat-radio-button, .mdc-form-field, label') || r.parentElement || {}).textContent || '',
+        );
+        if (needle === 'yes' || needle === 'y') {
+          return valLower === 'y' || valLower === 'yes' || lbl === 'yes' || lbl.startsWith('yes ');
+        }
+        if (needle === 'no' || needle === 'n') {
+          return valLower === 'n' || valLower === 'no' || lbl === 'no' || lbl.startsWith('no ');
+        }
+        return valLower.includes(needle) || lbl.includes(needle);
+      });
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  async function selectAuditRadioInQuestion(scope, attrHints, questionHints, targetValuePatterns, excludeHints) {
+    const allRadios = Array.from(scope.querySelectorAll('input[type="radio"]')).filter(
+      (r) => !isExcludedChrome(r) && !r.disabled,
+    );
+    // 1) Direct match on name/id/formcontrolname
+    for (const ah of attrHints || []) {
+      const aNorm = String(ah || '').toLowerCase();
+      if (!aNorm) continue;
+      const group = allRadios.filter((r) => {
+        const blob = (
+          String(r.getAttribute('name') || '') +
+          ' ' +
+          String(r.getAttribute('id') || '') +
+          ' ' +
+          String(r.getAttribute('formcontrolname') || '')
+        ).toLowerCase();
+        return blob.includes(aNorm);
+      });
+      if (group.length >= 2) {
+        const fakeContainer = { querySelectorAll: () => group };
+        const chosen = findRadioOptionInContainer(fakeContainer, targetValuePatterns);
+        if (chosen) {
+          clickRadioTarget(chosen);
+          await sleep(120);
+          return isRadioChecked(chosen);
+        }
+      }
+    }
+    // 2) Smallest ancestor container with >=2 radio inputs matching question text
+    const containers = Array.from(scope.querySelectorAll('mat-radio-group, tr, .row, .form-group, section, div')).filter(
+      (c) => !isExcludedChrome(c) && c.querySelectorAll('input[type="radio"]').length >= 2,
+    );
+    const matches = containers.filter((c) => {
+      const t = normalize(c.textContent);
+      if (t.length < 8 || t.length > 1400) return false;
+      if (excludeHints && excludeHints.some((ex) => t.includes(normalize(ex)))) return false;
+      return questionHints.some((qh) => t.includes(normalize(qh)));
+    });
+    matches.sort((a, b) => String(a.textContent || '').length - String(b.textContent || '').length);
+    for (const c of matches) {
+      const chosen = findRadioOptionInContainer(c, targetValuePatterns);
+      if (chosen) {
+        clickRadioTarget(chosen);
+        await sleep(120);
+        if (isRadioChecked(chosen)) return true;
+      }
+    }
+    return false;
+  }
+
+  async function openPartAGenAccordion(root, keywords) {
+    const headers = Array.from(
+      root.querySelectorAll('mat-expansion-panel-header, button, a, h3, h4, .card-header, .accordion-button'),
+    ).filter((el) => !isExcludedChrome(el) && isElementVisible(el));
+    const normKeys = keywords.map((k) => normalize(k));
+    const hit = headers.find((el) => {
+      const t = normalize(el.textContent);
+      return t.length > 3 && t.length < 180 && normKeys.some((k) => t.includes(k));
+    });
+    if (hit) {
+      const expanded = hit.getAttribute('aria-expanded');
+      if (expanded === 'false' || !expanded) {
+        dispatchFullClick(hit);
+        await sleep(320);
+        await waitForPortalIdle(3000);
+      }
+      const panel = hit.closest('mat-expansion-panel, .card, section, div') || root;
+      const editGate = panel.querySelector('.iconEdit, .iconEdit_d, button.edit-btn');
+      if (editGate && isElementVisible(editGate) && !isBlacklistedAction(editGate)) {
+        dispatchFullClick(editGate);
+        await sleep(300);
+        await waitForPortalIdle(3000);
+      }
+      return panel;
+    }
+    return null;
+  }
+
+  async function fillPartAGeneralAuditAndNature(payload) {
+    const b = (payload && payload.schedules && payload.schedules.business) || {};
+    if (!b.active) return 0;
+    let filled = 0;
+    const root = getScheduleRoot();
+
+    // Compute deterministic flags with safe fallback if older payload lacks them
+    const hasNonPresumptive =
+      typeof b.hasNonPresumptiveBusiness === 'boolean'
+        ? b.hasNonPresumptiveBusiness
+        : Number(b.fnoNetProfit || 0) !== 0 ||
+          Number(b.intradaySpeculativeProfit || 0) !== 0 ||
+          Number(b.regularBooksProfit || 0) !== 0;
+    const onlyPresumptive =
+      typeof b.onlyPresumptive44AD_44ADA === 'boolean'
+        ? b.onlyPresumptive44AD_44ADA
+        : (Number(b.grossReceipts44ADA || 0) > 0 ||
+            Number(b.digitalTurnover44AD || 0) > 0 ||
+            Number(b.cashTurnover44AD || 0) > 0) &&
+          !hasNonPresumptive;
+    const liable44AA =
+      typeof b.liable44AA === 'boolean'
+        ? b.liable44AA
+        : Number(b.grossReceipts44ADA || 0) > 250000 ||
+          Number(b.fnoNetProfit || 0) !== 0 ||
+          Number(b.regularBooksProfit || 0) !== 0 ||
+          Number(b.digitalTurnover44AD || 0) + Number(b.cashTurnover44AD || 0) > 2500000;
+    const totalTurnover =
+      typeof b.totalBusinessTurnover === 'number'
+        ? b.totalBusinessTurnover
+        : Number(b.grossReceipts44ADA || 0) +
+          Number(b.digitalTurnover44AD || 0) +
+          Number(b.cashTurnover44AD || 0) +
+          Math.abs(Number(b.fnoAbsoluteTurnover || 0)) +
+          Math.abs(Number(b.intradaySpeculativeProfit || 0));
+    const liable44AB =
+      typeof b.liable44ABAudit === 'boolean'
+        ? b.liable44ABAudit
+        : Number(b.fnoAbsoluteTurnover || 0) > 100000000 ||
+          Number(b.digitalTurnover44AD || 0) + Number(b.cashTurnover44AD || 0) > 100000000 ||
+          Number(b.grossReceipts44ADA || 0) > 7500000;
+
+    // 1) Audit Information panel
+    const auditScope = (await openPartAGenAccordion(root, ['audit information', 'auditinfo'])) || root;
+    const q1Ok = await selectAuditRadioInQuestion(
+      auditScope,
+      ['liablesec44aaflg', '44aaflg', '44aa'],
+      ['liable to maintain accounts', 'as per section 44aa', 'section 44aa'],
+      liable44AA ? ['yes', 'y'] : ['no', 'n'],
+    );
+    if (q1Ok) filled++;
+
+    const q2Ok = await selectAuditRadioInQuestion(
+      auditScope,
+      ['declareincunder44', 'declaringinconly44', '44ad_44ada'],
+      ['declaring income only under', 'only under section 44ae', 'only under section 44ad', '44ad/44ada'],
+      onlyPresumptive ? ['yes', 'y'] : ['no', 'n'],
+    );
+    if (q2Ok) filled++;
+
+    const rangePatterns =
+      totalTurnover <= 10000000
+        ? ['up to rs. 1 crore', 'upto rs. 1 crore', 'up to 1 crore', 'upto 1 crore']
+        : totalTurnover <= 100000000
+          ? ['more than rs. 1 crore and up to rs. 10 crores', '1 crore and up to rs. 10', 'more than 1 crore']
+          : ['more than rs. 10 crores', 'more than 10 crore'];
+    const q2iOk = await selectAuditRadioInQuestion(
+      auditScope,
+      ['turnoverrange', 'salesrange', 'grossreceiptsrange'],
+      ['range of total sales', 'total sales/turnover', 'turnover/gross receipts'],
+      rangePatterns,
+    );
+    if (q2iOk) filled++;
+
+    const qBOk = await selectAuditRadioInQuestion(
+      auditScope,
+      ['liablesec44abflg', '44abflg', 'audit44ab'],
+      ['liable for audit under section 44ab', 'audit under section 44ab', 'liable for audit'],
+      liable44AB ? ['yes', 'y'] : ['no', 'n'],
+    );
+    if (qBOk) filled++;
+
+    const auditSave = findSubFormSaveButton(auditScope);
+    if (auditSave) {
+      await sleep(350);
+      if (!isSessionEnded()) {
+        auditSave.click();
+        await waitForPortalIdle(3500);
+      }
+    }
+
+    // 2) Nature of Business panel (required when non-presumptive business like F&O/Intraday exists)
+    if (hasNonPresumptive && !isSessionEnded()) {
+      const natScope = (await openPartAGenAccordion(root, ['nature of business', 'natofbus'])) || root;
+      const existingRows = Array.from(natScope.querySelectorAll('tbody tr, .deleteButtonDark, .iconDelete')).filter(
+        (el) => {
+          if (el.tagName === 'TR') {
+            const txt = normalize(el.textContent);
+            return txt.length > 6 && !txt.includes('no data') && !txt.includes('no record') && !txt.includes('add');
+          }
+          return isElementVisible(el);
+        },
+      );
+      if (existingRows.length === 0) {
+        const addBtn = Array.from(
+          natScope.querySelectorAll('button.addDetailsButton, .addDetailsButton, .addDetailsButtonDark, button, a'),
+        ).find((bEl) => {
+          if (isExcludedChrome(bEl) || isBlacklistedAction(bEl) || !isElementVisible(bEl)) return false;
+          const t = normalize(bEl.textContent);
+          return t.includes('add another') || t.includes('add details') || t === '+ add' || t === 'add';
+        });
+        if (addBtn) {
+          dispatchFullClick(addBtn);
+          await sleep(320);
+          await waitForSubPanelMount(3200);
+        }
+        const tradeName = String((payload && payload.profileName) || 'SELF').toUpperCase() + ' TRADING';
+        await ensureNatureOfBusiness(
+          getScheduleRoot(),
+          payload,
+          ['13010', '13009', 'derivatives', 'investment', 'trading', 'financial'],
+          tradeName,
+        );
+        const natSave = findSubFormSaveButton(getScheduleRoot());
+        if (natSave) {
+          await sleep(350);
+          if (!isSessionEnded()) {
+            natSave.click();
+            await waitForPortalIdle(3500);
+          }
+        }
+        filled++;
+      }
+    }
+
+    return filled;
   }
 
   async function ensurePropertyType(scope, hpType) {
@@ -2162,10 +2508,12 @@ const CONTENT_SCRIPT_JS = `(() => {
     const isItr2Or3 = form.includes('2') || form.includes('3');
     const plan = [];
 
-    // A. Regime Selection
+    // A. Regime Selection (+ ITR-3 Part A-Gen Audit Information & Nature of Business prerequisite unlock)
     plan.push({
       id: 'regime',
-      label: 'Personal & 115BAC Regime',
+      label: form.includes('3')
+        ? 'Part A - General (Regime, Audit & Nature)'
+        : 'Personal & 115BAC Regime',
       scheduleKey: 'regime',
       routeHint: isItr2Or3 ? 'parta_gen' : 'personal_information',
       tileKeywords: SCHEDULE_TILE_KEYWORDS.regime,
@@ -2196,7 +2544,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       });
     }
 
-    // D. Business, 44ADA, 44AD & F&O
+    // D. Business, 44ADA, 44AD & F&O (Part A - P&L MUST complete & Confirm BEFORE Schedule BP!)
     if (s.business && s.business.active) {
       if (Number(s.business.grossReceipts44ADA) > 0) {
         plan.push({
@@ -2220,16 +2568,26 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
       const hasNoBooks =
         Number(s.business.fnoNetProfit) !== 0 ||
-        Number(s.business.intradaySpeculativeProfit) !== 0 ||
         Number(s.business.regularBooksProfit) !== 0;
+      const hasSpeculative = Number(s.business.intradaySpeculativeProfit) !== 0;
       if (hasNoBooks) {
         plan.push({
           id: 'bp-nobooks',
-          label: 'Part A P&L (No-Books / F&O)',
+          label: 'Part A P&L (No-Books / Non-Spec F&O)',
           scheduleKey: 'business',
           routeHint: 'parta_pl/parta_pl-nobooksofaccpl',
           tileKeywords: SCHEDULE_TILE_KEYWORDS.businessPL,
           kind: 'bp-nobooks',
+        });
+      }
+      if (hasSpeculative) {
+        plan.push({
+          id: 'bp-speculative',
+          label: 'Part A P&L (Item 65 Speculative)',
+          scheduleKey: 'business',
+          routeHint: 'parta_pl/parta_pl-nobooksofaccpl',
+          tileKeywords: SCHEDULE_TILE_KEYWORDS.businessPL,
+          kind: 'bp-speculative',
         });
       }
       plan.push({
@@ -2240,11 +2598,11 @@ const CONTENT_SCRIPT_JS = `(() => {
         tileKeywords: SCHEDULE_TILE_KEYWORDS.businessPL,
         kind: 'confirm',
       });
-      if (hasNoBooks) {
+      if (hasNoBooks || hasSpeculative) {
         plan.push({
           id: 'bp-sch',
-          label: 'Schedule BP (F&O / Speculative)',
-          scheduleKey: 'business',
+          label: 'Schedule BP (Roll-up & Section B Speculative)',
+          scheduleKey: 'scheduleBP',
           routeHint: 'itr3schedulebp',
           tileKeywords: SCHEDULE_TILE_KEYWORDS.businessBP,
           kind: 'bp-schedule',
@@ -2693,7 +3051,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     hdr.className = 'hdr';
     const title = document.createElement('div');
     title.className = 'brand';
-    title.textContent = 'TAX CALC. AUTO-PILOT V3.4.0';
+    title.textContent = 'TAX CALC. AUTO-PILOT V3.4.1';
     const hdrBtns = document.createElement('div');
     hdrBtns.className = 'hdr-btns';
     const minBtn = document.createElement('button');
@@ -3026,8 +3384,15 @@ const CONTENT_SCRIPT_JS = `(() => {
         continue;
       }
 
-      const targetStr = String(Math.round(Number(spec.val)));
-      const input = resolveInput(scope, spec.k, spec.l, spec.dp, spec.id, spec.neg);
+      // CRITICAL ANTI-COLLISION GUARD: Never fill bp-fno inside Schedule BP Section B or any speculative-only context
+      if (spec.id === 'bp-fno' && isOnScheduleBpPage()) {
+        queuedOtherScreens++;
+        continue;
+      }
+      const targetNum = Math.round(Number(spec.val));
+      const targetStr = String(targetNum);
+      const rejectFn = spec.forbidSpeculativeOnly ? isSpeculativeOnlyContext : null;
+      const input = resolveInput(scope, spec.k, spec.l, spec.dp, spec.id, spec.neg, rejectFn);
       if (!input) {
         if (hasNamedSchedules && !schedulePresent) queuedOtherScreens++;
         else actionNeeded++;
@@ -3046,13 +3411,37 @@ const CONTENT_SCRIPT_JS = `(() => {
       setReactiveInputValue(input, targetStr);
       await sleep(80);
       const readbackNum = parseNormalizedIntegerReadback(input.value);
-      if (input.value.trim() !== '' && String(readbackNum) === targetStr) {
+      const signPreserved = targetNum < 0 ? readbackNum === targetNum : String(readbackNum) === targetStr;
+      if (input.value.trim() !== '' && signPreserved) {
         const badgeText = isPrefillUpdate
           ? 'UPDATED PREFILL: ' + formatINR(prevNum) + ' -> ' + formatINR(targetStr)
           : 'FILLED: ' + formatINR(targetStr);
         decorate(input, 'verified', badgeText);
         fieldStatusMap[spec.id] = 'verified';
         verifiedOnScreen++;
+      } else if (spec.id === 'bp-fno' && targetNum < 0 && readbackNum === Math.abs(targetNum)) {
+        // Fallback when No-Accounts Net Profit input strips minus sign: reset to 0 and record absolute loss in Expenses
+        setReactiveInputValue(input, '0');
+        const expScope = input.closest('mat-expansion-panel, section, form, .card') || scope;
+        const expInput = resolveInput(
+          expScope,
+          ['expenses', 'totalExpenses', 'fnoExpenses'],
+          ['expenses', 'total expenses'],
+          ['Expenses', 'TotExpenses'],
+          'bp-fno-expenses',
+          ['44ada', '44ad'],
+          isSpeculativeOnlyContext,
+        );
+        if (expInput) {
+          setReactiveInputValue(expInput, String(Math.abs(targetNum)));
+          await sleep(60);
+          decorate(expInput, 'verified', 'LOSS AS EXPENSE: ' + formatINR(Math.abs(targetNum)));
+          fieldStatusMap[spec.id] = 'verified';
+          verifiedOnScreen++;
+        } else {
+          decorate(input, 'mismatch', 'CHECK NEGATIVE SIGN');
+          errors++;
+        }
       } else {
         decorate(input, 'mismatch', 'MISMATCH');
         errors++;
@@ -3156,8 +3545,8 @@ const CONTENT_SCRIPT_JS = `(() => {
           lastObservedRouteKey = findActiveScheduleKeyFromRoute();
           lastSummaryBanner =
             lastObservedRouteKey === 'summary'
-              ? 'ON RETURN SUMMARY · READY V3.4.0 — CLICK AUTO-FILL ACTIVE SCHEDULES.'
-              : 'READY V3.4.0 — CLICK AUTO-FILL ACTIVE SCHEDULES ON RETURN SUMMARY.';
+              ? 'ON RETURN SUMMARY · READY V3.4.1 — CLICK AUTO-FILL ACTIVE SCHEDULES.'
+              : 'READY V3.4.1 — CLICK AUTO-FILL ACTIVE SCHEDULES ON RETURN SUMMARY.';
           renderShadowDock();
         }
       }
@@ -3177,8 +3566,8 @@ const CONTENT_SCRIPT_JS = `(() => {
           lastObservedRouteKey = findActiveScheduleKeyFromRoute();
           lastSummaryBanner =
             lastObservedRouteKey === 'summary'
-              ? 'ON RETURN SUMMARY · PAYLOAD SYNCED (V3.4.0).'
-              : 'PAYLOAD SYNCED LIVE (V3.4.0) — READY.';
+              ? 'ON RETURN SUMMARY · PAYLOAD SYNCED (V3.4.1).'
+              : 'PAYLOAD SYNCED LIVE (V3.4.1) — READY.';
           renderShadowDock();
         }
       });
@@ -3188,7 +3577,7 @@ const CONTENT_SCRIPT_JS = `(() => {
 `;
 
 const README_INSTALL_TXT = `====================================================================
-TAX CALC. — PORTAL AUTOFILL BRIDGE V3.4.0 (CHROME / EDGE MANIFEST V3)
+TAX CALC. — PORTAL AUTOFILL BRIDGE V3.4.1 (CHROME / EDGE MANIFEST V3)
 Tax Year 2026-27 (Income Tax Act, 2025)
 100% Local · Zero Network Requests · Zero Telemetry
 ====================================================================
@@ -3209,15 +3598,15 @@ Tax Year 2026-27 (Income Tax Act, 2025)
      manifest.json.
    - Pin "TAX CALC. Portal Autofill Bridge" to your browser toolbar.
 
-WHAT'S NEW IN V3.4.0 (ZERO-REFRESH SUMMARY DETECTION + LIVE SYNC):
-- ZERO-REFRESH RETURN SUMMARY DETECTION: Detects Return Summary via both
-  URL hash (fo-schedules-summary) AND live Angular DOM components / headings
-  ("return summary" / "select schedule" with >= 3 .list-group-item tiles).
-- 0MS LIVE STORAGE SYNC: chrome.storage.onChanged mounts and updates the
-  floating dock instantly when payload updates without reloading ITD portal.
-- SPA ROUTE WATCHER: Debounced MutationObserver + hashchange + popstate
-  keeps the dock context pill synced ("ON RETURN SUMMARY · READY" vs
-  "ACTIVE SCHEDULE: ...") with zero URL/hash mutations.
+WHAT'S NEW IN V3.4.1 (ITR-3 PART A-GEN UNLOCK + F&O/SPECULATIVE GUARD):
+- PART A - GENERAL UNLOCK: Deterministically selects Audit Information
+  (44AA, Only 44AD/44ADA?, Turnover Range, 44AB Audit) and adds Nature of
+  Business for non-presumptive F&O/Intraday before confirming Part A-Gen.
+- NEGATIVE INTRADAY LOSS PRESERVED: Uses raw intradayNetPnl (e.g. -32000)
+  with strict sign-preservation readback instead of clamping to 0.
+- ANTI-COLLISION GUARD: Hard-walls bp-fno from Schedule BP Section B
+  (speculative business) and routes 44ADA + No-Books F&O + Speculative
+  cleanly inside Part A-P&L before confirming Schedule BP.
 - ZERO URL/HASH MUTATION & isSessionEnded() KILL-SWITCH: Preserved intact.
 
 PRIVACY & SECURITY:

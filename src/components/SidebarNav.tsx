@@ -217,7 +217,7 @@ export function DesktopSidebarNav({
   return (
     <aside
       aria-label="Tax modules navigation"
-      className="no-print hidden lg:flex lg:w-[264px] lg:shrink-0 lg:flex-col lg:sticky lg:top-[105px] lg:h-[calc(100vh-120px)]"
+      className="no-print hidden lg:flex lg:w-[264px] lg:shrink-0 lg:flex-col lg:h-full lg:py-5 lg:overflow-hidden"
     >
       <div className="theme-surface flex max-h-full flex-col overflow-y-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-2">
         <nav className="flex flex-col gap-3">

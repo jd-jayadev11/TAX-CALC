@@ -135,7 +135,7 @@ export function TopHeader({
   );
 
   return (
-    <header className="no-print theme-surface pwa-safe-top sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
+    <header className="no-print theme-surface pwa-safe-top sticky top-0 z-30 shrink-0 border-b border-[var(--border)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
       {/* Row 1: Primary Top Bar (Desktop single-row >=1024px unchanged; Mobile/Tablet clean Brand + Utility Row) */}
       <div className="pwa-safe-x mx-auto flex min-h-[48px] lg:h-14 max-w-[1600px] items-center justify-between gap-2 sm:gap-4 pb-2 lg:pb-0">
         {/* Brand Zone (+ Desktop Profile Vault Switcher) */}
