@@ -2,7 +2,7 @@ import type { SignedAutofillPayload } from './autofillEngine';
 import { downloadZipArchive, type ZipFileEntry } from '../utils/zipBuilder';
 
 /**
- * TAX CALC. ITD Auto-Pilot (MV3) — V5.0.3 Live DOM Introspection Engine.
+ * TAX CALC. ITD Auto-Pilot (MV3) — V5.0.4 Live DOM Introspection Engine.
  * Packages a zero-dependency Chrome/Edge Manifest V3 extension archive
  * (`TAX_CALC_ITD_Autofill_Extension_MV3.zip`) directly in the browser.
  *
@@ -11,7 +11,7 @@ import { downloadZipArchive, type ZipFileEntry } from '../utils/zipBuilder';
  * with dynamic data, and zero window.location URL mutations.
  */
 
-export const EXTENSION_VERSION = '5.0.3';
+export const EXTENSION_VERSION = '5.0.4';
 
 /**
  * Pure ES2020 mirror of computePayloadChecksum() in src/extension/autofillEngine.ts.
@@ -70,7 +70,7 @@ const MANIFEST_JSON = JSON.stringify(
     host_permissions: VALID_MV3_MATCH_PATTERNS,
     action: {
       default_popup: 'popup.html',
-      default_title: 'TAX CALC. Auto-Pilot v5.0.3',
+      default_title: `TAX CALC. Auto-Pilot v${EXTENSION_VERSION}`,
     },
     content_scripts: [
       {
@@ -95,7 +95,7 @@ const POPUP_HTML = `<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>TAX CALC. Auto-Pilot v5.0.3</title>
+  <title>TAX CALC. Auto-Pilot v${EXTENSION_VERSION}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -252,7 +252,7 @@ const POPUP_HTML = `<!doctype html>
 <body>
   <div class="header">
     <span class="brand">TAX CALC. AUTO-PILOT</span>
-    <span class="badge">V5.0.3</span>
+    <span class="badge">V${EXTENSION_VERSION}</span>
   </div>
 
   <div class="card">
@@ -291,7 +291,7 @@ const POPUP_HTML = `<!doctype html>
     <button id="btn-default">Bundled</button>
   </div>
 
-  <button id="btn-autopilot" class="primary full">Start Auto-Pilot v5.0.3</button>
+  <button id="btn-autopilot" class="primary full">Start Auto-Pilot v${EXTENSION_VERSION}</button>
 
   <div class="grid-3">
     <button id="btn-dryrun">Dry-Run</button>
@@ -676,7 +676,7 @@ const POPUP_JS = `(() => {
 const CONTENT_SCRIPT_JS = `(() => {
   'use strict';
 
-  const ENGINE_VERSION = '5.0.3';
+  const ENGINE_VERSION = '${EXTENSION_VERSION}';
   const BRIDGE_MAGIC = 'TAX_CALC_ITD_BRIDGE_V1';
   const STORAGE_KEY = 'TAX_CALC_ITD_PAYLOAD_V5';
   const QUEUE_KEY = 'TAX_CALC_AUTOPILOT_QUEUE_V5';
@@ -1122,7 +1122,7 @@ const CONTENT_SCRIPT_JS = `(() => {
 
     const subformId = detectSubformRoute();
 
-    // Detect active schedule key from data-itd-schedule, Angular route, or URL/heading.
+    // Detect active schedule key from data-itd-schedule, URL pathname/hash (skipping wizard routes), then headings.
     let activeScheduleKey = null;
     const explicitSections = document.querySelectorAll('[data-itd-schedule]');
     for (let i = 0; i < explicitSections.length; i++) {
@@ -1136,11 +1136,14 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
     }
 
-    if (!activeScheduleKey && activePayload && Array.isArray(activePayload.scheduleDirectives)) {
-      const routeLower = urlText.toLowerCase();
+    const routeLower = urlText.toLowerCase();
+    const isWizardExcludedRoute =
+      routeLower.includes('fo-select-schedules') || routeLower.includes('fo-proceed');
+
+    if (!activeScheduleKey && !isWizardExcludedRoute && activePayload && Array.isArray(activePayload.scheduleDirectives)) {
       for (let i = 0; i < activePayload.scheduleDirectives.length; i++) {
         const dir = activePayload.scheduleDirectives[i];
-        const names = [dir.itdScheduleName, dir.scheduleKey, dir.angularRoute];
+        const names = [dir.angularRoute, dir.itdScheduleName, dir.scheduleKey];
         for (let j = 0; j < names.length; j++) {
           const token = String(names[j] || '').toLowerCase();
           if (token && token.length >= 4 && routeLower.includes(token)) {
@@ -1152,7 +1155,47 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
     }
 
-    if (!activeScheduleKey) {
+    if (!activeScheduleKey && !isWizardExcludedRoute) {
+      const urlMap = [
+        ['manufacturingaccount', 'ManufacturingAccount'],
+        ['tradingaccount', 'TradingAccount'],
+        ['parta_oi', 'PARTA_OI'],
+        ['parta_pl', 'PARTA_PL'],
+        ['parta_bs', 'PARTA_BS'],
+        ['itr3schedulebp', 'ITR3ScheduleBP'],
+        ['schedulecyla', 'ScheduleCYLA'],
+        ['schedulebfla', 'ScheduleBFLA'],
+        ['schedulecfl', 'ScheduleCFL'],
+        ['schedulesi', 'ScheduleSI'],
+        ['partb_ti', 'PartB_TI'],
+        ['partb_tti', 'PartB_TTI'],
+        ['scheduleos', 'ScheduleOS'],
+        ['schedulecgfor23', 'ScheduleCGFor23'],
+        ['schedule112a', 'Schedule112A'],
+        ['schedulevda', 'ScheduleVDA'],
+        ['schedulehp', 'ScheduleHP'],
+        ['schedules', 'ScheduleS'],
+        ['schedule80c', 'Schedule80C'],
+        ['schedule80d', 'Schedule80D'],
+        ['schedulevia', 'ScheduleVIA'],
+        ['scheduletds1', 'ScheduleTDS1'],
+        ['scheduletds2', 'ScheduleTDS2'],
+        ['scheduleit', 'ScheduleIT'],
+        ['scheduleal', 'ScheduleAL'],
+      ];
+      const segments = routeLower.split('/').join(' ').split('#').join(' ').split('?').join(' ').split(' ').filter(Boolean);
+      for (let i = 0; i < urlMap.length; i++) {
+        for (let s = 0; s < segments.length; s++) {
+          if (segments[s] === urlMap[i][0] || segments[s].includes(urlMap[i][0])) {
+            activeScheduleKey = urlMap[i][1];
+            break;
+          }
+        }
+        if (activeScheduleKey) break;
+      }
+    }
+
+    if (!activeScheduleKey && !isWizardExcludedRoute) {
       const headings = document.querySelectorAll('h1, h2, h3, .page-title, .schedule-header');
       let headingBlob = '';
       for (let i = 0; i < headings.length; i++) {
@@ -1275,8 +1318,7 @@ const CONTENT_SCRIPT_JS = `(() => {
 
       const hasPendingStatus =
         text.includes('provide your confirmation') ||
-        text.includes('modify if required') ||
-        text.includes('pending');
+        text.includes('modify if required');
 
       if (!hasPendingStatus) continue;
 
@@ -1326,6 +1368,21 @@ const CONTENT_SCRIPT_JS = `(() => {
       logEvent('accordion_header_clicked', { id: hdr.id || '', text: normalizeText(hdr.innerText || hdr.textContent || '') });
       await sleep(180);
     }
+
+    const showDetailsButtons = document.querySelectorAll('.show-content');
+    for (let i = 0; i < showDetailsButtons.length; i++) {
+      const btn = showDetailsButtons[i];
+      if (!isVisible(btn)) continue;
+      if (btn.tagName === 'MAT-SELECT' || btn.closest('mat-select')) continue;
+      const lbl = getButtonLabel(btn);
+      if (lbl.startsWith('show details')) {
+        btn.click();
+        clicked++;
+        logEvent('accordion_show_details_clicked', { id: btn.id || '', label: lbl });
+        await sleep(180);
+      }
+    }
+
     if (clicked > 0) await sleep(350);
     return clicked;
   }
@@ -1403,7 +1460,9 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
     }
 
-    const buttons = document.querySelectorAll('button, input[type="button"], a[role="button"]');
+    const buttons = document.querySelectorAll(
+      'button, input[type="button"], a[role="button"], label[id$="_add_lbl"], label[id$="_lbl"], a[id$="_add_lbl"], a[id$="_lbl"]'
+    );
     let bestBtn = null;
     let bestScore = 0;
 
@@ -1424,7 +1483,9 @@ const CONTENT_SCRIPT_JS = `(() => {
         lbl === 'add details' ||
         id.endsWith('_edit') ||
         id.endsWith('_add_another') ||
-        id.endsWith('_add');
+        id.endsWith('_add') ||
+        id.endsWith('_add_lbl') ||
+        id.endsWith('_lbl');
 
       if (!isGateAction) continue;
 
@@ -2173,7 +2234,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     hdr.className = 'hdr';
     const title = document.createElement('span');
     title.className = 'title';
-    title.textContent = 'TAX CALC. AUTO-PILOT V5.0.3';
+    title.textContent = 'TAX CALC. AUTO-PILOT V${EXTENSION_VERSION}';
     const logBtn = document.createElement('button');
     logBtn.className = 'logbtn';
     logBtn.textContent = 'DOWNLOAD LOG';
@@ -2202,7 +2263,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       const q = readQueueState();
       q.isRunning = true;
       writeQueueState(q);
-      currentStatusText = 'Auto-Pilot V5.0.3 running...';
+      currentStatusText = 'Auto-Pilot V${EXTENSION_VERSION} running...';
       updateHud();
       await runAutoPilotStep();
     });
@@ -2455,7 +2516,7 @@ const CONTENT_SCRIPT_JS = `(() => {
   });
 })();`;
 
-const README_INSTALL_TXT = `TAX CALC. ITD AUTO-PILOT (MV3) — VERSION 5.0.3
+const README_INSTALL_TXT = `TAX CALC. ITD AUTO-PILOT (MV3) — VERSION ${EXTENSION_VERSION}
 =================================================
 Live DOM Introspection Engine for eportal.incometax.gov.in
 
@@ -2468,8 +2529,8 @@ HOW TO INSTALL (Chrome / Edge):
 HOW TO USE:
 1. Open TAX CALC. (localhost, *.run.app, *.web.app, or AI Studio preview iframe) and click "SYNC TAB" — works from any tab via MAIN-world frame sync without copying to clipboard.
 2. Log into eportal.incometax.gov.in and navigate to the ITR Return Summary (open ITD tabs receive the live payload automatically).
-3. Open the extension popup (or floating HUD: TAX CALC. AUTO-PILOT V5.0.3).
-4. Click "Dry-Run" to inspect matched fields, then "Start Auto-Pilot v5.0.3".
+3. Open the extension popup (or floating HUD: TAX CALC. AUTO-PILOT V${EXTENSION_VERSION}).
+4. Click "Dry-Run" to inspect matched fields, then "Start Auto-Pilot v${EXTENSION_VERSION}".
 5. Click "DOWNLOAD LOG" anytime to export the JSON diagnostic trace.
 
 SAFETY GUARANTEES:

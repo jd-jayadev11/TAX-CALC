@@ -778,6 +778,271 @@ export function buildSignedAutofillPayload(
     pushEntry('ScheduleIT.TaxPayment.0.Amt', 'Challan 280 Amount', advanceAndSelfAssessment, 'currency', 'ScheduleIT', 'taxesPaid');
   }
 
+  // Explicit typed entries for ITR-1 / ITR-4 active schedules
+  if (formCode === 'ITR-1' || formCode === 'ITR-4') {
+    if (salaryActive) {
+      pushEntry(
+        'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.Salary',
+        'Salary u/s 17(1)',
+        isHuf ? 0 : sec17_1,
+        'currency',
+        'ScheduleS',
+        'salary',
+      );
+      if (!isHuf && sec17_2 > 0) {
+        pushEntry(
+          'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.PerquisitesValue',
+          'Perquisites u/s 17(2)',
+          sec17_2,
+          'currency',
+          'ScheduleS',
+          'salary',
+        );
+      }
+      if (!isHuf && sec17_3 > 0) {
+        pushEntry(
+          'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.ProfitsInSalary',
+          'Profits in lieu u/s 17(3)',
+          sec17_3,
+          'currency',
+          'ScheduleS',
+          'salary',
+        );
+      }
+      const profTax = Math.round(win.professionalTaxDeduction);
+      if (profTax > 0) {
+        pushEntry(
+          'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.ProfessionalTaxUs16iii',
+          'Professional Tax u/s 16(iii)',
+          profTax,
+          'currency',
+          'ScheduleS',
+          'salary',
+        );
+      }
+    }
+
+    if (hpActive) {
+      if (grossRent > 0) {
+        pushEntry(
+          'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_HP.GrossRentReceived',
+          'HP Gross Rent Received',
+          grossRent,
+          'currency',
+          'ScheduleHP',
+          'houseProperty',
+        );
+      }
+      if (municipalTaxes > 0) {
+        pushEntry(
+          'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_HP.TaxPaidlocalAuth',
+          'HP Municipal Taxes Paid',
+          municipalTaxes,
+          'currency',
+          'ScheduleHP',
+          'houseProperty',
+        );
+      }
+      if (homeLoanInterest24b > 0) {
+        pushEntry(
+          'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_HP.InterestPayable',
+          'HP Home Loan Interest u/s 24(b)',
+          homeLoanInterest24b,
+          'currency',
+          'ScheduleHP',
+          'houseProperty',
+        );
+      }
+    }
+
+    if (formCode === 'ITR-4' && businessActive) {
+      if (grossReceipts44ADA > 0) {
+        pushEntry(
+          'PersumptiveInc44ADA.GrsReceipt',
+          '44ADA Gross Receipts',
+          grossReceipts44ADA,
+          'currency',
+          'PersumptiveInc44ADA',
+          'businessBP',
+        );
+        pushEntry(
+          'PersumptiveInc44ADA.GrsTrnOverBank44ADA',
+          '44ADA Gross Receipts (Digital / Bank)',
+          grossReceipts44ADA,
+          'currency',
+          'PersumptiveInc44ADA',
+          'businessBP',
+        );
+      }
+      if (deemedProfit44ADA > 0) {
+        pushEntry(
+          'PersumptiveInc44ADA.PersumptiveInc44ADA',
+          '44ADA Presumptive Income',
+          deemedProfit44ADA,
+          'currency',
+          'PersumptiveInc44ADA',
+          'businessBP',
+        );
+      }
+      if (digitalTurnover44AD > 0) {
+        pushEntry(
+          'PersumptiveInc44AD.GrsTrnOverBank',
+          '44AD Digital Turnover',
+          digitalTurnover44AD,
+          'currency',
+          'PersumptiveInc44AD',
+          'businessBP',
+        );
+      }
+      if (cashTurnover44AD > 0) {
+        pushEntry(
+          'PersumptiveInc44AD.GrsTrnOverAnyOthMode',
+          '44AD Cash / Other Turnover',
+          cashTurnover44AD,
+          'currency',
+          'PersumptiveInc44AD',
+          'businessBP',
+        );
+      }
+    }
+
+    if (viaActive) {
+      if (sec80C > 0) {
+        pushEntry('Total_Deductions.ScheduleVIA.Sec80C.UsrSection80C', 'Section 80C', sec80C, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80CCD2 > 0) {
+        pushEntry('Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer', 'Section 80CCD(2)', sec80CCD2, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80D > 0) {
+        pushEntry('Total_Deductions.ScheduleVIA.Sec80D.UsrSection80D', 'Section 80D', sec80D, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80E > 0) {
+        pushEntry('Total_Deductions.ScheduleVIA.Sec80E.InterestPaid', 'Section 80E Interest Paid', sec80E, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80TTA > 0) {
+        pushEntry('Total_Deductions.ScheduleVIA.Sec80TTA.UsrSection80TTA', 'Section 80TTA', sec80TTA, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80TTB > 0) {
+        pushEntry('Total_Deductions.ScheduleVIA.Sec80TTB.UsrSection80TTB', 'Section 80TTB', sec80TTB, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+    }
+  }
+
+  // Explicit typed entries for ITR-2 / ITR-3 active schedules
+  if (formCode === 'ITR-2' || formCode === 'ITR-3') {
+    for (let i = 0; i < employerRows.length; i++) {
+      const emp = employerRows[i];
+      if (emp.sec17_1 > 0) {
+        pushEntry(`ScheduleS.Salaries.${i}.Salarys.Salary`, `${emp.label} Salary 17(1)`, emp.sec17_1, 'currency', 'ScheduleS', 'salary');
+      }
+      if (emp.sec17_2 > 0) {
+        pushEntry(`ScheduleS.Salaries.${i}.Salarys.ValueOfPerquisites`, `${emp.label} Perquisites 17(2)`, emp.sec17_2, 'currency', 'ScheduleS', 'salary');
+      }
+      if (emp.sec17_3 > 0) {
+        pushEntry(`ScheduleS.Salaries.${i}.Salarys.ProfitsinLieuOfSalary`, `${emp.label} Profits in lieu 17(3)`, emp.sec17_3, 'currency', 'ScheduleS', 'salary');
+      }
+      if (emp.professionalTax16_iii > 0) {
+        pushEntry(`ScheduleS.DeductionUs16.${i}.ProfessionalTaxUs16iii`, `${emp.label} Professional Tax 16(iii)`, emp.professionalTax16_iii, 'currency', 'ScheduleS', 'salary');
+      }
+    }
+
+    for (let i = 0; i < propertyRows.length; i++) {
+      const prop = propertyRows[i];
+      if (prop.grossRent > 0) {
+        pushEntry(`ScheduleHP.PropertyDetails.${i}.Rentdetails.AnnualLetableValue`, `${prop.label} Gross Rent`, prop.grossRent, 'currency', 'ScheduleHP', 'houseProperty');
+      }
+      if (prop.municipalTaxes > 0) {
+        pushEntry(`ScheduleHP.PropertyDetails.${i}.Rentdetails.LocalTaxes`, `${prop.label} Municipal Taxes`, prop.municipalTaxes, 'currency', 'ScheduleHP', 'houseProperty');
+      }
+      if (prop.homeLoanInterest24b > 0) {
+        const sec24bKey =
+          formCode === 'ITR-3'
+            ? `ScheduleHP.PropertyDetails.${i}.Rentdetails.Section24B`
+            : `ScheduleHP.PropertyDetails.${i}.Rentdetails.Section24B.Section24BDtls.InterestUs24B`;
+        pushEntry(sec24bKey, `${prop.label} Interest u/s 24(b)`, prop.homeLoanInterest24b, 'currency', 'ScheduleHP', 'houseProperty');
+      }
+    }
+
+    if (formCode === 'ITR-3' && businessActive) {
+      if (grossReceipts44ADA > 0) {
+        pushEntry('PARTA_PL.PersumptiveInc44ADA.GrsReceipt', 'PARTA_PL 44ADA Gross Receipts', grossReceipts44ADA, 'currency', 'PARTA_PL', 'profitLoss');
+      }
+      if (deemedProfit44ADA > 0) {
+        pushEntry('PARTA_PL.PersumptiveInc44ADA.PersumptiveInc44ADA', 'PARTA_PL 44ADA Presumptive Income', deemedProfit44ADA, 'currency', 'PARTA_PL', 'profitLoss');
+      }
+      if (digitalTurnover44AD > 0) {
+        pushEntry('PARTA_PL.PersumptiveInc44AD.GrsTrnOverBank', 'PARTA_PL 44AD Digital Turnover', digitalTurnover44AD, 'currency', 'PARTA_PL', 'profitLoss');
+      }
+      if (cashTurnover44AD > 0) {
+        pushEntry('PARTA_PL.PersumptiveInc44AD.GrsTrnOverAnyOthMode', 'PARTA_PL 44AD Cash / Other Turnover', cashTurnover44AD, 'currency', 'PARTA_PL', 'profitLoss');
+      }
+      if (fnoNetProfit !== 0) {
+        pushEntry('ITR3ScheduleBP.BusinessIncOthThanSpec.NetPLFromBusOthThanSpec7A7B7C', 'BP F&O Net P&L', fnoNetProfit, 'currency', 'ITR3ScheduleBP', 'businessBP');
+      }
+      if (intradaySpeculativeProfit !== 0) {
+        pushEntry('ITR3ScheduleBP.SpecBusinessInc.NetPLFrmSpecBus', 'BP Speculative Net P&L', intradaySpeculativeProfit, 'currency', 'ITR3ScheduleBP', 'businessBP');
+      }
+      if (regularBooksProfit !== 0) {
+        pushEntry('ITR3ScheduleBP.BusinessIncOthThanSpec.ProfBfrTaxPL', 'BP Regular Books Profit Before Tax', regularBooksProfit, 'currency', 'ITR3ScheduleBP', 'businessBP');
+      }
+    }
+
+    if (formCode === 'ITR-3') {
+      if (sec80C > 0) {
+        pushEntry('Schedule80C.Schedule80CDtls.Amount', 'Schedule 80C Amount', sec80C, 'currency', 'Schedule80C', 'schedule80C');
+      }
+      if (deduction80DBuckets.selfAmount > 0) {
+        pushEntry(
+          `Schedule80D.Sec80DSelfFamSrCtznHealth.${deduction80DBuckets.selfBucketKey}.Sch80DInsDtls.HealthInsAmt`,
+          'Schedule 80D Self/Family Premium',
+          deduction80DBuckets.selfAmount,
+          'currency',
+          'Schedule80D',
+          'schedule80D',
+        );
+      }
+      if (deduction80DBuckets.parentsAmount > 0) {
+        pushEntry(
+          `Schedule80D.Sec80DSelfFamSrCtznHealth.${deduction80DBuckets.parentsBucketKey}.Sch80DInsDtls.HealthInsAmt`,
+          'Schedule 80D Parents Premium',
+          deduction80DBuckets.parentsAmount,
+          'currency',
+          'Schedule80D',
+          'schedule80D',
+        );
+      }
+    } else if (viaActive) {
+      if (sec80C > 0) {
+        pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80C', 'Section 80C', sec80C, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80CCD1B > 0) {
+        pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80CCD1B', 'Section 80CCD(1B)', sec80CCD1B, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80CCD2 > 0) {
+        pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80CCDEmployer', 'Section 80CCD(2)', sec80CCD2, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80D > 0) {
+        pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80D', 'Section 80D', sec80D, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80E > 0) {
+        pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80E', 'Section 80E', sec80E, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80TTA > 0) {
+        pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80TTA', 'Section 80TTA', sec80TTA, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80TTB > 0) {
+        pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80TTB', 'Section 80TTB', sec80TTB, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80G > 0) {
+        pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80G', 'Section 80G', sec80G, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+    }
+
+    if (tdsSalary > 0) {
+      pushEntry('ScheduleTDS1.TDSonSalary.0.TotalTDSSal', 'TDS1 Total TDS on Salary', tdsSalary, 'currency', 'ScheduleTDS1', 'taxesPaid');
+    }
+  }
+
   const unsigned: Omit<SignedAutofillPayload, 'checksum'> = {
     magic: BRIDGE_MAGIC,
     bridgeVersion: BRIDGE_MAGIC,

@@ -258,6 +258,10 @@ export const DEMO_PERSONAS: DemoPersona[] = [
         enabled: true,
         annualRentPaid: 2_40_000,
         isMetro: true,
+        tenantName: 'ARJUN MEHTA',
+        landlordName: 'RAMESH VERMA',
+        landlordPan: 'ABCDE1234F',
+        propertyAddress: '42 INDIRANAGAR 100FT ROAD BENGALURU 560038',
       },
       otherSources: {
         savingsInterest: 0,
