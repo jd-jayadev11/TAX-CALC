@@ -145,18 +145,18 @@ export function OverviewDashboardModule({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-6">
       {/* Executive Header */}
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-1.5 border-b border-[var(--border)] pb-4">
+        <div className="micro-label text-[10px] text-[var(--accent)]">
+          {entityLabel} · {residentLabel} · FORM {shortFormCode} · {profileName.toUpperCase()} · LOCAL VAULT
+        </div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <div className="micro-label text-[10px] text-[var(--accent)]">
-              {entityLabel} · {residentLabel} · FORM {shortFormCode} · {profileName.toUpperCase()} · LOCAL VAULT
-            </div>
-            <h1 className="mt-1 font-display text-[22px] sm:text-[26px] font-extrabold tracking-tight text-[var(--text-primary)]">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
               Tax Command Overview
             </h1>
-            <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
               Real-time regime verdict, global compliance alerts, reconciliation status, and What-If planning in one place.
             </p>
           </div>
@@ -222,7 +222,7 @@ export function OverviewDashboardModule({
             title={`Monthly Net Take-Home ${formatINR(monthlyNetTakeHome)}/mo`}
             className="mt-1 text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate"
           >
-            Monthly Net Take-Home{' '}
+            Take-home{' '}
             {Math.abs(monthlyNetTakeHome) >= 1_00_00_00_000
               ? formatINRCompact(monthlyNetTakeHome)
               : formatINR(monthlyNetTakeHome)}
@@ -281,7 +281,7 @@ export function OverviewDashboardModule({
                 {display}
               </div>
               <div className="mt-1 text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate">
-                Prepaid Tax Coverage {prepaidCoveragePct}% ({formatINRCompact(win.totalTaxesPaid)})
+                Prepaid {prepaidCoveragePct}% ({formatINRCompact(win.totalTaxesPaid)})
               </div>
             </div>
           );

@@ -14,7 +14,10 @@ import {
   BRIDGE_MAGIC,
   buildItdMirrorSteps,
   buildSignedAutofillPayload,
+  canonicalJsonForChecksum,
+  computePayloadChecksum,
   parseNormalizedIntegerReadback,
+  stripUndefinedDeep,
   verifySignedPayload,
 } from '../extension/autofillEngine';
 import {
@@ -332,20 +335,49 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('history.pushState'), false);
     assert.equal(contentJs.includes('event.origin !== window.location.origin'), true);
 
-    // Unified storage, MAIN-world sync & popup checks
-    assert.equal(popupHtml.includes(`V${EXTENSION_VERSION}`), true);
+    // Streamlined dark UI, zero external fonts, unified rawJson storage & popup checks
+    assert.equal(popupHtml.includes('Tax Calc Auto-Pilot'), true);
+    assert.equal(popupHtml.includes(`v${EXTENSION_VERSION}`), true);
     assert.equal(popupHtml.includes('btn-autopilot'), true);
+    assert.equal(popupHtml.includes('Start Auto-Pilot'), true);
+    assert.equal(popupHtml.includes('Sync tab'), true);
+    assert.equal(popupHtml.includes('Dry-run'), true);
+    assert.equal(popupHtml.includes('Export log'), true);
+    assert.equal(popupHtml.includes('Open Tax Calc and click Sync tab.'), true);
+    assert.equal(popupHtml.includes('Entries'), true);
+    assert.equal(popupHtml.includes('Verified'), true);
+    assert.equal(popupHtml.includes('Empty'), true);
+    assert.equal(popupHtml.includes('btn-clipboard'), false);
+    assert.equal(popupHtml.includes('btn-default'), false);
+    assert.equal(popupHtml.includes('btn-fill'), false);
+    assert.equal(popupHtml.includes('btn-stop'), false);
+    assert.equal(popupHtml.includes('100% Local MV3 Bridge'), false);
+    assert.equal(popupHtml.includes('fonts.googleapis'), false);
+    assert.equal(popupHtml.includes('@import'), false);
+
     assert.equal(popupJs.includes('TAX_CALC_ITD_PAYLOAD_V5'), true);
+    assert.equal(popupJs.includes('TAX_CALC_LOAD_SIGNED_PAYLOAD'), true);
+    assert.equal(popupJs.includes('rawJson'), true);
+    assert.equal(popupJs.includes('syncedAt'), true);
+    assert.equal(popupJs.includes('Stop Auto-Pilot'), true);
+    assert.equal(popupJs.includes('canonicalJsonForChecksum'), true);
     assert.equal(popupJs.includes("world: 'MAIN'"), true);
     assert.equal(popupJs.includes('chrome.scripting.executeScript'), true);
-    assert.equal(popupJs.includes('TAX_CALC_SYNC_PAYLOAD'), true);
-    assert.equal(popupJs.includes('CONFIRMED EMPTY SCHEDULES'), true);
     assert.equal(popupJs.includes('default_payload.json'), true);
 
-    // V5.0.4 Live DOM Introspection Engine checks
-    assert.equal(contentJs.includes(`TAX CALC. AUTO-PILOT V${EXTENSION_VERSION}`), true);
+    // V5.0.4 Live DOM Introspection Engine & streamlined Shadow DOM HUD checks
+    assert.equal(contentJs.includes(`Auto-Pilot v${EXTENSION_VERSION}`), true);
     assert.equal(contentJs.includes('TAX_CALC_ITD_PAYLOAD_V5'), true);
+    assert.equal(contentJs.includes('TAX_CALC_LOAD_SIGNED_PAYLOAD'), true);
     assert.equal(contentJs.includes('TAX_CALC_AUTOPILOT_QUEUE_V5'), true);
+    assert.equal(contentJs.includes('canonicalJsonForChecksum'), true);
+    assert.equal(contentJs.includes('rawJson'), true);
+    assert.equal(contentJs.includes("logBtn.textContent = 'Log'"), true);
+    assert.equal(contentJs.includes("toggleBtn.textContent = 'Start'"), true);
+    assert.equal(contentJs.includes("hudRefs.toggleBtn.textContent = 'Stop'"), true);
+    assert.equal(contentJs.includes("dryBtn.textContent = 'Dry-run'"), true);
+    assert.equal(contentJs.includes('undoBtn'), false);
+    assert.equal(contentJs.includes('fonts.googleapis'), false);
     assert.equal(contentJs.includes('attachShadow'), true);
     assert.equal(contentJs.includes('fo-schedules-summary'), true);
     assert.equal(contentJs.includes('fo-select-schedules'), true);
@@ -364,39 +396,87 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('MutationObserver'), true);
     assert.equal(contentJs.includes('popstate'), true);
     assert.equal(contentJs.includes('hashchange'), true);
-    assert.equal(contentJs.includes('DOWNLOAD LOG'), true);
     assert.equal(contentJs.includes('provide your confirmation'), true);
     assert.equal(contentJs.includes('modify if required'), true);
     assert.equal(contentJs.includes('add more schedules'), true);
     assert.equal(contentJs.includes('proceed to verification'), true);
 
-    // Verify popup.js and contentScript.js checksum tamper rejection & parity across all 4 DEMO_PERSONAS
+    // Verify popup.js and contentScript.js canonical checksum parity, wrapper round-trips, and tamper rejection
     const extractApi = (src: string, endMarker: string) => {
-      const start = src.indexOf('function computeChecksum(payload)');
+      const start = src.indexOf('function canonicalJsonForChecksum(value)');
       const end = src.indexOf(endMarker, start);
+      assert.ok(start >= 0 && end > start, `Could not slice API ending at ${endMarker}`);
       return new Function(
         'const BRIDGE_MAGIC = "TAX_CALC_ITD_BRIDGE_V1";\n' +
           src.slice(start, end) +
-          '\nreturn { computeChecksum, verifyPayload };',
+          '\nreturn { canonicalJsonForChecksum, computePayloadChecksum, computeChecksum, unwrapPayloadInput, verifyPayload };',
       )() as {
+        canonicalJsonForChecksum: (v: unknown) => string;
+        computePayloadChecksum: (p: unknown) => string;
         computeChecksum: (p: unknown) => string;
-        verifyPayload: (p: unknown) => { ok: boolean; error?: string };
+        unwrapPayloadInput: (p: unknown) => { ok: boolean; rawJson?: string; parsed?: unknown; error?: string };
+        verifyPayload: (p: unknown) => { ok: boolean; error?: string; rawJson?: string; payload?: unknown };
       };
     };
-    const popupApi = extractApi(popupJs, 'function renderPayload(');
-    const contentApi = extractApi(contentJs, 'async function ensurePayloadLoaded(');
+    const popupApi = extractApi(popupJs, 'function formatRegimeLabel(');
+    const contentApi = extractApi(contentJs, 'async function saveVerifiedWrapper(');
+
+    // Edge cases: key order invariance, undefined/checksum omission, non-finite & -0 normalization
+    const edgeA = { b: 2, a: 1, skip: undefined, checksum: 'deadbeefdeadbeef', bad: Number.NaN, inf: Number.POSITIVE_INFINITY, negZero: -0 };
+    const edgeB = { a: 1, b: 2, bad: null, inf: null, negZero: 0 };
+    assert.equal(canonicalJsonForChecksum(edgeA), canonicalJsonForChecksum(edgeB));
+    assert.equal(popupApi.canonicalJsonForChecksum(edgeA), canonicalJsonForChecksum(edgeB));
+    assert.equal(contentApi.canonicalJsonForChecksum(edgeA), canonicalJsonForChecksum(edgeB));
+    assert.deepEqual(stripUndefinedDeep({ a: 1, b: undefined, c: Number.NaN, d: -0, arr: [1, undefined, Number.NEGATIVE_INFINITY] }), {
+      a: 1,
+      c: null,
+      d: 0,
+      arr: [1, null, null],
+    });
 
     for (const persona of DEMO_PERSONAS) {
       const res = calculateTaxes(persona.state);
       const payload = buildSignedAutofillPayload(persona.state, res, persona.label);
-      assert.equal(verifySignedPayload(payload).ok, true, `engine verify failed for ${persona.id}`);
-      assert.equal(popupApi.verifyPayload(payload).ok, true, `popup verify failed for ${persona.id}`);
-      assert.equal(contentApi.verifyPayload(payload).ok, true, `content verify failed for ${persona.id}`);
+      const rawJson = JSON.stringify(payload);
+      const roundTripped = JSON.parse(rawJson);
+      const wrapper = { rawJson, syncedAt: Date.now(), source: 'sync-tab' };
 
-      const tampered = structuredClone(payload);
-      tampered.schedules.reconciliation.totalTaxableIncome += 1;
-      assert.equal(popupApi.verifyPayload(tampered).ok, false);
-      assert.equal(contentApi.verifyPayload(tampered).ok, false);
+      // Checksum identity across engine, popup, and content after JSON round-trip
+      assert.equal(computePayloadChecksum(payload), payload.checksum);
+      assert.equal(popupApi.computePayloadChecksum(roundTripped), payload.checksum);
+      assert.equal(contentApi.computePayloadChecksum(roundTripped), payload.checksum);
+
+      // Direct payload, round-tripped copy, and rawJson wrapper all verify cleanly
+      assert.equal(verifySignedPayload(payload).ok, true, `engine verify failed for ${persona.id}`);
+      assert.equal(verifySignedPayload(roundTripped).ok, true, `engine round-trip failed for ${persona.id}`);
+      assert.equal(popupApi.verifyPayload(payload).ok, true, `popup verify failed for ${persona.id}`);
+      assert.equal(popupApi.verifyPayload(wrapper).ok, true, `popup wrapper verify failed for ${persona.id}`);
+      assert.equal(contentApi.verifyPayload(payload).ok, true, `content verify failed for ${persona.id}`);
+      assert.equal(contentApi.verifyPayload(wrapper).ok, true, `content wrapper verify failed for ${persona.id}`);
+
+      // Number tamper -> diagnostic mismatch in all 3 verifiers
+      const tamperedNum = structuredClone(payload);
+      tamperedNum.schedules.reconciliation.totalTaxableIncome += 1;
+      for (const resCheck of [
+        verifySignedPayload(tamperedNum),
+        popupApi.verifyPayload(tamperedNum),
+        contentApi.verifyPayload(tamperedNum),
+      ]) {
+        assert.equal(resCheck.ok, false);
+        assert.ok(String(resCheck.error || '').includes('Checksum mismatch: got '));
+      }
+
+      // String tamper -> diagnostic mismatch in all 3 verifiers
+      const tamperedStr = structuredClone(payload);
+      tamperedStr.profileName += 'X';
+      for (const resCheck of [
+        verifySignedPayload(tamperedStr),
+        popupApi.verifyPayload(tamperedStr),
+        contentApi.verifyPayload(tamperedStr),
+      ]) {
+        assert.equal(resCheck.ok, false);
+        assert.ok(String(resCheck.error || '').includes('Checksum mismatch: got '));
+      }
 
       const draft = buildDraftItrJson(persona.state, res, persona.label);
       const integrity = validateDraftItrJsonIntegrity(draft, persona.state, res);

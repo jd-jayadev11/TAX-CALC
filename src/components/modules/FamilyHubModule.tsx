@@ -26,16 +26,16 @@ export function FamilyHubModule({
   const report = useMemo(() => computeFamilyConsolidatedReport(profiles), [profiles]);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="micro-label text-[10px] text-[var(--accent)]">
             MULTI-PROFILE VAULT · HOUSEHOLD &amp; HUF OPTIMIZER
           </div>
-          <h1 className="mt-1 font-display text-[22px] font-extrabold tracking-tight text-[var(--text-primary)]">
+          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
             Consolidated Family Tax Hub
           </h1>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
             Aggregate liabilities across SELF, SPOUSE, PARENTS, and HUF profiles with deterministic tax-splitting opportunities and printable executive packet.
           </p>
         </div>

@@ -187,7 +187,7 @@ describe('Stage 7 — Automated ITR-2 & ITR-3 Autofill Schema, Payload & Extensi
     const popupJs = files.find((f) => f.path.endsWith('popup.js'))?.content ?? '';
     assert.ok(contentJs.includes('clickGateAndWait'));
     assert.ok(contentJs.includes('READONLY_FORMULA_KEYS'));
-    assert.ok(popupJs.includes('CONFIRMED EMPTY SCHEDULES'));
+    assert.ok(popupJs.includes('TAX_CALC_LOAD_SIGNED_PAYLOAD'));
 
     for (const persona of DEMO_PERSONAS) {
       const result = calculateTaxes(persona.state);

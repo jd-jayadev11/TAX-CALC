@@ -232,17 +232,17 @@ export function GlobalAssetsModule({ state, result, onUpdateState }: GlobalAsset
   };
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-6">
       {/* Header */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="micro-label text-[10px] text-[var(--accent)]">
             SCHEDULES FA · FSI · TR (FORM 67) · AL · CFL
           </div>
-          <h1 className="mt-1 font-display text-[22px] font-extrabold tracking-tight text-[var(--text-primary)]">
+          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
             Global Assets, AL &amp; Loss Ledger
           </h1>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
             Track US RSUs/foreign holdings, DTAA Form 67 tax credits, Schedule AL (&gt;₹1 Cr), and 8-year carry-forward losses.
           </p>
         </div>

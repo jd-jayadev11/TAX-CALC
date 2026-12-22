@@ -139,16 +139,16 @@ export function ReconciliationModule({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="micro-label text-[10px] text-[var(--accent)]">
             PRE-FILING AUDIT · SEC 143(1) PROTECTION
           </div>
-          <h1 className="mt-1 font-display text-[22px] font-extrabold tracking-tight text-[var(--text-primary)]">
+          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
             AIS vs Form 16 Reconciliation
           </h1>
-          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
             Compare your entered tax figures against imported Form 16, AIS/TIS, and Broker Tax P&amp;L to catch discrepancies before filing.
           </p>
         </div>

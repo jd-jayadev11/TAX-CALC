@@ -248,30 +248,75 @@ export interface AutofillRunReport {
 }
 
 /**
+ * Recursively strips undefined object properties and normalizes non-finite numbers to null
+ * and -0 to 0 so JSON.parse(JSON.stringify(x)) and chrome.storage.local preserve exact values.
+ */
+export function stripUndefinedDeep<T>(value: T): T {
+  if (value === null || value === undefined) return value;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null as unknown as T;
+    if (Object.is(value, -0)) return 0 as unknown as T;
+    return value;
+  }
+  if (typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value.map((el) => (el === undefined ? null : stripUndefinedDeep(el))) as unknown as T;
+  }
+  const src = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  const keys = Object.keys(src);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    const v = src[k];
+    if (v === undefined) continue;
+    out[k] = stripUndefinedDeep(v);
+  }
+  return out as T;
+}
+
+/**
+ * Deterministic recursive key-sorted canonical JSON serializer for integrity hashing.
+ * Skips `checksum` and any property whose value is `undefined`. Normalizes non-finite
+ * numbers to `null` and `-0` to `0`.
+ */
+export function canonicalJsonForChecksum(value: unknown): string {
+  if (value === null || value === undefined) return 'null';
+  const t = typeof value;
+  if (t === 'number') {
+    if (!Number.isFinite(value as number)) return 'null';
+    return JSON.stringify(Object.is(value, -0) ? 0 : value);
+  }
+  if (t === 'boolean' || t === 'string') return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    const items: string[] = [];
+    for (let i = 0; i < value.length; i++) {
+      const el = value[i];
+      items.push(canonicalJsonForChecksum(el === undefined ? null : el));
+    }
+    return '[' + items.join(',') + ']';
+  }
+  if (t === 'object') {
+    const obj = value as Record<string, unknown>;
+    const keys = Object.keys(obj).sort();
+    const parts: string[] = [];
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (k === 'checksum' || obj[k] === undefined) continue;
+      parts.push(JSON.stringify(k) + ':' + canonicalJsonForChecksum(obj[k]));
+    }
+    return '{' + parts.join(',') + '}';
+  }
+  return 'null';
+}
+
+/**
  * Deterministic 64-bit (16 hex char) integrity checksum combining FNV-1a and DJB2-XOR.
  * Runs synchronously in <0.1ms in Node, Browser, and Chrome Extension MV3 content scripts.
  */
 export function computePayloadChecksum(
-  payload: Omit<SignedAutofillPayload, 'checksum'>,
+  payload: Omit<SignedAutofillPayload, 'checksum'> | SignedAutofillPayload,
 ): string {
-  const canonical = JSON.stringify({
-    magic: payload.magic,
-    version: payload.version,
-    profileName: payload.profileName,
-    itrForm: payload.itrForm,
-    ...(payload.formCode ? { formCode: payload.formCode } : {}),
-    regime: payload.regime,
-    optingOutNewRegime: payload.optingOutNewRegime,
-    activeScheduleCount: payload.activeScheduleCount,
-    ...(payload.entries ? { entries: payload.entries } : {}),
-    ...(payload.scheduleDirectives ? { scheduleDirectives: payload.scheduleDirectives } : {}),
-    ...(payload.oracleAssertions ? { oracleAssertions: payload.oracleAssertions } : {}),
-    ...(payload.employerRows ? { employerRows: payload.employerRows } : {}),
-    ...(payload.propertyRows ? { propertyRows: payload.propertyRows } : {}),
-    ...(payload.deduction80DBuckets ? { deduction80DBuckets: payload.deduction80DBuckets } : {}),
-    schedules: payload.schedules,
-  });
-
+  const canonical = canonicalJsonForChecksum(payload);
   let fnv = 0x811c9dc5;
   let djb = 5381;
   for (let i = 0; i < canonical.length; i++) {
@@ -280,9 +325,58 @@ export function computePayloadChecksum(
     fnv = Math.imul(fnv, 0x01000193) >>> 0;
     djb = (((djb << 5) + djb) ^ code) >>> 0;
   }
-
-  return `${fnv.toString(16).padStart(8, '0')}${djb.toString(16).padStart(8, '0')}`;
+  return fnv.toString(16).padStart(8, '0') + djb.toString(16).padStart(8, '0');
 }
+
+/**
+ * Pure ES2020 JavaScript source embedded verbatim into both popup.js and contentScript.js.
+ * Single source of truth so canonical serialization and hashing can never drift.
+ */
+export const CANONICAL_CHECKSUM_FN_SOURCE = `function canonicalJsonForChecksum(value) {
+    if (value === null || value === undefined) return 'null';
+    const t = typeof value;
+    if (t === 'number') {
+      if (!Number.isFinite(value)) return 'null';
+      return JSON.stringify(Object.is(value, -0) ? 0 : value);
+    }
+    if (t === 'boolean' || t === 'string') return JSON.stringify(value);
+    if (Array.isArray(value)) {
+      const items = [];
+      for (let i = 0; i < value.length; i++) {
+        const el = value[i];
+        items.push(canonicalJsonForChecksum(el === undefined ? null : el));
+      }
+      return '[' + items.join(',') + ']';
+    }
+    if (t === 'object') {
+      const keys = Object.keys(value).sort();
+      const parts = [];
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        if (k === 'checksum' || value[k] === undefined) continue;
+        parts.push(JSON.stringify(k) + ':' + canonicalJsonForChecksum(value[k]));
+      }
+      return '{' + parts.join(',') + '}';
+    }
+    return 'null';
+  }
+
+  function computePayloadChecksum(payload) {
+    const canonical = canonicalJsonForChecksum(payload);
+    let fnv = 0x811c9dc5;
+    let djb = 5381;
+    for (let i = 0; i < canonical.length; i++) {
+      const code = canonical.charCodeAt(i);
+      fnv ^= code;
+      fnv = Math.imul(fnv, 0x01000193) >>> 0;
+      djb = (((djb << 5) + djb) ^ code) >>> 0;
+    }
+    return fnv.toString(16).padStart(8, '0') + djb.toString(16).padStart(8, '0');
+  }
+
+  function computeChecksum(payload) {
+    return computePayloadChecksum(payload);
+  }`;
 
 export function verifySignedPayload(
   candidate: unknown,
@@ -302,12 +396,11 @@ export function verifySignedPayload(
   }
 
   const typed = obj as unknown as SignedAutofillPayload;
-  const { checksum, ...rest } = typed;
-  const expected = computePayloadChecksum(rest);
-  if (checksum !== expected) {
+  const actual = computePayloadChecksum(typed);
+  if (actual !== typed.checksum) {
     return {
       ok: false,
-      error: 'Checksum mismatch — payload was modified or truncated in transit.',
+      error: `Checksum mismatch: got ${actual.slice(0, 8)}, expected ${typed.checksum.slice(0, 8)}`,
     };
   }
   return { ok: true, payload: typed };
@@ -1162,10 +1255,11 @@ export function buildSignedAutofillPayload(
     },
   };
 
-  return {
-    ...unsigned,
-    checksum: computePayloadChecksum(unsigned),
-  };
+  const cleanedUnsigned = stripUndefinedDeep(unsigned);
+  return stripUndefinedDeep({
+    ...cleanedUnsigned,
+    checksum: computePayloadChecksum(cleanedUnsigned),
+  });
 }
 
 function numericRow(

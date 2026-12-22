@@ -51,6 +51,7 @@ import { useSmoothFastScroll } from './hooks/useSmoothFastScroll';
 import { TopHeader } from './components/TopHeader';
 import { OfflineStatusToast } from './components/PWAInstallButton';
 import { DesktopSidebarNav, MobileBottomNav, MobileHorizontalNav } from './components/SidebarNav';
+import { GuidedStepBar } from './components/GuidedStepBar';
 import { IntelligenceDock } from './components/IntelligenceDock';
 import {
   SandboxModeBanner,
@@ -1003,6 +1004,8 @@ export default function App() {
               isReadOnlySandbox={isReadOnlySandbox}
             />
           )}
+
+          <GuidedStepBar activeTab={activeTab} onNavigate={setActiveTab} />
         </main>
 
         <IntelligenceDock

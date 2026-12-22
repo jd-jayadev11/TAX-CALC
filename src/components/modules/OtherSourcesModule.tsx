@@ -82,14 +82,16 @@ export function OtherSourcesModule({
             value={otherSources.taxableGifts}
             onChange={(v) => onUpdate({ taxableGifts: v })}
           />
-          <RupeeInput
-            id="os-lottery"
-            label="Lottery, Online Gaming & Horse Race Winnings"
-            sectionTag="SEC 115BB / BBJ · 30%"
-            hint="Flat 30% tax · No Basic Exemption shift · No Sec 156 (87A) rebate"
-            value={otherSources.lotteryAndGaming}
-            onChange={(v) => onUpdate({ lotteryAndGaming: v })}
-          />
+          <div className="border-t border-[var(--border)] pt-4 sm:col-span-2">
+            <RupeeInput
+              id="os-lottery"
+              label="Lottery, Online Gaming & Horse Race Winnings"
+              sectionTag="SEC 115BB / BBJ · 30%"
+              hint="Flat 30% tax · No Basic Exemption shift · No Sec 156 (87A) rebate"
+              value={otherSources.lotteryAndGaming}
+              onChange={(v) => onUpdate({ lotteryAndGaming: v })}
+            />
+          </div>
         </div>
 
         {/* Quarterly Dividend Breakup (Schedule OS / Advance Tax Q1–Q5) */}

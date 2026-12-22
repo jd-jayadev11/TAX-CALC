@@ -68,7 +68,7 @@ export function TaxesPaidModule({
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="tax-tds-tan" className="text-[12px] font-medium text-[var(--text-primary)]">
+              <label htmlFor="tax-tds-tan" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Deductor TAN (TDS2)
               </label>
               <input
@@ -79,9 +79,10 @@ export function TaxesPaidModule({
                 onChange={(e) => onUpdate({ tdsDeductorTan: e.target.value.toUpperCase() })}
                 className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
               />
+              <span className="text-[11px] text-[var(--text-secondary)]">10-character deductor TAN</span>
             </div>
             <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <label htmlFor="tax-tds-name" className="text-[12px] font-medium text-[var(--text-primary)]">
+              <label htmlFor="tax-tds-name" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Deductor Name (TDS2)
               </label>
               <input
@@ -92,10 +93,11 @@ export function TaxesPaidModule({
                 onChange={(e) => onUpdate({ tdsDeductorName: e.target.value })}
                 className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
               />
+              <span className="text-[11px] text-[var(--text-secondary)]">Bank, broker, or client name as in Form 26AS</span>
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="tax-challan-bsr" className="text-[12px] font-medium text-[var(--text-primary)]">
-                Challan BSR Code (7 digits)
+              <label htmlFor="tax-challan-bsr" className="text-[13px] font-medium text-[var(--text-primary)]">
+                Challan BSR Code
               </label>
               <input
                 id="tax-challan-bsr"
@@ -105,10 +107,11 @@ export function TaxesPaidModule({
                 onChange={(e) => onUpdate({ challanBsrCode: e.target.value })}
                 className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
               />
+              <span className="text-[11px] text-[var(--text-secondary)]">7-digit bank branch code</span>
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="tax-challan-date" className="text-[12px] font-medium text-[var(--text-primary)]">
-                Deposit Date (DD-MMM-YYYY)
+              <label htmlFor="tax-challan-date" className="text-[13px] font-medium text-[var(--text-primary)]">
+                Deposit Date
               </label>
               <input
                 id="tax-challan-date"
@@ -118,10 +121,11 @@ export function TaxesPaidModule({
                 onChange={(e) => onUpdate({ challanDepositDate: e.target.value })}
                 className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
               />
+              <span className="text-[11px] text-[var(--text-secondary)]">Format: DD-MMM-YYYY</span>
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="tax-challan-sno" className="text-[12px] font-medium text-[var(--text-primary)]">
-                Challan Serial No. (5 digits)
+              <label htmlFor="tax-challan-sno" className="text-[13px] font-medium text-[var(--text-primary)]">
+                Challan Serial No.
               </label>
               <input
                 id="tax-challan-sno"
@@ -131,6 +135,7 @@ export function TaxesPaidModule({
                 onChange={(e) => onUpdate({ challanSerialNo: e.target.value })}
                 className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
               />
+              <span className="text-[11px] text-[var(--text-secondary)]">5-digit challan serial number</span>
             </div>
           </div>
         </div>

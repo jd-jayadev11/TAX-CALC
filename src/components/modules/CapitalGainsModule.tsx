@@ -85,7 +85,7 @@ export function CapitalGainsModule({
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="cg-112a-isin" className="text-[12px] font-medium text-[var(--text-primary)]">
+              <label htmlFor="cg-112a-isin" className="text-[13px] font-medium text-[var(--text-primary)]">
                 ISIN Code
               </label>
               <input
@@ -98,7 +98,7 @@ export function CapitalGainsModule({
               />
             </div>
             <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <label htmlFor="cg-112a-share-name" className="text-[12px] font-medium text-[var(--text-primary)]">
+              <label htmlFor="cg-112a-share-name" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Name of Share / Mutual Fund Unit
               </label>
               <input
@@ -275,7 +275,7 @@ export function CapitalGainsModule({
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="cg-re-purchase-date" className="text-[12px] font-medium text-[var(--text-primary)]">
+              <label htmlFor="cg-re-purchase-date" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Purchase Date (DD-MMM-YYYY)
               </label>
               <input
@@ -288,7 +288,7 @@ export function CapitalGainsModule({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="cg-re-sale-date" className="text-[12px] font-medium text-[var(--text-primary)]">
+              <label htmlFor="cg-re-sale-date" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Sale Date (DD-MMM-YYYY)
               </label>
               <input
@@ -308,7 +308,7 @@ export function CapitalGainsModule({
               onChange={(v) => onUpdateRealEstate({ propertyStampDutyValue: v })}
             />
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="cg-re-buyer-name" className="text-[12px] font-medium text-[var(--text-primary)]">
+              <label htmlFor="cg-re-buyer-name" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Buyer Name
               </label>
               <input
@@ -321,7 +321,7 @@ export function CapitalGainsModule({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="cg-re-buyer-share" className="text-[12px] font-medium text-[var(--text-primary)]">
+              <label htmlFor="cg-re-buyer-share" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Buyer Share %
               </label>
               <input
@@ -338,7 +338,7 @@ export function CapitalGainsModule({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="cg-re-buyer-state" className="text-[12px] font-medium text-[var(--text-primary)]">
+              <label htmlFor="cg-re-buyer-state" className="text-[13px] font-medium text-[var(--text-primary)]">
                 State Code &amp; PIN Code
               </label>
               <div className="grid grid-cols-2 gap-2">
@@ -363,7 +363,7 @@ export function CapitalGainsModule({
               </div>
             </div>
             <div className="flex flex-col gap-1.5 sm:col-span-3">
-              <label htmlFor="cg-re-buyer-addr" className="text-[12px] font-medium text-[var(--text-primary)]">
+              <label htmlFor="cg-re-buyer-addr" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Property Address
               </label>
               <input
@@ -429,7 +429,7 @@ export function CapitalGainsModule({
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="cg-vda-acq-date" className="text-[12px] font-medium text-[var(--text-primary)]">
+              <label htmlFor="cg-vda-acq-date" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Date of Acquisition (DD-MMM-YYYY)
               </label>
               <input
@@ -442,7 +442,7 @@ export function CapitalGainsModule({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="cg-vda-transfer-date" className="text-[12px] font-medium text-[var(--text-primary)]">
+              <label htmlFor="cg-vda-transfer-date" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Date of Transfer (DD-MMM-YYYY)
               </label>
               <input
@@ -455,7 +455,7 @@ export function CapitalGainsModule({
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="cg-vda-head" className="text-[12px] font-medium text-[var(--text-primary)]">
+              <label htmlFor="cg-vda-head" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Head of Income
               </label>
               <select

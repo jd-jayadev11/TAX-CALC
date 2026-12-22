@@ -116,7 +116,7 @@ export function RupeeInput({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex items-end justify-between gap-2 sm:min-h-[2.25rem]">
         <label
           htmlFor={id}
           className="text-[13px] font-medium leading-snug text-[var(--text-primary)]"
@@ -124,7 +124,7 @@ export function RupeeInput({
           {label}
         </label>
         {sectionTag && (
-          <span className="micro-label shrink-0 text-[10px] text-[var(--text-secondary)]">
+          <span className="micro-label shrink-0 text-right text-[10px] leading-snug text-[var(--text-secondary)]">
             {sectionTag}
           </span>
         )}

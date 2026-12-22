@@ -1,4 +1,4 @@
-import type { SignedAutofillPayload } from './autofillEngine';
+import { CANONICAL_CHECKSUM_FN_SOURCE, type SignedAutofillPayload } from './autofillEngine';
 import { downloadZipArchive, type ZipFileEntry } from '../utils/zipBuilder';
 
 /**
@@ -12,42 +12,6 @@ import { downloadZipArchive, type ZipFileEntry } from '../utils/zipBuilder';
  */
 
 export const EXTENSION_VERSION = '5.0.4';
-
-/**
- * Pure ES2020 mirror of computePayloadChecksum() in src/extension/autofillEngine.ts.
- * Embedded verbatim into both popup.js and contentScript.js so key ordering and
- * dual FNV-1a + DJB2-XOR hashing can never drift.
- */
-const CANONICAL_CHECKSUM_JS = `function computeChecksum(payload) {
-    const obj = {
-      magic: payload.magic,
-      version: payload.version,
-      profileName: payload.profileName,
-      itrForm: payload.itrForm,
-    };
-    if (payload.formCode) obj.formCode = payload.formCode;
-    obj.regime = payload.regime;
-    obj.optingOutNewRegime = payload.optingOutNewRegime;
-    obj.activeScheduleCount = payload.activeScheduleCount;
-    if (payload.entries) obj.entries = payload.entries;
-    if (payload.scheduleDirectives) obj.scheduleDirectives = payload.scheduleDirectives;
-    if (payload.oracleAssertions) obj.oracleAssertions = payload.oracleAssertions;
-    if (payload.employerRows) obj.employerRows = payload.employerRows;
-    if (payload.propertyRows) obj.propertyRows = payload.propertyRows;
-    if (payload.deduction80DBuckets) obj.deduction80DBuckets = payload.deduction80DBuckets;
-    obj.schedules = payload.schedules;
-
-    const canonical = JSON.stringify(obj);
-    let fnv = 0x811c9dc5;
-    let djb = 5381;
-    for (let i = 0; i < canonical.length; i++) {
-      const code = canonical.charCodeAt(i);
-      fnv ^= code;
-      fnv = Math.imul(fnv, 0x01000193) >>> 0;
-      djb = (((djb << 5) + djb) ^ code) >>> 0;
-    }
-    return fnv.toString(16).padStart(8, '0') + djb.toString(16).padStart(8, '0');
-  }`;
 
 const VALID_MV3_MATCH_PATTERNS = [
   'https://incometax.gov.in/*',
@@ -95,217 +59,212 @@ const POPUP_HTML = `<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>TAX CALC. Auto-Pilot v${EXTENSION_VERSION}</title>
+  <title>Tax Calc Auto-Pilot v${EXTENSION_VERSION}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      width: 348px;
-      background: #141413;
-      color: #f4f1ea;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      padding: 12px;
-      font-size: 12px;
+      width: 340px;
+      background: #111214;
+      color: #f3f4f6;
+      font-family: "Plus Jakarta Sans", "Montserrat", system-ui, -apple-system, sans-serif;
+      padding: 16px;
+      font-size: 13px;
       line-height: 1.4;
     }
     .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 1px solid #302f2b;
-      padding-bottom: 9px;
-      margin-bottom: 10px;
+      margin-bottom: 14px;
     }
     .brand {
-      font-size: 12px;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: #f4f1ea;
+      font-family: "Montserrat", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: #f9fafb;
     }
-    .badge {
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: #141413;
-      background: #d9a05b;
-      padding: 2px 6px;
-      border-radius: 3px;
-    }
-    .card {
-      background: #1e1d1b;
-      border: 1px solid #302f2b;
-      border-radius: 6px;
-      padding: 9px 10px;
-      margin-bottom: 9px;
-    }
-    .row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 4px;
-      gap: 8px;
-    }
-    .row:last-child { margin-bottom: 0; }
-    .label {
-      font-size: 10px;
-      text-transform: uppercase;
-      letter-spacing: 0.07em;
-      color: #9e998e;
-    }
-    .val {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    .version-pill {
+      font-family: "Plus Jakarta Sans", "Montserrat", system-ui, -apple-system, sans-serif;
       font-size: 11px;
-      font-weight: 700;
-      color: #f4f1ea;
-      text-align: right;
+      font-weight: 600;
+      color: #d1d5db;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+    .status-card {
+      background: #181a1e;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+    }
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .profile-meta {
+      min-width: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: #f3f4f6;
+      white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .integrity-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
       white-space: nowrap;
-      max-width: 190px;
+      flex-shrink: 0;
     }
-    .val.ok { color: #6ee7b7; }
-    .val.warn { color: #fbbf24; }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-      margin-bottom: 7px;
+    .integrity-badge.ok { color: #22c55e; }
+    .integrity-badge.warn { color: #f59e0b; }
+    .integrity-badge.err { color: #ef4444; }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: currentColor;
+      flex-shrink: 0;
     }
-    .grid-3 {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      gap: 6px;
-      margin-bottom: 7px;
-    }
-    button {
-      border: 1px solid #3a3934;
-      background: #252421;
-      color: #f4f1ea;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      padding: 7px 8px;
-      border-radius: 5px;
-      cursor: pointer;
-    }
-    button:hover { background: #31302c; }
-    button.primary {
-      background: #d9a05b;
-      color: #141413;
-      border-color: #d9a05b;
-    }
-    button.primary:hover { background: #e3ad6b; }
-    button.danger {
-      background: #3b1d1d;
-      border-color: #7f1d1d;
-      color: #fca5a5;
-    }
-    button.danger:hover { background: #4c2323; }
-    button.full { width: 100%; margin-bottom: 7px; }
-    .metrics {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-      margin-bottom: 9px;
+    .metrics-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
     }
     .metric {
-      background: #1a1917;
-      border: 1px solid #2b2a26;
-      border-radius: 5px;
-      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      flex: 1;
     }
     .metric-label {
-      font-size: 9px;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: #9e998e;
+      font-size: 11px;
+      font-weight: 500;
+      color: #9ca3af;
     }
     .metric-val {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 14px;
-      font-weight: 800;
-      color: #f4f1ea;
-      margin-top: 1px;
+      font-family: "Montserrat", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      font-size: 17px;
+      font-weight: 600;
+      color: #f9fafb;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+    button {
+      font-family: "Plus Jakarta Sans", "Montserrat", system-ui, -apple-system, sans-serif;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: #181a1e;
+      color: #e5e7eb;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    }
+    button:hover {
+      background: #22252b;
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+    button.primary {
+      width: 100%;
+      height: 40px;
+      border-radius: 10px;
+      border-color: transparent;
+      background: #e8b068;
+      color: #111214;
+      font-size: 13.5px;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+    button.primary:hover {
+      background: #efb973;
+      border-color: transparent;
+    }
+    button.primary.running {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.38);
+      color: #f87171;
+    }
+    button.primary.running:hover {
+      background: rgba(239, 68, 68, 0.22);
+    }
+    .secondary-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .secondary-row button {
+      height: 34px;
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 0 8px;
+      white-space: nowrap;
     }
     #status {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 10px;
-      color: #d5d0c5;
-      background: #1a1917;
-      border: 1px solid #2b2a26;
-      border-radius: 5px;
-      padding: 7px 8px;
-      min-height: 36px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #9ca3af;
       word-break: break-word;
+      min-height: 18px;
     }
-    .foot {
-      margin-top: 7px;
-      font-size: 9px;
-      color: #7d786e;
-      text-align: center;
-      letter-spacing: 0.04em;
-    }
+    #status.warn { color: #f59e0b; }
+    #status.err { color: #f87171; }
   </style>
 </head>
 <body>
   <div class="header">
-    <span class="brand">TAX CALC. AUTO-PILOT</span>
-    <span class="badge">V${EXTENSION_VERSION}</span>
+    <h1 class="brand">Tax Calc Auto-Pilot</h1>
+    <span class="version-pill">v${EXTENSION_VERSION}</span>
   </div>
 
-  <div class="card">
-    <div class="row">
-      <span class="label">Profile</span>
-      <span class="val" id="profile-name">Not Loaded</span>
+  <div class="status-card">
+    <div class="card-top">
+      <div class="profile-meta" id="profile-summary">No profile synced</div>
+      <div class="integrity-badge warn" id="checksum-state">
+        <span class="dot"></span>
+        <span id="checksum-label">Not synced</span>
+      </div>
     </div>
-    <div class="row">
-      <span class="label">Form / Regime</span>
-      <span class="val" id="form-regime">-</span>
-    </div>
-    <div class="row">
-      <span class="label">Typed Entries</span>
-      <span class="val" id="entry-count">0</span>
-    </div>
-    <div class="row">
-      <span class="label">Integrity</span>
-      <span class="val warn" id="checksum-state">Unsigned</span>
-    </div>
-  </div>
-
-  <div class="metrics">
-    <div class="metric">
-      <div class="metric-label">CONFIRMED EMPTY</div>
-      <div class="metric-val" id="empty-confirmed">0</div>
-    </div>
-    <div class="metric">
-      <div class="metric-label">VERIFIED WRITES</div>
-      <div class="metric-val" id="verified-count">0</div>
+    <div class="metrics-row">
+      <div class="metric">
+        <span class="metric-label">Entries</span>
+        <span class="metric-val" id="entry-count">0</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Verified</span>
+        <span class="metric-val" id="verified-count">0</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Empty</span>
+        <span class="metric-val" id="empty-confirmed">0</span>
+      </div>
     </div>
   </div>
 
-  <div class="grid-3">
-    <button id="btn-sync">Sync Tab</button>
-    <button id="btn-clipboard">Clipboard</button>
-    <button id="btn-default">Bundled</button>
+  <button id="btn-autopilot" class="primary">Start Auto-Pilot</button>
+
+  <div class="secondary-row">
+    <button id="btn-sync">Sync tab</button>
+    <button id="btn-dryrun">Dry-run</button>
+    <button id="btn-download-log">Export log</button>
   </div>
 
-  <button id="btn-autopilot" class="primary full">Start Auto-Pilot v${EXTENSION_VERSION}</button>
-
-  <div class="grid-3">
-    <button id="btn-dryrun">Dry-Run</button>
-    <button id="btn-fill">Fill Page</button>
-    <button id="btn-undo">Undo</button>
-  </div>
-
-  <div class="grid-2">
-    <button id="btn-stop" class="danger">Stop Queue</button>
-    <button id="btn-download-log">Download Log</button>
-  </div>
-
-  <div id="status">Ready. Sync a signed TAX CALC. payload or load bundled default_payload.json.</div>
-  <div class="foot">100% Local MV3 Bridge &middot; Zero Network Egress &middot; Read-Only Formula Guard</div>
+  <div id="status">Open Tax Calc and click Sync tab.</div>
 
   <script src="popup.js"></script>
 </body>
@@ -316,69 +275,126 @@ const POPUP_JS = `(() => {
 
   const BRIDGE_MAGIC = 'TAX_CALC_ITD_BRIDGE_V1';
   const STORAGE_KEY = 'TAX_CALC_ITD_PAYLOAD_V5';
-  const EMPTY_CONFIRMED_LABEL = 'CONFIRMED EMPTY SCHEDULES';
 
-  const profileNameEl = document.getElementById('profile-name');
-  const formRegimeEl = document.getElementById('form-regime');
-  const entryCountEl = document.getElementById('entry-count');
+  const profileSummaryEl = document.getElementById('profile-summary');
   const checksumStateEl = document.getElementById('checksum-state');
-  const emptyConfirmedEl = document.getElementById('empty-confirmed');
+  const checksumLabelEl = document.getElementById('checksum-label');
+  const entryCountEl = document.getElementById('entry-count');
   const verifiedCountEl = document.getElementById('verified-count');
+  const emptyConfirmedEl = document.getElementById('empty-confirmed');
+  const autopilotBtn = document.getElementById('btn-autopilot');
   const statusEl = document.getElementById('status');
 
-  function setStatus(msg) {
-    if (statusEl) {
-      statusEl.textContent = String(msg || '');
+  let isQueueRunning = false;
+
+  function setStatus(msg, tone) {
+    if (!statusEl) return;
+    statusEl.textContent = String(msg || '');
+    statusEl.className = tone === 'err' ? 'err' : tone === 'warn' ? 'warn' : '';
+  }
+
+  function setRunningState(running) {
+    isQueueRunning = Boolean(running);
+    if (!autopilotBtn) return;
+    if (isQueueRunning) {
+      autopilotBtn.textContent = 'Stop Auto-Pilot';
+      autopilotBtn.className = 'primary running';
+    } else {
+      autopilotBtn.textContent = 'Start Auto-Pilot';
+      autopilotBtn.className = 'primary';
     }
   }
 
-  ${CANONICAL_CHECKSUM_JS}
+  ${CANONICAL_CHECKSUM_FN_SOURCE}
+
+  function unwrapPayloadInput(candidate) {
+    if (typeof candidate === 'string') {
+      const rawStr = candidate.trim();
+      if (!rawStr) return { ok: false, error: 'Empty payload string.' };
+      try {
+        return { ok: true, rawJson: rawStr, parsed: JSON.parse(rawStr) };
+      } catch (e) {
+        return { ok: false, error: 'Invalid payload JSON.' };
+      }
+    }
+    if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+      if (typeof candidate.rawJson === 'string') {
+        const rawStr = candidate.rawJson.trim();
+        if (!rawStr) return { ok: false, error: 'Empty rawJson wrapper.' };
+        try {
+          return { ok: true, rawJson: rawStr, parsed: JSON.parse(rawStr) };
+        } catch (e) {
+          return { ok: false, error: 'Corrupt rawJson wrapper.' };
+        }
+      }
+      return { ok: true, rawJson: JSON.stringify(candidate), parsed: candidate };
+    }
+    return { ok: false, error: 'Payload is not a valid object.' };
+  }
 
   function verifyPayload(candidate) {
-    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+    const unwrapped = unwrapPayloadInput(candidate);
+    if (!unwrapped.ok) return unwrapped;
+    const payload = unwrapped.parsed;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
       return { ok: false, error: 'Payload is not a valid object.' };
     }
-    if (candidate.magic !== BRIDGE_MAGIC) {
+    if (payload.magic !== BRIDGE_MAGIC) {
       return { ok: false, error: 'Invalid bridge magic.' };
     }
-    if (candidate.bridgeVersion !== undefined && candidate.bridgeVersion !== BRIDGE_MAGIC) {
+    if (payload.bridgeVersion !== undefined && payload.bridgeVersion !== BRIDGE_MAGIC) {
       return { ok: false, error: 'Invalid bridgeVersion.' };
     }
-    if (typeof candidate.checksum !== 'string' || candidate.checksum.length !== 16) {
+    if (typeof payload.checksum !== 'string' || payload.checksum.length !== 16) {
       return { ok: false, error: 'Missing 16-char checksum.' };
     }
-    const expected = computeChecksum(candidate);
-    if (expected !== candidate.checksum) {
-      return { ok: false, error: 'Checksum mismatch (tampered or stale payload).' };
+    const actual = computePayloadChecksum(payload);
+    if (actual !== payload.checksum) {
+      return {
+        ok: false,
+        error: 'Checksum mismatch: got ' + actual.slice(0, 8) + ', expected ' + payload.checksum.slice(0, 8),
+      };
     }
-    return { ok: true, payload: candidate };
+    return { ok: true, payload: payload, rawJson: unwrapped.rawJson };
   }
 
-  function renderPayload(payload) {
+  function formatRegimeLabel(regime) {
+    const r = String(regime || '').toLowerCase();
+    if (r === 'old') return 'Old';
+    if (r === 'new') return 'New';
+    return r ? r.charAt(0).toUpperCase() + r.slice(1) : '-';
+  }
+
+  function renderPayload(payload, badgeText, badgeTone) {
     if (!payload) {
-      profileNameEl.textContent = 'Not Loaded';
-      formRegimeEl.textContent = '-';
-      entryCountEl.textContent = '0';
-      checksumStateEl.textContent = 'Unsigned';
-      checksumStateEl.className = 'val warn';
+      if (profileSummaryEl) profileSummaryEl.textContent = 'No profile synced';
+      if (entryCountEl) entryCountEl.textContent = '0';
+      if (checksumStateEl) checksumStateEl.className = 'integrity-badge ' + (badgeTone || 'warn');
+      if (checksumLabelEl) checksumLabelEl.textContent = badgeText || 'Not synced';
       return;
     }
-    profileNameEl.textContent = payload.profileName || 'Signed Profile';
-    formRegimeEl.textContent = String(payload.itrForm || '-') + ' / ' + String(payload.regime || '').toUpperCase();
-    entryCountEl.textContent = Array.isArray(payload.entries) ? String(payload.entries.length) : '0';
-    checksumStateEl.textContent = 'Verified ' + String(payload.checksum || '').slice(0, 8);
-    checksumStateEl.className = 'val ok';
+    const name = String(payload.profileName || 'Profile');
+    const form = String(payload.formCode || payload.itrForm || 'ITR');
+    const regime = formatRegimeLabel(payload.regime);
+    if (profileSummaryEl) {
+      profileSummaryEl.textContent = name + ' · ' + form + ' · ' + regime;
+    }
+    if (entryCountEl) {
+      entryCountEl.textContent = Array.isArray(payload.entries) ? String(payload.entries.length) : '0';
+    }
+    if (checksumStateEl) checksumStateEl.className = 'integrity-badge ' + (badgeTone || 'ok');
+    if (checksumLabelEl) checksumLabelEl.textContent = badgeText || 'Verified';
   }
 
   function renderMetrics(metrics) {
     if (!metrics) return;
-    if (emptyConfirmedEl) {
-      emptyConfirmedEl.textContent = String(metrics.confirmedEmptySchedules || 0);
-      emptyConfirmedEl.title = EMPTY_CONFIRMED_LABEL;
-    }
     if (verifiedCountEl) {
       verifiedCountEl.textContent = String(metrics.verifiedCount || 0);
     }
+    if (emptyConfirmedEl) {
+      emptyConfirmedEl.textContent = String(metrics.confirmedEmptySchedules || 0);
+    }
+    setRunningState(Boolean(metrics.isRunning));
   }
 
   function getActiveTab() {
@@ -401,45 +417,184 @@ const POPUP_JS = `(() => {
     });
   }
 
-  async function saveVerifiedPayload(payload) {
-    await chrome.storage.local.set({ [STORAGE_KEY]: payload });
-    renderPayload(payload);
+  async function saveVerifiedWrapper(rawJson, payload, source) {
+    const wrapper = {
+      rawJson: rawJson,
+      syncedAt: Date.now(),
+      source: source || 'sync-tab',
+    };
+    await chrome.storage.local.set({ [STORAGE_KEY]: wrapper });
+    renderPayload(payload, 'Verified', 'ok');
+    return wrapper;
   }
 
-  async function loadBundledPayload() {
+  async function loadBundledPayloadIfPresent() {
     try {
       const url = chrome.runtime.getURL('default_payload.json');
       const res = await fetch(url);
-      if (!res.ok) {
-        setStatus('No bundled default_payload.json found in this package.');
-        return null;
-      }
-      const parsed = await res.json();
-      const check = verifyPayload(parsed);
+      if (!res.ok) return null;
+      const rawJson = await res.text();
+      const check = verifyPayload(rawJson);
       if (!check.ok) {
-        setStatus('Bundled payload rejected: ' + check.error);
+        setStatus('Bundled payload failed check: ' + check.error, 'err');
         return null;
       }
-      await saveVerifiedPayload(check.payload);
-      setStatus('Loaded bundled signed payload for ' + check.payload.profileName + '.');
-      return check.payload;
-    } catch (err) {
-      setStatus('Could not load bundled default_payload.json.');
+      await saveVerifiedWrapper(check.rawJson, check.payload, 'bundled');
+      setStatus('Loaded bundled payload for ' + check.payload.profileName + '.', '');
+      return check;
+    } catch (e) {
       return null;
     }
   }
 
+  function isItdPortalUrl(urlStr) {
+    return String(urlStr || '').toLowerCase().includes('incometax.gov.in');
+  }
+
+  function writeRawJsonToTabLocalStorage(tabId, rawJson) {
+    return new Promise((resolve) => {
+      if (!chrome.scripting || typeof chrome.scripting.executeScript !== 'function') {
+        resolve(false);
+        return;
+      }
+      try {
+        chrome.scripting.executeScript(
+          {
+            target: { tabId: tabId },
+            func: (key, value) => {
+              try {
+                window.localStorage.setItem(key, value);
+                return true;
+              } catch (e) {
+                return false;
+              }
+            },
+            args: [STORAGE_KEY, rawJson],
+          },
+          () => {
+            if (chrome.runtime.lastError) {
+              resolve(false);
+              return;
+            }
+            resolve(true);
+          },
+        );
+      } catch (e) {
+        resolve(false);
+      }
+    });
+  }
+
+  function broadcastRawJsonToItdTabs(rawJson) {
+    return new Promise((resolve) => {
+      chrome.tabs.query(
+        { url: ['https://incometax.gov.in/*', 'https://*.incometax.gov.in/*'] },
+        (tabs) => {
+          if (!tabs || tabs.length === 0) {
+            resolve(0);
+            return;
+          }
+          let sent = 0;
+          let remaining = tabs.length;
+          for (let i = 0; i < tabs.length; i++) {
+            const t = tabs[i];
+            if (!t || !t.id) {
+              remaining--;
+              if (remaining === 0) resolve(sent);
+              continue;
+            }
+            writeRawJsonToTabLocalStorage(t.id, rawJson);
+            chrome.tabs.sendMessage(
+              t.id,
+              { type: 'TAX_CALC_LOAD_SIGNED_PAYLOAD', rawJson: rawJson },
+              () => {
+                if (!chrome.runtime.lastError) {
+                  sent++;
+                }
+                remaining--;
+                if (remaining === 0) resolve(sent);
+              },
+            );
+          }
+        },
+      );
+    });
+  }
+
+  function extractRawJsonFromAllFrames(tabId) {
+    return new Promise((resolve) => {
+      if (!chrome.scripting || typeof chrome.scripting.executeScript !== 'function') {
+        resolve({ ok: false, error: 'Scripting permission unavailable.' });
+        return;
+      }
+      chrome.scripting.executeScript(
+        {
+          target: { tabId: tabId, allFrames: true },
+          world: 'MAIN',
+          func: (key) => {
+            try {
+              const stored = window.localStorage.getItem(key);
+              if (stored && typeof stored === 'string') return stored;
+              if (window.TAX_CALC_LIVE_PAYLOAD) {
+                return JSON.stringify(window.TAX_CALC_LIVE_PAYLOAD);
+              }
+              return null;
+            } catch (e) {
+              return null;
+            }
+          },
+          args: [STORAGE_KEY],
+        },
+        (results) => {
+          if (chrome.runtime.lastError) {
+            resolve({
+              ok: false,
+              error: chrome.runtime.lastError.message || 'Could not inspect tab frames.',
+            });
+            return;
+          }
+          if (!Array.isArray(results)) {
+            resolve({ ok: false, error: 'No frames returned from active tab.' });
+            return;
+          }
+          let lastError = '';
+          for (let i = 0; i < results.length; i++) {
+            const rawStr = results[i] && results[i].result;
+            if (typeof rawStr !== 'string' || !rawStr.trim()) continue;
+            const check = verifyPayload(rawStr);
+            if (check.ok) {
+              resolve({ ok: true, payload: check.payload, rawJson: check.rawJson });
+              return;
+            }
+            lastError = check.error;
+          }
+          resolve({
+            ok: false,
+            error: lastError || 'No signed payload found on this tab.',
+          });
+        },
+      );
+    });
+  }
+
   async function refreshFromStorageAndTab() {
     const stored = await chrome.storage.local.get(STORAGE_KEY);
-    if (stored && stored[STORAGE_KEY]) {
-      const check = verifyPayload(stored[STORAGE_KEY]);
+    const entry = stored ? stored[STORAGE_KEY] : null;
+    if (entry) {
+      const check = verifyPayload(entry);
       if (check.ok) {
-        renderPayload(check.payload);
+        renderPayload(check.payload, 'Verified', 'ok');
+        setStatus('Ready to run on eportal.incometax.gov.in.', '');
       } else {
-        setStatus('Stored payload failed integrity check.');
+        renderPayload(null, 'Invalid', 'err');
+        setStatus(check.error, 'err');
       }
     } else {
-      await loadBundledPayload();
+      const bundled = await loadBundledPayloadIfPresent();
+      if (!bundled) {
+        renderPayload(null, 'Not synced', 'warn');
+        setStatus('Open Tax Calc and click Sync tab.', '');
+      }
     }
 
     const tab = await getActiveTab();
@@ -447,7 +602,15 @@ const POPUP_JS = `(() => {
       const state = await sendTabMessage(tab.id, { type: 'TAX_CALC_V5_GET_STATE' });
       if (state && state.ok) {
         renderMetrics(state.queueState);
-        if (state.statusText) setStatus(state.statusText);
+        if (state.statusText && entry && state.statusText !== 'Ready.') {
+          const lower = String(state.statusText).toLowerCase();
+          const tone = lower.includes('mismatch') || lower.includes('failed') || lower.includes('halted')
+            ? 'err'
+            : lower.includes('no signed payload') || lower.includes('stopped')
+              ? 'warn'
+              : '';
+          setStatus(state.statusText, tone);
+        }
       }
     }
   }
@@ -455,207 +618,122 @@ const POPUP_JS = `(() => {
   async function runTabCommand(commandType, label) {
     const tab = await getActiveTab();
     if (!tab || !tab.id) {
-      setStatus('No active browser tab found.');
+      setStatus('No active browser tab found.', 'warn');
       return;
     }
     const stored = await chrome.storage.local.get(STORAGE_KEY);
-    const payload = stored ? stored[STORAGE_KEY] : null;
-    const resp = await sendTabMessage(tab.id, { type: commandType, payload });
+    const rawEntry = stored ? stored[STORAGE_KEY] : null;
+    let rawJson = null;
+    if (rawEntry) {
+      const check = verifyPayload(rawEntry);
+      if (check.ok) {
+        rawJson = check.rawJson;
+      } else if (commandType !== 'TAX_CALC_V5_STOP_AUTOPILOT') {
+        setStatus(check.error, 'err');
+        return;
+      }
+    }
+    const resp = await sendTabMessage(tab.id, { type: commandType, rawJson: rawJson });
     if (!resp.ok) {
-      setStatus(label + ' failed: ' + (resp.error || 'Unknown error.'));
+      setStatus(label + ' failed: ' + (resp.error || 'Unknown error.'), 'err');
       return;
     }
     if (resp.queueState) renderMetrics(resp.queueState);
-    setStatus(resp.message || label + ' completed.');
-  }
-
-  function broadcastPayloadToItdTabs(payload) {
-    return new Promise((resolve) => {
-      chrome.tabs.query({ url: 'https://*.incometax.gov.in/*' }, (tabs) => {
-        if (!tabs || tabs.length === 0) {
-          resolve(0);
-          return;
-        }
-        let sent = 0;
-        let remaining = tabs.length;
-        for (let i = 0; i < tabs.length; i++) {
-          const t = tabs[i];
-          if (!t || !t.id) {
-            remaining--;
-            if (remaining === 0) resolve(sent);
-            continue;
-          }
-          chrome.tabs.sendMessage(t.id, { type: 'TAX_CALC_SYNC_PAYLOAD', payload }, () => {
-            if (!chrome.runtime.lastError) {
-              sent++;
-            }
-            remaining--;
-            if (remaining === 0) resolve(sent);
-          });
-        }
-      });
-    });
-  }
-
-  function isItdPortalUrl(urlStr) {
-    const u = String(urlStr || '').toLowerCase();
-    return u.includes('incometax.gov.in');
-  }
-
-  function extractPayloadFromAllFrames(tabId) {
-    return new Promise((resolve) => {
-      if (!chrome.scripting || typeof chrome.scripting.executeScript !== 'function') {
-        resolve({ ok: false, error: 'chrome.scripting permission unavailable.' });
-        return;
-      }
-      chrome.scripting.executeScript(
-        {
-          target: { tabId: tabId, allFrames: true },
-          world: 'MAIN',
-          func: () => {
-            try {
-              if (window.TAX_CALC_LIVE_PAYLOAD) {
-                return JSON.stringify(window.TAX_CALC_LIVE_PAYLOAD);
-              }
-              return window.localStorage.getItem('TAX_CALC_ITD_PAYLOAD_V5');
-            } catch (e) {
-              return null;
-            }
-          },
-        },
-        (results) => {
-          if (chrome.runtime.lastError) {
-            resolve({ ok: false, error: chrome.runtime.lastError.message || 'Could not inspect active tab frames.' });
-            return;
-          }
-          if (!Array.isArray(results)) {
-            resolve({ ok: false, error: 'No frames returned from active tab.' });
-            return;
-          }
-          for (let i = 0; i < results.length; i++) {
-            const rawStr = results[i] && results[i].result;
-            if (typeof rawStr !== 'string' || !rawStr) continue;
-            try {
-              const parsed = JSON.parse(rawStr);
-              const check = verifyPayload(parsed);
-              if (check.ok) {
-                resolve({ ok: true, payload: check.payload });
-                return;
-              }
-            } catch (e) {
-              // try next frame result
-            }
-          }
-          resolve({ ok: false, error: 'No verified TAX CALC. payload found across tab frames.' });
-        },
-      );
-    });
+    setStatus(resp.message || label + ' completed.', '');
   }
 
   document.getElementById('btn-sync').addEventListener('click', async () => {
     const tab = await getActiveTab();
     if (!tab || !tab.id) {
-      setStatus('No active browser tab found.');
+      setStatus('No active browser tab found.', 'warn');
       return;
     }
 
-    // Mode 1: On eportal.incometax.gov.in — push stored unified payload to the ITD tab.
+    // On ITD portal tab: read chrome.storage.local FIRST (never prefer stale ITD localStorage).
     if (isItdPortalUrl(tab.url)) {
-      const stored = await chrome.storage.local.get(['TAX_CALC_ITD_PAYLOAD_V5']);
+      const stored = await chrome.storage.local.get(STORAGE_KEY);
       const candidate = stored ? stored[STORAGE_KEY] : null;
       if (!candidate) {
-        setStatus('No payload in storage yet. Click SYNC TAB on your TAX CALC. tab first.');
+        setStatus('Open Tax Calc and click Sync tab.', 'warn');
         return;
       }
       const check = verifyPayload(candidate);
       if (!check.ok) {
-        setStatus('Stored payload failed check: ' + check.error);
+        renderPayload(null, 'Invalid', 'err');
+        setStatus(check.error, 'err');
         return;
       }
-      renderPayload(check.payload);
-      const sendResp = await sendTabMessage(tab.id, { type: 'TAX_CALC_SYNC_PAYLOAD', payload: check.payload });
+      renderPayload(check.payload, 'Verified', 'ok');
+      await writeRawJsonToTabLocalStorage(tab.id, check.rawJson);
+      const sendResp = await sendTabMessage(tab.id, {
+        type: 'TAX_CALC_LOAD_SIGNED_PAYLOAD',
+        rawJson: check.rawJson,
+      });
       if (!sendResp.ok) {
-        setStatus('Saved in storage, reload ITD tab if needed (' + (sendResp.error || 'no listener') + ').');
+        setStatus('Saved in storage. Reload ITD tab to connect.', 'warn');
         return;
       }
-      setStatus('Pushed live payload (' + check.payload.profileName + ' / ' + check.payload.itrForm + ') to ITD tab.');
+      if (sendResp.queueState) renderMetrics(sendResp.queueState);
+      setStatus('Synced ' + check.payload.profileName + ' to ITD tab.', '');
       return;
     }
 
-    // Mode 2: On TAX CALC. (localhost / *.run.app / *.scf.usercontent.goog) — scan allFrames.
-    const frameCheck = await extractPayloadFromAllFrames(tab.id);
-    if (!frameCheck.ok || !frameCheck.payload) {
-      // Fallback: ask content script directly in case scripting returned empty.
+    // On Tax Calc tab: read raw JSON directly from active tab frames and verify without mutating.
+    const frameCheck = await extractRawJsonFromAllFrames(tab.id);
+    if (!frameCheck.ok || !frameCheck.rawJson) {
       const fallback = await sendTabMessage(tab.id, { type: 'TAX_CALC_V5_PULL_PAGE_PAYLOAD' });
-      if (!fallback || !fallback.ok || !fallback.payload) {
-        setStatus(frameCheck.error || (fallback && fallback.error) || 'No signed TAX CALC. payload found.');
+      if (!fallback || !fallback.ok || (!fallback.rawJson && !fallback.payload)) {
+        const msg = (frameCheck && frameCheck.error) || (fallback && fallback.error) || 'No signed payload found on this tab.';
+        setStatus(msg, msg.includes('Checksum mismatch') ? 'err' : 'warn');
         return;
       }
-      const checkFb = verifyPayload(fallback.payload);
-      if (!checkFb.ok) {
-        setStatus('Rejected payload: ' + checkFb.error);
+      const fbCheck = verifyPayload(fallback.rawJson || fallback.payload);
+      if (!fbCheck.ok) {
+        setStatus(fbCheck.error, 'err');
         return;
       }
-      await saveVerifiedPayload(checkFb.payload);
-      const fbSent = await broadcastPayloadToItdTabs(checkFb.payload);
-      setStatus('Synced ' + checkFb.payload.profileName + ' (' + checkFb.payload.itrForm + '). Broadcast to ' + fbSent + ' ITD tab(s).');
+      await saveVerifiedWrapper(fbCheck.rawJson, fbCheck.payload, 'sync-tab');
+      const fbCount = await broadcastRawJsonToItdTabs(fbCheck.rawJson);
+      setStatus(
+        fbCount > 0
+          ? 'Synced ' + fbCheck.payload.profileName + ' to ' + fbCount + ' ITD tab(s).'
+          : 'Synced ' + fbCheck.payload.profileName + '. Open ITD portal to start.',
+        '',
+      );
       return;
     }
 
-    await saveVerifiedPayload(frameCheck.payload);
-    const itdCount = await broadcastPayloadToItdTabs(frameCheck.payload);
-    setStatus('Synced ' + frameCheck.payload.profileName + ' (' + frameCheck.payload.itrForm + '). Broadcast to ' + itdCount + ' ITD tab(s).');
+    await saveVerifiedWrapper(frameCheck.rawJson, frameCheck.payload, 'sync-tab');
+    const itdCount = await broadcastRawJsonToItdTabs(frameCheck.rawJson);
+    setStatus(
+      itdCount > 0
+        ? 'Synced ' + frameCheck.payload.profileName + ' to ' + itdCount + ' ITD tab(s).'
+        : 'Synced ' + frameCheck.payload.profileName + '. Open ITD portal to start.',
+      '',
+    );
   });
 
-  document.getElementById('btn-clipboard').addEventListener('click', async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      const parsed = JSON.parse(text);
-      const check = verifyPayload(parsed);
-      if (!check.ok) {
-        setStatus('Clipboard rejected: ' + check.error);
-        return;
-      }
-      await saveVerifiedPayload(check.payload);
-      setStatus('Loaded clipboard payload: ' + check.payload.profileName + '.');
-    } catch (err) {
-      setStatus('Clipboard does not contain valid signed payload JSON.');
+  autopilotBtn.addEventListener('click', () => {
+    if (isQueueRunning) {
+      runTabCommand('TAX_CALC_V5_STOP_AUTOPILOT', 'Stop');
+    } else {
+      runTabCommand('TAX_CALC_V5_START_AUTOPILOT', 'Auto-Pilot');
     }
-  });
-
-  document.getElementById('btn-default').addEventListener('click', async () => {
-    await loadBundledPayload();
-  });
-
-  document.getElementById('btn-autopilot').addEventListener('click', () => {
-    runTabCommand('TAX_CALC_V5_START_AUTOPILOT', 'Auto-Pilot');
   });
 
   document.getElementById('btn-dryrun').addEventListener('click', () => {
-    runTabCommand('TAX_CALC_V5_DRY_RUN', 'Dry-Run');
-  });
-
-  document.getElementById('btn-fill').addEventListener('click', () => {
-    runTabCommand('TAX_CALC_V5_FILL_PAGE', 'Fill Page');
-  });
-
-  document.getElementById('btn-undo').addEventListener('click', () => {
-    runTabCommand('TAX_CALC_V5_UNDO', 'Undo');
-  });
-
-  document.getElementById('btn-stop').addEventListener('click', () => {
-    runTabCommand('TAX_CALC_V5_STOP_AUTOPILOT', 'Stop');
+    runTabCommand('TAX_CALC_V5_DRY_RUN', 'Dry-run');
   });
 
   document.getElementById('btn-download-log').addEventListener('click', async () => {
     const tab = await getActiveTab();
     if (!tab || !tab.id) {
-      setStatus('Open the ITD portal tab to export diagnostic log.');
+      setStatus('Open the ITD portal tab to export logs.', 'warn');
       return;
     }
     const resp = await sendTabMessage(tab.id, { type: 'TAX_CALC_V5_EXPORT_LOG' });
     if (!resp || !resp.ok || !resp.logJson) {
-      setStatus((resp && resp.error) || 'Could not collect diagnostic log.');
+      setStatus((resp && resp.error) || 'Could not export diagnostic log.', 'warn');
       return;
     }
     const blob = new Blob([resp.logJson], { type: 'application/json' });
@@ -667,7 +745,7 @@ const POPUP_JS = `(() => {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    setStatus('Downloaded diagnostic JSON log.');
+    setStatus('Exported diagnostic JSON log.', '');
   });
 
   refreshFromStorageAndTab();
@@ -905,40 +983,84 @@ const CONTENT_SCRIPT_JS = `(() => {
     return clean;
   }
 
-  ${CANONICAL_CHECKSUM_JS}
+  ${CANONICAL_CHECKSUM_FN_SOURCE}
 
-  function verifyPayload(candidate) {
-    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
-      return { ok: false, error: 'Payload is not an object.' };
+  function unwrapPayloadInput(candidate) {
+    if (typeof candidate === 'string') {
+      const rawStr = candidate.trim();
+      if (!rawStr) return { ok: false, error: 'Empty payload string.' };
+      try {
+        return { ok: true, rawJson: rawStr, parsed: JSON.parse(rawStr) };
+      } catch (e) {
+        return { ok: false, error: 'Invalid payload JSON.' };
+      }
     }
-    if (candidate.magic !== BRIDGE_MAGIC) {
-      return { ok: false, error: 'Invalid payload magic.' };
+    if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+      if (typeof candidate.rawJson === 'string') {
+        const rawStr = candidate.rawJson.trim();
+        if (!rawStr) return { ok: false, error: 'Empty rawJson wrapper.' };
+        try {
+          return { ok: true, rawJson: rawStr, parsed: JSON.parse(rawStr) };
+        } catch (e) {
+          return { ok: false, error: 'Corrupt rawJson wrapper.' };
+        }
+      }
+      return { ok: true, rawJson: JSON.stringify(candidate), parsed: candidate };
     }
-    if (candidate.bridgeVersion !== undefined && candidate.bridgeVersion !== BRIDGE_MAGIC) {
-      return { ok: false, error: 'Invalid bridgeVersion.' };
-    }
-    if (typeof candidate.checksum !== 'string' || candidate.checksum.length !== 16) {
-      return { ok: false, error: 'Missing 16-char checksum.' };
-    }
-    if (computeChecksum(candidate) !== candidate.checksum) {
-      return { ok: false, error: 'Checksum mismatch.' };
-    }
-    return { ok: true, payload: candidate };
+    return { ok: false, error: 'Payload is not an object.' };
   }
 
-  async function ensurePayloadLoaded(overridePayload) {
-    if (overridePayload) {
-      const v = verifyPayload(overridePayload);
+  function verifyPayload(candidate) {
+    const unwrapped = unwrapPayloadInput(candidate);
+    if (!unwrapped.ok) return unwrapped;
+    const payload = unwrapped.parsed;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return { ok: false, error: 'Payload is not an object.' };
+    }
+    if (payload.magic !== BRIDGE_MAGIC) {
+      return { ok: false, error: 'Invalid payload magic.' };
+    }
+    if (payload.bridgeVersion !== undefined && payload.bridgeVersion !== BRIDGE_MAGIC) {
+      return { ok: false, error: 'Invalid bridgeVersion.' };
+    }
+    if (typeof payload.checksum !== 'string' || payload.checksum.length !== 16) {
+      return { ok: false, error: 'Missing 16-char checksum.' };
+    }
+    const actual = computePayloadChecksum(payload);
+    if (actual !== payload.checksum) {
+      return {
+        ok: false,
+        error: 'Checksum mismatch: got ' + actual.slice(0, 8) + ', expected ' + payload.checksum.slice(0, 8),
+      };
+    }
+    return { ok: true, payload: payload, rawJson: unwrapped.rawJson };
+  }
+
+  async function saveVerifiedWrapper(rawJson, source) {
+    try {
+      await chrome.storage.local.set({
+        [STORAGE_KEY]: {
+          rawJson: rawJson,
+          syncedAt: Date.now(),
+          source: source || 'content-script',
+        },
+      });
+    } catch (e) {
+      // ignore storage errors
+    }
+  }
+
+  async function ensurePayloadLoaded(overrideCandidate) {
+    if (overrideCandidate) {
+      const v = verifyPayload(overrideCandidate);
       if (v.ok) {
         activePayload = v.payload;
-        try {
-          await chrome.storage.local.set({ [STORAGE_KEY]: v.payload });
-        } catch (e) {
-          // ignore
-        }
+        await saveVerifiedWrapper(v.rawJson, 'override');
         return v.payload;
       }
       logEvent('payload_rejected', v.error);
+      currentStatusText = v.error;
+      updateHud();
       return null;
     }
 
@@ -948,14 +1070,17 @@ const CONTENT_SCRIPT_JS = `(() => {
       activePayload = null;
     }
 
+    // Always prefer chrome.storage.local wrapper over page localStorage.
     try {
-      const stored = await chrome.storage.local.get(['TAX_CALC_ITD_PAYLOAD_V5']);
+      const stored = await chrome.storage.local.get(STORAGE_KEY);
       if (stored && stored[STORAGE_KEY]) {
         const v = verifyPayload(stored[STORAGE_KEY]);
         if (v.ok) {
           activePayload = v.payload;
           return v.payload;
         }
+        logEvent('storage_payload_rejected', v.error);
+        currentStatusText = v.error;
       }
     } catch (e) {
       // ignore storage errors
@@ -967,15 +1092,11 @@ const CONTENT_SCRIPT_JS = `(() => {
         const url = chrome.runtime.getURL('default_payload.json');
         const res = await fetch(url);
         if (res.ok) {
-          const parsed = await res.json();
-          const v = verifyPayload(parsed);
+          const rawJson = await res.text();
+          const v = verifyPayload(rawJson);
           if (v.ok) {
             activePayload = v.payload;
-            try {
-              await chrome.storage.local.set({ [STORAGE_KEY]: v.payload });
-            } catch (e) {
-              // ignore
-            }
+            await saveVerifiedWrapper(v.rawJson, 'bundled');
             logEvent('bundled_payload_loaded', { profile: v.payload.profileName, itrForm: v.payload.itrForm });
             return v.payload;
           }
@@ -2207,24 +2328,28 @@ const CONTENT_SCRIPT_JS = `(() => {
     const host = document.createElement('div');
     host.id = HUD_HOST_ID;
     host.style.position = 'fixed';
-    host.style.right = '14px';
-    host.style.bottom = '14px';
+    host.style.right = '16px';
+    host.style.bottom = '16px';
     host.style.zIndex = '2147483640';
 
     const shadow = host.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent =
-      '.panel{width:304px;background:#141413;color:#f4f1ea;border:1px solid #3c3a34;border-radius:8px;padding:10px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,0.45);font-size:11px;}' +
-      '.hdr{display:flex;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid #2e2c27;padding-bottom:6px;margin-bottom:7px;}' +
-      '.title{font-weight:800;letter-spacing:0.06em;font-size:10px;color:#d9a05b;text-transform:uppercase;}' +
-      '.logbtn{border:1px solid #4c4940;background:#262521;color:#f4f1ea;font-size:9px;font-weight:700;letter-spacing:0.05em;padding:3px 6px;border-radius:4px;cursor:pointer;text-transform:uppercase;}' +
-      '.logbtn:hover{background:#34322d;}' +
-      '.stats{display:flex;justify-content:space-between;font-family:ui-monospace,Menlo,monospace;font-size:10px;color:#cfc9bc;margin-bottom:6px;}' +
-      '.status{background:#1c1b18;border:1px solid #2e2c27;border-radius:4px;padding:5px 6px;font-size:10px;color:#e7e2d7;min-height:28px;margin-bottom:7px;word-break:break-word;}' +
-      '.btns{display:flex;gap:5px;}' +
-      '.btn{flex:1;border:1px solid #3c3a34;background:#24231f;color:#f4f1ea;font-size:9px;font-weight:700;padding:5px 4px;border-radius:4px;cursor:pointer;text-transform:uppercase;}' +
-      '.btn.start{background:#d9a05b;color:#141413;border-color:#d9a05b;}' +
-      '.btn.stop{background:#3b1d1d;color:#fca5a5;border-color:#7f1d1d;}';
+      '.panel{width:300px;background:#111214;color:#f3f4f6;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:14px 16px;font-family:"Plus Jakarta Sans","Montserrat",system-ui,-apple-system,sans-serif;box-shadow:0 12px 32px rgba(0,0,0,0.48);font-size:12px;}' +
+      '.hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;}' +
+      '.title{font-family:"Montserrat","Plus Jakarta Sans",system-ui,-apple-system,sans-serif;font-weight:600;font-size:13.5px;letter-spacing:-0.01em;color:#f9fafb;}' +
+      '.logbtn{border:1px solid rgba(255,255,255,0.08);background:#181a1e;color:#d1d5db;font-size:11px;font-weight:500;padding:4px 9px;border-radius:7px;cursor:pointer;}' +
+      '.logbtn:hover{background:#22252b;color:#f9fafb;}' +
+      '.card{background:#181a1e;border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px 12px;margin-bottom:10px;}' +
+      '.stats{display:flex;gap:18px;margin-bottom:6px;font-size:12px;color:#9ca3af;font-variant-numeric:tabular-nums;}' +
+      '.stat-val{font-family:"Montserrat","Plus Jakarta Sans",system-ui,-apple-system,sans-serif;font-weight:600;color:#f9fafb;margin-left:4px;}' +
+      '.status{font-size:11.5px;line-height:1.4;color:#d1d5db;word-break:break-word;}' +
+      '.btns{display:flex;gap:8px;}' +
+      '.btn{flex:1;height:34px;border:1px solid rgba(255,255,255,0.08);background:#181a1e;color:#e5e7eb;font-size:12px;font-weight:600;border-radius:9px;cursor:pointer;font-family:"Plus Jakarta Sans","Montserrat",system-ui,-apple-system,sans-serif;}' +
+      '.btn:hover{background:#22252b;}' +
+      '.btn.start{background:#e8b068;color:#111214;border-color:transparent;}' +
+      '.btn.start:hover{background:#efb973;}' +
+      '.btn.stop{background:rgba(239,68,68,0.14);color:#f87171;border-color:rgba(239,68,68,0.38);}';
     shadow.appendChild(style);
 
     const panel = document.createElement('div');
@@ -2234,120 +2359,136 @@ const CONTENT_SCRIPT_JS = `(() => {
     hdr.className = 'hdr';
     const title = document.createElement('span');
     title.className = 'title';
-    title.textContent = 'TAX CALC. AUTO-PILOT V${EXTENSION_VERSION}';
+    title.textContent = 'Auto-Pilot v${EXTENSION_VERSION}';
     const logBtn = document.createElement('button');
     logBtn.className = 'logbtn';
-    logBtn.textContent = 'DOWNLOAD LOG';
+    logBtn.textContent = 'Log';
     logBtn.addEventListener('click', () => triggerDownloadLog());
     hdr.appendChild(title);
     hdr.appendChild(logBtn);
 
+    const card = document.createElement('div');
+    card.className = 'card';
+
     const stats = document.createElement('div');
     stats.className = 'stats';
+
+    const verifiedWrap = document.createElement('span');
+    verifiedWrap.textContent = 'Verified';
     const writesSpan = document.createElement('span');
+    writesSpan.className = 'stat-val';
+    verifiedWrap.appendChild(writesSpan);
+
+    const emptyWrap = document.createElement('span');
+    emptyWrap.textContent = 'Empty';
     const emptySpan = document.createElement('span');
-    stats.appendChild(writesSpan);
-    stats.appendChild(emptySpan);
+    emptySpan.className = 'stat-val';
+    emptyWrap.appendChild(emptySpan);
+
+    stats.appendChild(verifiedWrap);
+    stats.appendChild(emptyWrap);
 
     const statusDiv = document.createElement('div');
     statusDiv.className = 'status';
 
+    card.appendChild(stats);
+    card.appendChild(statusDiv);
+
     const btns = document.createElement('div');
     btns.className = 'btns';
 
-    const startBtn = document.createElement('button');
-    startBtn.className = 'btn start';
-    startBtn.textContent = 'START';
-    startBtn.addEventListener('click', async () => {
-      await ensurePayloadLoaded();
+    const toggleBtn = document.createElement('button');
+    toggleBtn.className = 'btn start';
+    toggleBtn.textContent = 'Start';
+    toggleBtn.addEventListener('click', async () => {
       const q = readQueueState();
+      if (q.isRunning) {
+        q.isRunning = false;
+        writeQueueState(q);
+        currentStatusText = 'Auto-Pilot paused.';
+        updateHud();
+        return;
+      }
+      const loaded = await ensurePayloadLoaded();
+      if (!loaded) {
+        currentStatusText = 'Open Tax Calc and click Sync tab.';
+        updateHud();
+        return;
+      }
       q.isRunning = true;
       writeQueueState(q);
-      currentStatusText = 'Auto-Pilot V${EXTENSION_VERSION} running...';
+      currentStatusText = 'Running Auto-Pilot v${EXTENSION_VERSION}...';
       updateHud();
-      await runAutoPilotStep();
+      await runAutoPilotStep(loaded);
     });
 
     const dryBtn = document.createElement('button');
     dryBtn.className = 'btn';
-    dryBtn.textContent = 'DRY-RUN';
+    dryBtn.textContent = 'Dry-run';
     dryBtn.addEventListener('click', () => fillActivePage(true));
 
-    const undoBtn = document.createElement('button');
-    undoBtn.className = 'btn';
-    undoBtn.textContent = 'UNDO';
-    undoBtn.addEventListener('click', () => undoLastWrites());
-
-    const stopBtn = document.createElement('button');
-    stopBtn.className = 'btn stop';
-    stopBtn.textContent = 'STOP';
-    stopBtn.addEventListener('click', () => {
-      const q = readQueueState();
-      q.isRunning = false;
-      writeQueueState(q);
-      currentStatusText = 'Auto-Pilot stopped.';
-      updateHud();
-    });
-
-    btns.appendChild(startBtn);
+    btns.appendChild(toggleBtn);
     btns.appendChild(dryBtn);
-    btns.appendChild(undoBtn);
-    btns.appendChild(stopBtn);
 
     panel.appendChild(hdr);
-    panel.appendChild(stats);
-    panel.appendChild(statusDiv);
+    panel.appendChild(card);
     panel.appendChild(btns);
     shadow.appendChild(panel);
     document.body.appendChild(host);
 
-    hudRefs = { writesSpan: writesSpan, emptySpan: emptySpan, statusDiv: statusDiv };
+    hudRefs = { writesSpan: writesSpan, emptySpan: emptySpan, statusDiv: statusDiv, toggleBtn: toggleBtn };
     updateHud();
   }
 
   function updateHud() {
     if (!hudRefs) return;
     const q = readQueueState();
-    hudRefs.writesSpan.textContent = 'WRITES: ' + String(q.verifiedCount || 0);
-    hudRefs.emptySpan.textContent = 'EMPTY OK: ' + String(q.confirmedEmptySchedules || 0);
+    hudRefs.writesSpan.textContent = ' ' + String(q.verifiedCount || 0);
+    hudRefs.emptySpan.textContent = ' ' + String(q.confirmedEmptySchedules || 0);
     hudRefs.statusDiv.textContent = currentStatusText;
+    if (hudRefs.toggleBtn) {
+      if (q.isRunning) {
+        hudRefs.toggleBtn.textContent = 'Stop';
+        hudRefs.toggleBtn.className = 'btn stop';
+      } else {
+        hudRefs.toggleBtn.textContent = 'Start';
+        hudRefs.toggleBtn.className = 'btn start';
+      }
+    }
   }
 
-  function extractPagePayload() {
+  function extractPagePayloadRaw() {
     try {
       const direct = localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY);
       if (direct && direct.includes(BRIDGE_MAGIC)) {
-        const parsed = JSON.parse(direct);
-        const v = verifyPayload(parsed);
-        if (v.ok) return v.payload;
+        const v = verifyPayload(direct);
+        if (v.ok) return { rawJson: v.rawJson, payload: v.payload };
       }
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (!k || k === STORAGE_KEY) continue;
         const val = localStorage.getItem(k);
         if (val && val.includes(BRIDGE_MAGIC)) {
-          try {
-            const parsed = JSON.parse(val);
-            const v = verifyPayload(parsed);
-            if (v.ok) return v.payload;
-          } catch (inner) {
-            // continue scanning
-          }
+          const v = verifyPayload(val);
+          if (v.ok) return { rawJson: v.rawJson, payload: v.payload };
         }
       }
       const el = document.querySelector('#tax-calc-live-bridge-payload, #tax-calc-signed-payload, [data-tax-calc-payload]');
       if (el) {
         const raw = el.getAttribute('data-tax-calc-payload') || el.textContent || '';
         if (raw && raw.includes(BRIDGE_MAGIC)) {
-          const parsed = JSON.parse(raw);
-          const v = verifyPayload(parsed);
-          if (v.ok) return v.payload;
+          const v = verifyPayload(raw);
+          if (v.ok) return { rawJson: v.rawJson, payload: v.payload };
         }
       }
     } catch (e) {
       // ignore
     }
-    return activePayload;
+    if (activePayload) {
+      const v = verifyPayload(activePayload);
+      if (v.ok) return { rawJson: v.rawJson, payload: v.payload };
+    }
+    return null;
   }
 
   // Strict same-origin window postMessage bridge from TAX CALC. web app.
@@ -2355,19 +2496,15 @@ const CONTENT_SCRIPT_JS = `(() => {
     if (event.source !== window || event.origin !== window.location.origin) return;
     const data = event.data;
     if (!data || typeof data !== 'object') return;
-    if (data.type === 'TAX_CALC_SYNC_PAYLOAD' && data.payload) {
-      const v = verifyPayload(data.payload);
+    if (data.type === 'TAX_CALC_SYNC_PAYLOAD' && (data.rawJson || data.payload)) {
+      const v = verifyPayload(data.rawJson || data.payload);
       if (!v.ok) {
         logEvent('postmessage_rejected', v.error);
         return;
       }
       activePayload = v.payload;
-      try {
-        await chrome.storage.local.set({ [STORAGE_KEY]: v.payload });
-      } catch (e) {
-        // ignore
-      }
-      currentStatusText = 'Synced signed payload: ' + v.payload.profileName;
+      await saveVerifiedWrapper(v.rawJson, 'postmessage');
+      currentStatusText = 'Synced ' + v.payload.profileName + ' (' + v.payload.itrForm + ').';
       updateHud();
     }
   });
@@ -2387,29 +2524,30 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
 
       if (message.type === 'TAX_CALC_V5_PULL_PAGE_PAYLOAD') {
-        const found = extractPagePayload();
+        const found = extractPagePayloadRaw();
         if (!found) {
-          sendResponse({ ok: false, error: 'No signed TAX CALC. payload found on this page.' });
+          sendResponse({ ok: false, error: 'No signed payload found on this page.' });
         } else {
-          sendResponse({ ok: true, payload: found });
+          sendResponse({ ok: true, rawJson: found.rawJson, payload: found.payload });
         }
         return false;
       }
 
-      if (message.type === 'TAX_CALC_SYNC_PAYLOAD' && message.payload) {
-        const v = verifyPayload(message.payload);
+      if (
+        (message.type === 'TAX_CALC_LOAD_SIGNED_PAYLOAD' || message.type === 'TAX_CALC_SYNC_PAYLOAD') &&
+        (message.rawJson || message.payload)
+      ) {
+        const v = verifyPayload(message.rawJson || message.payload);
         if (!v.ok) {
           logEvent('runtime_sync_rejected', v.error);
+          currentStatusText = v.error;
+          updateHud();
           sendResponse({ ok: false, error: v.error });
           return false;
         }
         activePayload = v.payload;
-        try {
-          chrome.storage.local.set({ [STORAGE_KEY]: v.payload });
-        } catch (e) {
-          // ignore
-        }
-        currentStatusText = 'Synced live payload: ' + v.payload.profileName + ' (' + v.payload.itrForm + ')';
+        saveVerifiedWrapper(v.rawJson, 'sync-tab');
+        currentStatusText = 'Synced ' + v.payload.profileName + ' (' + v.payload.itrForm + ').';
         updateHud();
         logEvent('runtime_sync_accepted', { profile: v.payload.profileName, itrForm: v.payload.itrForm });
         sendResponse({ ok: true, message: currentStatusText, queueState: readQueueState() });
@@ -2417,13 +2555,14 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
 
       if (message.type === 'TAX_CALC_V5_START_AUTOPILOT') {
+        const incoming = message.rawJson || message.payload;
         const q = readQueueState();
         q.isRunning = true;
         q.attemptedCardKeys = [];
         writeQueueState(q);
         createHud();
-        ensurePayloadLoaded(message.payload)
-          .then((loaded) => runAutoPilotStep(loaded || message.payload))
+        ensurePayloadLoaded(incoming)
+          .then((loaded) => runAutoPilotStep(loaded || incoming))
           .then((res) => sendResponse(res));
         return true;
       }
@@ -2432,24 +2571,26 @@ const CONTENT_SCRIPT_JS = `(() => {
         const q = readQueueState();
         q.isRunning = false;
         writeQueueState(q);
-        currentStatusText = 'Auto-Pilot stopped.';
+        currentStatusText = 'Auto-Pilot paused.';
         updateHud();
         sendResponse({ ok: true, message: currentStatusText, queueState: q });
         return false;
       }
 
       if (message.type === 'TAX_CALC_V5_DRY_RUN') {
+        const incoming = message.rawJson || message.payload;
         createHud();
-        ensurePayloadLoaded(message.payload)
-          .then((loaded) => fillActivePage(true, loaded || message.payload))
+        ensurePayloadLoaded(incoming)
+          .then((loaded) => fillActivePage(true, loaded || incoming))
           .then((res) => sendResponse(res));
         return true;
       }
 
       if (message.type === 'TAX_CALC_V5_FILL_PAGE') {
+        const incoming = message.rawJson || message.payload;
         createHud();
-        ensurePayloadLoaded(message.payload)
-          .then((loaded) => fillActivePage(false, loaded || message.payload))
+        ensurePayloadLoaded(incoming)
+          .then((loaded) => fillActivePage(false, loaded || incoming))
           .then((res) => sendResponse(res));
         return true;
       }
@@ -2481,10 +2622,12 @@ const CONTENT_SCRIPT_JS = `(() => {
       const v = verifyPayload(change.newValue);
       if (!v.ok) {
         logEvent('storage_change_rejected', v.error);
+        currentStatusText = v.error;
+        updateHud();
         return;
       }
       activePayload = v.payload;
-      currentStatusText = 'Payload updated: ' + v.payload.profileName + ' (' + v.payload.itrForm + ')';
+      currentStatusText = 'Synced ' + v.payload.profileName + ' (' + v.payload.itrForm + ').';
       logEvent('storage_change_synced', { profile: v.payload.profileName, itrForm: v.payload.itrForm });
       updateHud();
     });
@@ -2527,15 +2670,14 @@ HOW TO INSTALL (Chrome / Edge):
 4. Click "Load unpacked" and select the unzipped folder.
 
 HOW TO USE:
-1. Open TAX CALC. (localhost, *.run.app, *.web.app, or AI Studio preview iframe) and click "SYNC TAB" — works from any tab via MAIN-world frame sync without copying to clipboard.
-2. Log into eportal.incometax.gov.in and navigate to the ITR Return Summary (open ITD tabs receive the live payload automatically).
-3. Open the extension popup (or floating HUD: TAX CALC. AUTO-PILOT V${EXTENSION_VERSION}).
-4. Click "Dry-Run" to inspect matched fields, then "Start Auto-Pilot v${EXTENSION_VERSION}".
-5. Click "DOWNLOAD LOG" anytime to export the JSON diagnostic trace.
+1. Open TAX CALC. and click "Sync tab" in the extension popup.
+2. Log into eportal.incometax.gov.in and navigate to the ITR Return Summary.
+3. Click "Dry-run" to preview matched fields, then "Start Auto-Pilot".
+4. Click "Export log" (or "Log" in the floating HUD) anytime to download the diagnostic JSON trace.
 
 SAFETY GUARANTEES:
 - 100% local execution, zero telemetry, zero external network requests.
-- Verifies bridgeVersion TAX_CALC_ITD_BRIDGE_V1 and 16-char FNV-1a/DJB2 checksum.
+- Shared recursive key-sorted canonical JSON + dual FNV-1a/DJB2 16-char checksum.
 - Never modifies window.location.hash, window.location.href, or history state.
 - Immediately halts if the ITD login screen or session-timeout banner appears.
 - Never writes to readOnly, disabled, hidden, file, or formula-computed fields.

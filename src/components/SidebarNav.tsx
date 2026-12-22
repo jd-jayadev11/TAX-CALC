@@ -485,7 +485,7 @@ export function MobileHorizontalNav({
           aria-pressed={filterMode === 'all'}
           className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-display text-[10px] font-bold tracking-wider uppercase text-[var(--accent)] whitespace-nowrap shrink-0"
         >
-          {filterMode === 'active' ? `ALL ${NAV_ITEMS.length}` : 'ACTIVE'}
+          {filterMode === 'active' ? 'ALL' : 'ACTIVE'}
         </button>
         {visibleItems.map((item) => {
           const active = activeTab === item.id;
