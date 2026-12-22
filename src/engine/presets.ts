@@ -317,6 +317,10 @@ export const DEMO_PERSONAS: DemoPersona[] = [
         enabled: true,
         annualRentPaid: 4_20_000,
         isMetro: true,
+        tenantName: 'PRIYA NAIR',
+        landlordName: 'SURESH MENON',
+        landlordPan: 'BCDEF2345G',
+        propertyAddress: '18 ANNA NAGAR WEST CHENNAI 600040',
       },
       properties: [
         {
@@ -349,7 +353,7 @@ export const DEMO_PERSONAS: DemoPersona[] = [
           propertyBuyerName: 'RAHUL SHARMA',
           propertyBuyerSharePct: 100,
           propertyBuyerAddress: '12 MG ROAD CHENNAI',
-          propertyBuyerStateCode: '29',
+          propertyBuyerStateCode: '33',
           propertyBuyerPinCode: '600001',
         },
         otherLtcg112: 0,
@@ -456,7 +460,7 @@ export const DEMO_PERSONAS: DemoPersona[] = [
           propertyBuyerName: 'RAHUL SHARMA',
           propertyBuyerSharePct: 100,
           propertyBuyerAddress: '12 MG ROAD CHENNAI',
-          propertyBuyerStateCode: '29',
+          propertyBuyerStateCode: '33',
           propertyBuyerPinCode: '600001',
         },
         otherLtcg112: 0,

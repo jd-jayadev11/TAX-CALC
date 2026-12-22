@@ -33,7 +33,7 @@ const SERIALIZED_READONLY_PATHS_BY_FORM = JSON.stringify(
 );
 
 /**
- * TAX CALC. ITD Auto-Pilot (MV3) — V5.0.4 Live DOM Introspection Engine.
+ * TAX CALC. ITD Auto-Pilot (MV3) — V5.1.0 Live DOM Introspection Engine.
  * Packages a zero-dependency Chrome/Edge Manifest V3 extension archive
  * (`TAX_CALC_ITD_Autofill_Extension_MV3.zip`) directly in the browser.
  *
@@ -42,7 +42,7 @@ const SERIALIZED_READONLY_PATHS_BY_FORM = JSON.stringify(
  * with dynamic data, and zero window.location URL mutations.
  */
 
-export const EXTENSION_VERSION = '5.0.4';
+export const EXTENSION_VERSION = '5.1.0';
 
 const VALID_MV3_MATCH_PATTERNS = [
   'https://incometax.gov.in/*',
@@ -873,11 +873,19 @@ const CONTENT_SCRIPT_JS = `(() => {
   const ACTIVE_EMPTY_ALLOWLIST = [
     'ManufacturingAccount',
     'TradingAccount',
+    'PARTA_BS',
     'PARTA_OI',
     'ScheduleCYLA',
     'ScheduleBFLA',
     'ScheduleCFL',
     'ScheduleSI',
+    'ScheduleEI',
+    'ScheduleSPI',
+    'SchedulePTI',
+    'ScheduleIF',
+    'Schedule5A',
+    'ScheduleFSI',
+    'ScheduleTR',
     'PartB_TI',
     'PartB_TTI',
   ];
@@ -893,6 +901,12 @@ const CONTENT_SCRIPT_JS = `(() => {
     'ScheduleVDADtls.0',
     'Schedule112ADtls.0',
     'SaleofLandBuildDtls.0',
+    'PARTA_PL_Gr269',
+    'PARTA_PL_Gr293',
+    'PARTA_PL_Gr309',
+    'NoBooksOfAccPL',
+    'Sch80DInsDtls',
+    'Schedule80CDtls',
   ];
 
   const TAB_CHAR = String.fromCharCode(9);
@@ -1922,7 +1936,7 @@ const CONTENT_SCRIPT_JS = `(() => {
   function normalizeActionText(value) {
     return String(value === null || value === undefined ? '' : value)
       .replace(/\\b(chevron_right|keyboard_arrow_right|navigate_next)\\b/gi, '')
-      .replace(/[>›]+/g, '')
+      .replace(/[>›→▸»]+/g, '')
       .replace(/\\s+/g, ' ')
       .trim();
   }
@@ -2240,10 +2254,13 @@ const CONTENT_SCRIPT_JS = `(() => {
       if (skipNested) continue;
 
       let score = 0;
-      const isExact = Boolean(targetDomId && id === targetDomId);
+      const altAddAnotherId = targetDomId && targetDomId.endsWith('_add_lbl')
+        ? targetDomId.slice(0, -8) + '_add_another'
+        : '';
+      const isExact = Boolean(targetDomId && (id === targetDomId || (altAddAnotherId && id === altAddAnotherId)));
       if (isExact) {
         score += 100;
-      } else if (targetDomId && id.includes(targetDomId)) {
+      } else if (targetDomId && (id.includes(targetDomId) || (altAddAnotherId && id.includes(altAddAnotherId)))) {
         score += 80;
       }
 
@@ -2298,6 +2315,8 @@ const CONTENT_SCRIPT_JS = `(() => {
           fieldType: String(e.fieldType || 'currency').toLowerCase(),
           sectionHint: String(e.sectionHint || ''),
           scheduleKey: scheduleVal,
+          parentGateDomId: String(e.parentGateDomId || ''),
+          addGateDomId: String(e.addGateDomId || ''),
         });
       }
     }
@@ -2464,13 +2483,17 @@ const CONTENT_SCRIPT_JS = `(() => {
   }
 
   function isNonNumericInputMetadata(el, extraLabelBlob) {
-    const blob = normalizeText(
+    const rawBlob = normalizeText(
       String((el && el.placeholder) || (el && el.getAttribute && el.getAttribute('placeholder')) || '') + ' ' +
       String((el && el.id) || '') + ' ' +
       String((el && el.name) || (el && el.getAttribute && el.getAttribute('name')) || '') + ' ' +
       String((el && el.getAttribute && el.getAttribute('formcontrolname')) || '') + ' ' +
       String(extraLabelBlob || '')
     );
+    // Do NOT reject numeric quarterly dividend buckets (DateRange.*) or ownership % (PercentageShare).
+    const blob = rawBlob
+      .replace(/daterange|date range/gi, ' ')
+      .replace(/percentageshare|percentage share/gi, ' ');
     for (let i = 0; i < NON_NUMERIC_META_TERMS.length; i++) {
       const term = NON_NUMERIC_META_TERMS[i];
       if (term.indexOf(' ') !== -1 || term.indexOf('-') !== -1 || term.indexOf('/') !== -1) {
@@ -2506,21 +2529,48 @@ const CONTENT_SCRIPT_JS = `(() => {
 
   function setNativeInputValue(inputEl, rawValue) {
     const prevValue = String(inputEl.value || '');
+    const nextValue = String(rawValue);
     const proto = String(inputEl.tagName || '').toUpperCase() === 'TEXTAREA'
       ? (window.HTMLTextAreaElement && window.HTMLTextAreaElement.prototype)
       : (window.HTMLInputElement && window.HTMLInputElement.prototype);
     const setter = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : null;
+    const canDispatch = typeof inputEl.dispatchEvent === 'function';
+
     if (typeof inputEl.focus === 'function') inputEl.focus();
-    if (setter && setter.set) {
-      setter.set.call(inputEl, String(rawValue));
-    } else {
-      inputEl.value = String(rawValue);
+    if (canDispatch && typeof FocusEvent === 'function') {
+      inputEl.dispatchEvent(new FocusEvent('focus', { bubbles: false }));
     }
-    if (typeof inputEl.dispatchEvent === 'function') {
-      inputEl.dispatchEvent(new Event('input', { bubbles: true }));
-      inputEl.dispatchEvent(new Event('change', { bubbles: true }));
+    if (canDispatch && typeof KeyboardEvent === 'function') {
+      inputEl.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true }));
+    }
+    if (setter && setter.set) {
+      setter.set.call(inputEl, nextValue);
+    } else {
+      inputEl.value = nextValue;
+    }
+    if (canDispatch) {
+      if (typeof InputEvent === 'function') {
+        inputEl.dispatchEvent(new InputEvent('input', {
+          bubbles: true,
+          cancelable: true,
+          inputType: 'insertText',
+          data: nextValue,
+        }));
+      } else if (typeof Event === 'function') {
+        inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      if (typeof KeyboardEvent === 'function') {
+        inputEl.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true }));
+      }
+      if (typeof Event === 'function') {
+        inputEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
     }
     if (typeof inputEl.blur === 'function') inputEl.blur();
+    if (canDispatch && typeof FocusEvent === 'function') {
+      inputEl.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
+      inputEl.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    }
     return prevValue;
   }
 
@@ -3074,7 +3124,14 @@ const CONTENT_SCRIPT_JS = `(() => {
       if (matches.length > 1) return { wrote: false, readback: readControlCurrentValue(selEl), reason: 'rejected_ambiguous_select_option' };
       selEl.value = matches[0].optVal;
       if (typeof selEl.dispatchEvent === 'function') {
-        selEl.dispatchEvent(new Event('change', { bubbles: true }));
+        if (typeof Event === 'function') {
+          selEl.dispatchEvent(new Event('input', { bubbles: true }));
+          selEl.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (typeof FocusEvent === 'function') {
+          selEl.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
+          selEl.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+        }
       }
       return { wrote: true, wroteValue: String(entry.value), readback: matches[0].optVal || matches[0].optText, reason: null };
     }
@@ -3984,53 +4041,69 @@ const CONTENT_SCRIPT_JS = `(() => {
         const triedGates = [];
         for (let u = 0; u < unmatched.length; u++) {
           const entry = unmatched[u].entry;
+          const origUIdx = unmatched[u].idx;
+          if (filledEntryIndices[origUIdx]) continue;
           const hint = entry.sectionHint || page.activeScheduleKey || '';
           const entryTok = toCanonicalScheduleToken(entry.scheduleKey || page.activeScheduleKey);
-          const gateCandidates = [];
-          const dir = scheduleMap.directivesByToken[entryTok];
-          if (dir && Array.isArray(dir.addGateDomIds)) {
-            for (let g = 0; g < dir.addGateDomIds.length; g++) gateCandidates.push(dir.addGateDomIds[g]);
+          const gateSequence = [];
+          if (entry.parentGateDomId) gateSequence.push(String(entry.parentGateDomId));
+          if (entry.addGateDomId && gateSequence.indexOf(String(entry.addGateDomId)) === -1) {
+            gateSequence.push(String(entry.addGateDomId));
           }
-          const regGates = scheduleMap.addGatesByToken[entryTok];
-          if (Array.isArray(regGates)) {
-            for (let g = 0; g < regGates.length; g++) {
-              if (gateCandidates.indexOf(regGates[g]) === -1) gateCandidates.push(regGates[g]);
+          if (gateSequence.length === 0) {
+            const dir = scheduleMap.directivesByToken[entryTok];
+            if (dir && Array.isArray(dir.addGateDomIds)) {
+              for (let g = 0; g < dir.addGateDomIds.length; g++) {
+                if (gateSequence.indexOf(dir.addGateDomIds[g]) === -1) gateSequence.push(dir.addGateDomIds[g]);
+              }
+            }
+            const regGates = scheduleMap.addGatesByToken[entryTok];
+            if (Array.isArray(regGates)) {
+              for (let g = 0; g < regGates.length; g++) {
+                if (gateSequence.indexOf(regGates[g]) === -1) gateSequence.push(regGates[g]);
+              }
             }
           }
-          const gateId = gateCandidates.length > 0 ? gateCandidates[0] : '';
-          const gateKey = hint + '|' + entryTok + '|' + gateId;
-          if (triedGates.indexOf(gateKey) !== -1) continue;
-          triedGates.push(gateKey);
 
-          const clicked = await clickGateAndWait(hint, gateId, 1, 50, 4000);
-          if (!clicked) continue;
+          for (let gs = 0; gs < gateSequence.length; gs++) {
+            if (filledEntryIndices[origUIdx]) break;
+            const gateId = gateSequence[gs];
+            const gateKey = hint + '|' + entryTok + '|' + gateId;
+            if (triedGates.indexOf(gateKey) !== -1) continue;
+            triedGates.push(gateKey);
 
-          const nowHash = String(window.location.hash || '');
-          const nowSubform = detectSubformRoute();
-          const postGateCapture = captureLiveScheduleDomSnapshot(nowSubform || page.activeScheduleKey, scheduleMap);
-          logEvent('schedule_dom_snapshot', postGateCapture.snapshot);
+            const clicked = await clickGateAndWait(hint, gateId, 1, 50, 4000);
+            if (!clicked) continue;
 
-          if (nowHash !== initialHash || (nowSubform && nowSubform !== page.subformId)) {
-            navigatedToChild = true;
-            const childKey = String(nowSubform || gateId || nowHash);
-            const qPend = readQueueState();
-            qPend.pendingSubformFill = {
-              parentScheduleKey: page.activeScheduleKey,
-              parentHash: initialHash,
-              childKey: childKey,
-              entryFieldIds: unmatched.map((item) => item.entry.fieldId),
-              gateId: gateId,
-            };
-            qPend.childSubformsPending = addUniqueString(qPend.childSubformsPending, childKey);
-            writeQueueState(qPend);
-            break;
+            const nowHash = String(window.location.hash || '');
+            const nowSubform = detectSubformRoute();
+            const postGateCapture = captureLiveScheduleDomSnapshot(nowSubform || page.activeScheduleKey, scheduleMap);
+            logEvent('schedule_dom_snapshot', postGateCapture.snapshot);
+
+            if (nowHash !== initialHash || (nowSubform && nowSubform !== page.subformId)) {
+              navigatedToChild = true;
+              const childKey = String(nowSubform || gateId || nowHash);
+              const qPend = readQueueState();
+              qPend.pendingSubformFill = {
+                parentScheduleKey: page.activeScheduleKey,
+                parentHash: initialHash,
+                childKey: childKey,
+                entryFieldIds: unmatched.filter((item) => !filledEntryIndices[item.idx]).map((item) => item.entry.fieldId),
+                gateId: gateId,
+                childGateId: gs + 1 < gateSequence.length ? gateSequence[gs + 1] : '',
+              };
+              qPend.childSubformsPending = addUniqueString(qPend.childSubformsPending, childKey);
+              writeQueueState(qPend);
+              break;
+            }
+
+            for (let r = 0; r < unmatched.length; r++) {
+              const origIdx = unmatched[r].idx;
+              if (filledEntryIndices[origIdx]) continue;
+              await recordAttempt(unmatched[r].entry, origIdx, postGateCapture.metaByEl, gateId || hint);
+            }
           }
-
-          for (let r = 0; r < unmatched.length; r++) {
-            const origIdx = unmatched[r].idx;
-            if (filledEntryIndices[origIdx]) continue;
-            await recordAttempt(unmatched[r].entry, origIdx, postGateCapture.metaByEl, gateId || hint);
-          }
+          if (navigatedToChild) break;
         }
       }
     }
@@ -4115,7 +4188,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     return false;
   }
 
-  // Main Auto-Pilot V5.0.4 Step Runner (strict pre-save & post-save verification, zero false-success saves)
+  // Main Auto-Pilot V5.1.0 Step Runner (strict pre-save & post-save verification, zero false-success saves)
   async function runAutoPilotStep(overridePayload) {
     if (stepInFlight) return { ok: true, message: 'Step already running.' };
     if (isSessionEnded()) {
@@ -4748,9 +4821,16 @@ const CONTENT_SCRIPT_JS = `(() => {
           await sleep(300);
         }
         const confirmBtn = findActionButtonByLabel('confirm', '');
-        if (confirmBtn) {
-          logEvent('empty_schedule_confirm_clicked', { schedule: page.activeScheduleKey, id: confirmBtn.id || '', zeroFilled: isAllowlistedEmpty });
-          confirmBtn.click();
+        const emptySaveBtn = !confirmBtn ? findSaveButtonResolution(page.activeScheduleKey).btn : null;
+        const actionBtn = confirmBtn || emptySaveBtn;
+        if (actionBtn) {
+          logEvent('empty_schedule_confirm_clicked', {
+            schedule: page.activeScheduleKey,
+            id: actionBtn.id || '',
+            action: confirmBtn ? 'confirm' : 'save',
+            zeroFilled: isAllowlistedEmpty,
+          });
+          actionBtn.click();
           const updated = readQueueState();
           updated.confirmedEmptySchedules = Number(updated.confirmedEmptySchedules || 0) + 1;
           writeQueueState(updated);

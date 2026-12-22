@@ -28,9 +28,23 @@ export type ItdScheduleKey =
   | 'otherSources'
   | 'schedule80C'
   | 'schedule80D'
+  | 'schedule80G'
+  | 'schedule80GGA'
+  | 'schedule80GGC'
   | 'deductionsVIA'
+  | 'scheduleFSI'
+  | 'scheduleTR'
   | 'scheduleFA'
   | 'scheduleAL'
+  | 'scheduleSPI'
+  | 'scheduleSI'
+  | 'scheduleEI'
+  | 'schedulePTI'
+  | 'scheduleIF'
+  | 'schedule5A'
+  | 'scheduleCYLA'
+  | 'scheduleBFLA'
+  | 'scheduleCFL'
   | 'taxesPaid';
 
 export interface ItdScheduleSchemaEntry {
@@ -70,7 +84,197 @@ const SCHEDULE_80D_ADD_GATE_IDS: readonly string[] = [
 const SCHEDULE_TAXES_PAID_ADD_GATE_IDS: readonly string[] = [
   'ScheduleTDS1.TDSonSalary_add_lbl',
   'ScheduleTDS2.TDSOthThanSalaryDtls_add_lbl',
+  'ScheduleTCS.TCS_add_lbl',
   'ScheduleIT.TaxPayment_add_lbl',
+];
+
+const SCHEDULE_CG_LAND_ADD_GATE_IDS: readonly string[] = [
+  'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls_add_lbl',
+  'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls_add_lbl',
+];
+
+const SCHEDULE_80C_ADD_GATE_IDS: readonly string[] = [
+  'Schedule80C.Schedule80CDtls_add_lbl',
+];
+
+const SCHEDULE_80C_EDITABLE_KEYS: readonly string[] = [
+  'Schedule80C.Schedule80CDtls.0.IdentificationNo',
+  'Schedule80C.Schedule80CDtls.0.Amount',
+  'Schedule80C.Schedule80CDtls.IdentificationNo',
+  'Schedule80C.Schedule80CDtls.Amount',
+];
+
+const SCHEDULE_FA_ADD_GATE_IDS: readonly string[] = [
+  'ScheduleFA.DtlsForiegnBank_add_lbl',
+  'ScheduleFA.DtlsForeignEquityDebtInterest_add_lbl',
+];
+
+const SCHEDULE_AL_ADD_GATE_IDS: readonly string[] = [
+  'ScheduleAL.ImmovableDetails_add_lbl',
+];
+
+/**
+ * Optional schedules users can manually enable on "Select Schedule" across ITR forms.
+ * Keeps `readonlyFormulaKeys` strictly blocked from writes while enabling Confirm/Save routing.
+ */
+const OPTIONAL_USER_ENABLED_SCHEDULES: readonly ItdScheduleSchemaEntry[] = [
+  {
+    scheduleKey: 'schedule80G',
+    itdScheduleName: 'Schedule80G',
+    angularRoute: 'schedule80g',
+    addGateDomIds: [
+      'Schedule80G.Don100Percent.DoneeWithPan_add_lbl',
+      'Schedule80G.Don50PercentNoApprReqd.DoneeWithPan_add_lbl',
+    ],
+    editableKeys: [
+      'Schedule80G.Don100Percent.DoneeWithPan.0.DoneeWithPanName',
+      'Schedule80G.Don100Percent.DoneeWithPan.0.DoneePAN',
+      'Schedule80G.Don100Percent.DoneeWithPan.0.DonationAmt',
+      'Schedule80G.Don50PercentNoApprReqd.DoneeWithPan.0.DoneeWithPanName',
+      'Schedule80G.Don50PercentNoApprReqd.DoneeWithPan.0.DoneePAN',
+      'Schedule80G.Don50PercentNoApprReqd.DoneeWithPan.0.DonationAmt',
+    ],
+    readonlyFormulaKeys: [
+      'Schedule80G.TotalDonationsUs80G',
+      'Schedule80G.TotalEligibleDonationsUs80G',
+      'Schedule80G.Don100Percent.TotalEligibleDonations',
+      'Schedule80G.Don50PercentNoApprReqd.TotalEligibleDonations',
+    ],
+    allowEmptyConfirm: true,
+  },
+  {
+    scheduleKey: 'schedule80GGA',
+    itdScheduleName: 'Schedule80GGA',
+    angularRoute: 'schedule80gga',
+    addGateDomIds: ['Schedule80GGA.DonationDtlsSciRsrchRuralDev_add_lbl'],
+    editableKeys: [
+      'Schedule80GGA.DonationDtlsSciRsrchRuralDev.0.DonationAmt',
+    ],
+    readonlyFormulaKeys: ['Schedule80GGA.TotalDonationAmt80GGA', 'Schedule80GGA.TotalEligibleDonationAmt80GGA'],
+    allowEmptyConfirm: true,
+  },
+  {
+    scheduleKey: 'schedule80GGC',
+    itdScheduleName: 'Schedule80GGC',
+    angularRoute: 'schedule80ggc',
+    addGateDomIds: ['Schedule80GGC.Schedule80GGCDetails_add_lbl'],
+    editableKeys: [
+      'Schedule80GGC.Schedule80GGCDetails.0.DonationAmt',
+    ],
+    readonlyFormulaKeys: ['Schedule80GGC.TotalDonationAmt80GGC', 'Schedule80GGC.TotalEligibleDonationAmt80GGC'],
+    allowEmptyConfirm: true,
+  },
+  {
+    scheduleKey: 'scheduleFSI',
+    itdScheduleName: 'ScheduleFSI',
+    angularRoute: 'schedulefsi',
+    addGateDomIds: ['ScheduleFSI.ScheduleFSIDtls_add_lbl'],
+    editableKeys: [
+      'ScheduleFSI.ScheduleFSIDtls.0.CountryCodeExcludingIndia',
+      'ScheduleFSI.ScheduleFSIDtls.0.TaxIdentificationNo',
+      'ScheduleFSI.ScheduleFSIDtls.0.IncFromOS',
+      'ScheduleFSI.ScheduleFSIDtls.0.TaxPaidOutsideIndia',
+    ],
+    readonlyFormulaKeys: ['ScheduleFSI.TotalTaxPaidOutsideIndia'],
+    allowEmptyConfirm: true,
+  },
+  {
+    scheduleKey: 'scheduleTR',
+    itdScheduleName: 'ScheduleTR',
+    angularRoute: 'scheduletr',
+    addGateDomIds: ['ScheduleTR1.ScheduleTR_add_lbl'],
+    editableKeys: [
+      'ScheduleTR1.ScheduleTR.0.CountryCodeExcludingIndia',
+      'ScheduleTR1.ScheduleTR.0.TaxReliefClaimed',
+    ],
+    readonlyFormulaKeys: ['ScheduleTR1.TotalTaxReliefClaimed'],
+    allowEmptyConfirm: true,
+  },
+  {
+    scheduleKey: 'scheduleSPI',
+    itdScheduleName: 'ScheduleSPI',
+    angularRoute: 'schedulespi',
+    addGateDomIds: ['ScheduleSPI.SpecifiedPersonInc_add_lbl'],
+    editableKeys: ['ScheduleSPI.SpecifiedPersonInc.0.Amount'],
+    readonlyFormulaKeys: ['ScheduleSPI.TotalSPI'],
+    allowEmptyConfirm: true,
+  },
+  {
+    scheduleKey: 'scheduleSI',
+    itdScheduleName: 'ScheduleSI',
+    angularRoute: 'schedulesi',
+    addGateDomIds: [],
+    editableKeys: [],
+    readonlyFormulaKeys: ['ScheduleSI.TotSplRateInc', 'ScheduleSI.TotSplRateIncTax'],
+    allowEmptyConfirm: true,
+  },
+  {
+    scheduleKey: 'scheduleEI',
+    itdScheduleName: 'ScheduleEI',
+    angularRoute: 'scheduleei',
+    addGateDomIds: [],
+    editableKeys: [
+      'ScheduleEI.InterestInc',
+      'ScheduleEI.NetAgriIncOrOthIncRule7',
+      'ScheduleEI.Others',
+    ],
+    readonlyFormulaKeys: ['ScheduleEI.TotalExemptInc'],
+    allowEmptyConfirm: true,
+  },
+  {
+    scheduleKey: 'schedulePTI',
+    itdScheduleName: 'SchedulePTI',
+    angularRoute: 'schedulepti',
+    addGateDomIds: ['SchedulePTI.PassThrInc_add_lbl'],
+    editableKeys: ['SchedulePTI.PassThrInc.0.BusTrustName'],
+    readonlyFormulaKeys: ['SchedulePTI.TotalPassThrInc'],
+    allowEmptyConfirm: true,
+  },
+  {
+    scheduleKey: 'scheduleIF',
+    itdScheduleName: 'ScheduleIF',
+    angularRoute: 'scheduleif',
+    addGateDomIds: ['ScheduleIF.PartnerFirmDetails_add_lbl'],
+    editableKeys: ['ScheduleIF.PartnerFirmDetails.0.FirmName'],
+    readonlyFormulaKeys: ['ScheduleIF.TotalProfitShare'],
+    allowEmptyConfirm: true,
+  },
+  {
+    scheduleKey: 'schedule5A',
+    itdScheduleName: 'Schedule5A',
+    angularRoute: 'schedule5a',
+    addGateDomIds: [],
+    editableKeys: ['Schedule5A.NameOfSpouse', 'Schedule5A.PANOfSpouse'],
+    readonlyFormulaKeys: [],
+    allowEmptyConfirm: true,
+  },
+  {
+    scheduleKey: 'scheduleCYLA',
+    itdScheduleName: 'ScheduleCYLA',
+    angularRoute: 'schedulecyla',
+    addGateDomIds: [],
+    editableKeys: [],
+    readonlyFormulaKeys: ['ScheduleCYLA.TotalCurYr.TotHPlossCurYr', 'ScheduleCYLA.TotalLossSetOff'],
+    allowEmptyConfirm: true,
+  },
+  {
+    scheduleKey: 'scheduleBFLA',
+    itdScheduleName: 'ScheduleBFLA',
+    angularRoute: 'schedulebfla',
+    addGateDomIds: [],
+    editableKeys: [],
+    readonlyFormulaKeys: ['ScheduleBFLA.TotalBFLossSetOff', 'ScheduleBFLA.IncomeOfCurrYrAftCYLABFLA'],
+    allowEmptyConfirm: true,
+  },
+  {
+    scheduleKey: 'scheduleCFL',
+    itdScheduleName: 'ScheduleCFL',
+    angularRoute: 'schedulecfl',
+    addGateDomIds: [],
+    editableKeys: [],
+    readonlyFormulaKeys: ['ScheduleCFL.TotalLossCFSummary'],
+    allowEmptyConfirm: true,
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -164,7 +368,7 @@ const ITR2_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
     scheduleKey: 'capitalGains',
     itdScheduleName: 'ScheduleCGFor23',
     angularRoute: 'schedulecgfor23',
-    addGateDomIds: [],
+    addGateDomIds: SCHEDULE_CG_LAND_ADD_GATE_IDS,
     editableKeys: [
       'ScheduleCGFor23.ShortTermCapGainFor23.EquityMFonSTT.FullConsideration',
       'ScheduleCGFor23.ShortTermCapGainFor23.EquityMFonSTT.DeductSec48.AquisitCost',
@@ -265,11 +469,8 @@ const ITR2_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
     scheduleKey: 'schedule80C',
     itdScheduleName: 'Schedule80C',
     angularRoute: 'schedule80c',
-    addGateDomIds: [],
-    editableKeys: [
-      'Schedule80C.Schedule80CDtls.IdentificationNo',
-      'Schedule80C.Schedule80CDtls.Amount',
-    ],
+    addGateDomIds: SCHEDULE_80C_ADD_GATE_IDS,
+    editableKeys: SCHEDULE_80C_EDITABLE_KEYS,
     readonlyFormulaKeys: ['Schedule80C.Total80C'],
     allowEmptyConfirm: true,
   },
@@ -332,7 +533,7 @@ const ITR2_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
     scheduleKey: 'scheduleFA',
     itdScheduleName: 'ScheduleFA',
     angularRoute: 'schedulefa',
-    addGateDomIds: [],
+    addGateDomIds: SCHEDULE_FA_ADD_GATE_IDS,
     editableKeys: [
       'ScheduleFA.DtlsForiegnBank.CountryName',
       'ScheduleFA.DtlsForiegnBank.CountryCode',
@@ -354,7 +555,7 @@ const ITR2_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
     scheduleKey: 'scheduleAL',
     itdScheduleName: 'ScheduleAL',
     angularRoute: 'scheduleal',
-    addGateDomIds: [],
+    addGateDomIds: SCHEDULE_AL_ADD_GATE_IDS,
     editableKeys: [
       'ScheduleAL.ImmovableDetails.Description',
       'ScheduleAL.ImmovableDetails.Amount',
@@ -371,6 +572,7 @@ const ITR2_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
     readonlyFormulaKeys: ['ScheduleAL.TotalAssets'],
     allowEmptyConfirm: true,
   },
+  ...OPTIONAL_USER_ENABLED_SCHEDULES,
   {
     scheduleKey: 'taxesPaid',
     itdScheduleName: 'TaxPaid',
@@ -383,6 +585,8 @@ const ITR2_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
       'ScheduleTDS2.TDSOthThanSalaryDtls.TANOfDeductor',
       'ScheduleTDS2.TDSOthThanSalaryDtls.GrossAmount',
       'ScheduleTDS2.TDSOthThanSalaryDtls.TotTDSOnAmtPaid',
+      'ScheduleTCS.TCS.0.AmtTCSClaimedThisYear',
+      'ScheduleTCS.TCS.AmtTCSClaimedThisYear',
       'ScheduleIT.TaxPayment.BSRCode',
       'ScheduleIT.TaxPayment.DateDep',
       'ScheduleIT.TaxPayment.SrlNoOfChaln',
@@ -536,7 +740,9 @@ const ITR3_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
     itdScheduleName: 'PARTA_PL',
     angularRoute: 'parta_pl',
     addGateDomIds: [
+      'PARTA_PL.PARTA_PL_Gr269_edit',
       'PARTA_PL.NatOfBus44AD_add_lbl',
+      'PARTA_PL.PARTA_PL_Gr293_edit',
       'PARTA_PL.NatOfBus44ADA_add_lbl',
     ],
     editableKeys: [
@@ -644,7 +850,7 @@ const ITR3_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
     scheduleKey: 'capitalGains',
     itdScheduleName: 'ScheduleCGFor23',
     angularRoute: 'schedulecgfor23',
-    addGateDomIds: [],
+    addGateDomIds: SCHEDULE_CG_LAND_ADD_GATE_IDS,
     editableKeys: [
       'ScheduleCGFor23.ShortTermCapGainFor23.EquityMFonSTT.FullConsideration',
       'ScheduleCGFor23.ShortTermCapGainFor23.EquityMFonSTT.DeductSec48.AquisitCost',
@@ -745,11 +951,8 @@ const ITR3_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
     scheduleKey: 'schedule80C',
     itdScheduleName: 'Schedule80C',
     angularRoute: 'schedule80c',
-    addGateDomIds: [],
-    editableKeys: [
-      'Schedule80C.Schedule80CDtls.IdentificationNo',
-      'Schedule80C.Schedule80CDtls.Amount',
-    ],
+    addGateDomIds: SCHEDULE_80C_ADD_GATE_IDS,
+    editableKeys: SCHEDULE_80C_EDITABLE_KEYS,
     readonlyFormulaKeys: ['Schedule80C.Total80C'],
     allowEmptyConfirm: true,
   },
@@ -813,7 +1016,7 @@ const ITR3_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
     scheduleKey: 'scheduleFA',
     itdScheduleName: 'ScheduleFA',
     angularRoute: 'schedulefa',
-    addGateDomIds: [],
+    addGateDomIds: SCHEDULE_FA_ADD_GATE_IDS,
     editableKeys: [
       'ScheduleFA.DtlsForiegnBank.CountryName',
       'ScheduleFA.DtlsForiegnBank.CountryCode',
@@ -835,7 +1038,7 @@ const ITR3_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
     scheduleKey: 'scheduleAL',
     itdScheduleName: 'ScheduleAL',
     angularRoute: 'scheduleal',
-    addGateDomIds: [],
+    addGateDomIds: SCHEDULE_AL_ADD_GATE_IDS,
     editableKeys: [
       'ScheduleAL.ImmovableDetails.Description',
       'ScheduleAL.ImmovableDetails.Amount',
@@ -852,6 +1055,7 @@ const ITR3_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
     readonlyFormulaKeys: ['ScheduleAL.TotalAssets'],
     allowEmptyConfirm: true,
   },
+  ...OPTIONAL_USER_ENABLED_SCHEDULES,
   {
     scheduleKey: 'taxesPaid',
     itdScheduleName: 'TaxPaid',
@@ -864,6 +1068,8 @@ const ITR3_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
       'ScheduleTDS2.TDSOthThanSalaryDtls.TANOfDeductor',
       'ScheduleTDS2.TDSOthThanSalaryDtls.GrossAmount',
       'ScheduleTDS2.TDSOthThanSalaryDtls.TotTDSOnAmtPaid',
+      'ScheduleTCS.TCS.0.AmtTCSClaimedThisYear',
+      'ScheduleTCS.TCS.AmtTCSClaimedThisYear',
       'ScheduleIT.TaxPayment.BSRCode',
       'ScheduleIT.TaxPayment.DateDep',
       'ScheduleIT.TaxPayment.SrlNoOfChaln',
@@ -983,6 +1189,7 @@ const ITR1_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
     ],
     allowEmptyConfirm: true,
   },
+  ...OPTIONAL_USER_ENABLED_SCHEDULES,
   {
     scheduleKey: 'taxesPaid',
     itdScheduleName: 'TaxPaid',
@@ -995,6 +1202,8 @@ const ITR1_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
       'ScheduleTDS2.TDSOthThanSalaryDtls.TANOfDeductor',
       'ScheduleTDS2.TDSOthThanSalaryDtls.GrossAmount',
       'ScheduleTDS2.TDSOthThanSalaryDtls.TotTDSOnAmtPaid',
+      'ScheduleTCS.TCS.0.AmtTCSClaimedThisYear',
+      'ScheduleTCS.TCS.AmtTCSClaimedThisYear',
       'ScheduleIT.TaxPayment.BSRCode',
       'ScheduleIT.TaxPayment.DateDep',
       'ScheduleIT.TaxPayment.SrlNoOfChaln',
@@ -1012,10 +1221,20 @@ const ITR4_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
     itdScheduleName: 'ITR3ScheduleBP',
     angularRoute: 'gross_total_income-income_from_bp',
     addGateDomIds: [
-      'PARTA_PL.NatOfBus44AD_add_lbl',
-      'PARTA_PL.NatOfBus44ADA_add_lbl',
+      'Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD_add_lbl',
+      'Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA_add_lbl',
     ],
     editableKeys: [
+      'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverBank',
+      'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTotalTrnOverInCash',
+      'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverAnyOthMode',
+      'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.PersumptiveInc44AD6Per',
+      'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.PersumptiveInc44AD8Per',
+      'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsReceipt',
+      'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTrnOverBank44ADA',
+      'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTotalTrnOverInCash44ADA',
+      'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTrnOverAnyOthMode44ADA',
+      'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.PersumptiveInc44ADA',
       'PersumptiveInc44AD.GrsTrnOverBank',
       'PersumptiveInc44AD.GrsTotalTrnOverInCash',
       'PersumptiveInc44AD.GrsTrnOverAnyOthMode',
@@ -1032,6 +1251,9 @@ const ITR4_SCHEMA: readonly ItdScheduleSchemaEntry[] = [
       'Disclosure_Exempt_Income.FinanclPartclrOfBusiness.CashInHand',
     ],
     readonlyFormulaKeys: [
+      'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.GrsTotalTrnOver',
+      'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.TotPersumptiveInc44AD',
+      'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.TotPersumptiveInc44ADA',
       'PersumptiveInc44AD.GrsTotalTrnOver',
       'PersumptiveInc44AD.TotPersumptiveInc44AD',
       'PersumptiveInc44ADA.TotPersumptiveInc44ADA',

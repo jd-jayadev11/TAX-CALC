@@ -24,6 +24,7 @@ import {
   buildExtensionPackageFiles,
   EXTENSION_VERSION,
 } from '../extension/extensionPackager';
+import { getScheduleEntry, getSchemaForForm } from '../extension/itdSchemaRegistry';
 
 describe('Stage 5: Official ITD Prefill-JSON Merger & 25-Rule Pre-Validator', () => {
   it('preserves PersonalInfo, BankAccountDtls, Employer TANs, and Challan 280 while surgically merging schedules', () => {
@@ -318,7 +319,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.ok(!manifest.host_permissions.includes('<all_urls>'));
     assert.ok(manifest.web_accessible_resources[0].resources.includes('default_payload.json'));
 
-    // Security & V5.0.4 capability checks in extension JS/HTML files
+    // Security & V5.1.0 capability checks in extension JS/HTML files
     const popupHtml = String(files.find((f) => f.path.endsWith('popup.html'))!.content);
     const popupJs = String(files.find((f) => f.path.endsWith('popup.js'))!.content);
     const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
@@ -365,7 +366,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(popupJs.includes('chrome.scripting.executeScript'), true);
     assert.equal(popupJs.includes('default_payload.json'), true);
 
-    // V5.0.4 Live DOM Introspection Engine & streamlined Shadow DOM HUD checks
+    // V5.1.0 Live DOM Introspection Engine & streamlined Shadow DOM HUD checks
     assert.equal(contentJs.includes(`Auto-Pilot v${EXTENSION_VERSION}`), true);
     assert.equal(contentJs.includes('TAX_CALC_ITD_PAYLOAD_V5'), true);
     assert.equal(contentJs.includes('TAX_CALC_LOAD_SIGNED_PAYLOAD'), true);
@@ -2519,7 +2520,7 @@ describe('Filing Accuracy & ITD Portal Reliability Upgrades', () => {
   it('validateDraftItrJsonIntegrity passes across all built-in demo personas', () => {
     for (const persona of DEMO_PERSONAS) {
       const result = calculateTaxes(persona.state);
-      const draft = buildDraftItrJson(persona.state, result, persona.name);
+      const draft = buildDraftItrJson(persona.state, result, persona.label);
       const integrity = validateDraftItrJsonIntegrity(draft, persona.state, result);
       assert.equal(
         integrity.ok,
@@ -2529,4 +2530,469 @@ describe('Filing Accuracy & ITD Portal Reliability Upgrades', () => {
     }
   });
 });
+
+describe('Stage 5: Auto-Pilot V5.1.0 Multi-Stage Gates, Optional Schedules & DateRange Numerics', () => {
+  it('ships EXTENSION_VERSION 5.1.0 across manifest, README, popup, and content script with zero unsafe patterns', () => {
+    assert.equal(EXTENSION_VERSION, '5.1.0');
+    const files = buildExtensionPackageFiles();
+    const manifest = JSON.parse(String(files.find((f) => f.path === 'manifest.json')!.content)) as { version: string };
+    const readme = String(files.find((f) => f.path === 'README_INSTALL.txt')!.content);
+    const contentJs = String(files.find((f) => f.path === 'contentScript.js')!.content);
+    const popupJs = String(files.find((f) => f.path === 'popup.js')!.content);
+
+    assert.equal(manifest.version, '5.1.0');
+    assert.ok(readme.includes('VERSION 5.1.0'));
+    assert.ok(contentJs.includes("const ENGINE_VERSION = '5.1.0'"));
+    assert.doesNotThrow(() => new Function(contentJs));
+    assert.doesNotThrow(() => new Function(popupJs));
+    assert.equal(contentJs.includes('innerHTML'), false);
+    assert.equal(/(window\.)?location\.(hash|href|pathname)\s*=/.test(contentJs), false);
+
+    // Ensure new subform markers & empty allowlist schedules are embedded
+    for (const marker of ['PARTA_PL_Gr269', 'PARTA_PL_Gr293', 'PARTA_PL_Gr309', 'NoBooksOfAccPL', 'Sch80DInsDtls', 'Schedule80CDtls']) {
+      assert.ok(contentJs.includes(marker), `Missing SUBFORM_ROUTE_MARKERS entry: ${marker}`);
+    }
+    for (const emptyKey of ['PARTA_BS', 'ScheduleEI', 'ScheduleSPI', 'SchedulePTI', 'ScheduleIF', 'Schedule5A', 'ScheduleFSI', 'ScheduleTR']) {
+      assert.ok(contentJs.includes(`'${emptyKey}'`), `Missing ACTIVE_EMPTY_ALLOWLIST entry: ${emptyKey}`);
+    }
+  });
+
+  it('registers exact parent-to-child gate IDs and optional user-enabled schedules across ITR-1/2/3/4', () => {
+    const itr3Pl = getScheduleEntry('ITR-3', 'profitLoss')!;
+    assert.deepEqual(itr3Pl.addGateDomIds, [
+      'PARTA_PL.PARTA_PL_Gr269_edit',
+      'PARTA_PL.NatOfBus44AD_add_lbl',
+      'PARTA_PL.PARTA_PL_Gr293_edit',
+      'PARTA_PL.NatOfBus44ADA_add_lbl',
+    ]);
+    assert.deepEqual(getScheduleEntry('ITR-3', 'schedule80C')!.addGateDomIds, ['Schedule80C.Schedule80CDtls_add_lbl']);
+    assert.ok(getScheduleEntry('ITR-3', 'schedule80C')!.editableKeys.includes('Schedule80C.Schedule80CDtls.0.Amount'));
+    assert.deepEqual(getScheduleEntry('ITR-3', 'schedule80G')!.addGateDomIds, [
+      'Schedule80G.Don100Percent.DoneeWithPan_add_lbl',
+      'Schedule80G.Don50PercentNoApprReqd.DoneeWithPan_add_lbl',
+    ]);
+    assert.deepEqual(getScheduleEntry('ITR-2', 'scheduleFA')!.addGateDomIds, [
+      'ScheduleFA.DtlsForiegnBank_add_lbl',
+      'ScheduleFA.DtlsForeignEquityDebtInterest_add_lbl',
+    ]);
+    assert.deepEqual(getScheduleEntry('ITR-2', 'scheduleAL')!.addGateDomIds, ['ScheduleAL.ImmovableDetails_add_lbl']);
+
+    const itr4Bp = getScheduleEntry('ITR-4', 'businessBP')!;
+    assert.equal(itr4Bp.angularRoute, 'gross_total_income-income_from_bp');
+    assert.deepEqual(itr4Bp.addGateDomIds, [
+      'Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD_add_lbl',
+      'Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA_add_lbl',
+    ]);
+
+    const optionalNames = [
+      'Schedule80G', 'Schedule80GGA', 'Schedule80GGC', 'ScheduleFSI', 'ScheduleTR',
+      'ScheduleSPI', 'ScheduleSI', 'ScheduleEI', 'SchedulePTI', 'ScheduleIF',
+      'Schedule5A', 'ScheduleCYLA', 'ScheduleBFLA', 'ScheduleCFL',
+    ];
+    for (const form of ['ITR-1', 'ITR-2', 'ITR-3', 'ITR-4'] as const) {
+      const names = new Set(getSchemaForForm(form).map((s) => s.itdScheduleName));
+      for (const opt of optionalNames) {
+        assert.ok(names.has(opt), `${form} missing optional schedule ${opt}`);
+      }
+    }
+  });
+
+  it('emits parentGateDomId/addGateDomId, avoids duplicate ITR-4 GrsTrnOverBank44ADA, and signs all 4 DEMO_PERSONAS cleanly', () => {
+    for (const persona of DEMO_PERSONAS) {
+      const result = calculateTaxes(persona.state);
+      const payload = buildSignedAutofillPayload(persona.state, result, persona.label);
+      assert.equal(verifySignedPayload(payload).ok, true, `Signed payload invalid for ${persona.id}`);
+      assert.equal(payload.checksum, computePayloadChecksum(payload));
+
+      if (persona.id === 'consultant-44ada-24') {
+        const ids = (payload.entries ?? []).map((e) => e.fieldId);
+        assert.ok(ids.includes('Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsReceipt'));
+        assert.ok(ids.includes('Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.PersumptiveInc44ADA'));
+        assert.equal(ids.some((id) => id.includes('GrsTrnOverBank44ADA')), false);
+      }
+
+      if (persona.id === 'freelancer-fno-45') {
+        const adaEntry = (payload.entries ?? []).find((e) => e.fieldId === 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt');
+        assert.ok(adaEntry);
+        assert.equal(adaEntry.parentGateDomId, 'PARTA_PL.PARTA_PL_Gr293_edit');
+        assert.equal(adaEntry.addGateDomId, 'PARTA_PL.NatOfBus44ADA_add_lbl');
+      }
+    }
+
+    // Old-regime ITR-3 with 80C/80D/80G/FA/AL/TCS
+    const full = createEmptyTaxState();
+    full.business.grossReceipts44ADA = 45_00_000;
+    full.business.profitPercent44ADA = 50;
+    full.business.fnoNetPnl = -50_000;
+    full.deductions.sec123_80C = 1_50_000;
+    full.deductions.healthSelfFamily = 25_000;
+    full.deductions.healthSelfPreventive = 5_000;
+    full.deductions.healthParents = 50_000;
+    full.deductions.healthParentsAreSenior = true;
+    full.deductions.donations80G_100 = 20_000;
+    full.taxesPaid.tcsCollected = 15_000;
+    full.foreignAssets = [
+      {
+        id: 'fa-bank',
+        country: 'USA',
+        custodian: 'CHASE BANK',
+        assetType: 'bank',
+        description: 'Checking',
+        acquisitionDate: '2023-01-10',
+        peakBalanceInr: 4_00_000,
+        closingBalanceInr: 2_50_000,
+        grossProceedsInr: 0,
+      },
+      {
+        id: 'fa-eq',
+        country: 'USA',
+        custodian: 'ALPHABET INC',
+        assetType: 'rsu',
+        description: 'RSUs',
+        acquisitionDate: '2023-06-15',
+        peakBalanceInr: 12_00_000,
+        closingBalanceInr: 10_00_000,
+        grossProceedsInr: 1_00_000,
+      },
+    ];
+    full.scheduleAL = {
+      immovablePropertyCost: 60_00_000,
+      jewelleryBullion: 3_00_000,
+      vehiclesYachtsAircraft: 8_00_000,
+      bankDepositsAndCash: 10_00_000,
+      sharesAndSecurities: 15_00_000,
+      insurancePolicies: 2_00_000,
+      loansAndAdvancesGiven: 0,
+      totalLiabilities: 20_00_000,
+    };
+    const fullRes = calculateTaxes(full);
+    const fullResForcedOld = { ...fullRes, recommendedRegime: 'old' as const };
+    const fullPayload = buildSignedAutofillPayload(full, fullResForcedOld, 'FULL_ITR3');
+    assert.equal(verifySignedPayload(fullPayload).ok, true);
+    const entryMap = new Map((fullPayload.entries ?? []).map((e) => [e.fieldId, e]));
+    assert.equal(entryMap.get('Schedule80C.Schedule80CDtls.0.Amount')?.addGateDomId, 'Schedule80C.Schedule80CDtls_add_lbl');
+    assert.equal(
+      entryMap.get('Schedule80D.Sec80DSelfFamSrCtznHealth.Sec80DSelfFamHIDtls.PrevHlthChckUpSlfFam')?.value,
+      5_000,
+    );
+    assert.ok(entryMap.has('ScheduleFA.DtlsForiegnBank.0.PeakBalanceDuringPeriod'));
+    assert.ok(entryMap.has('ScheduleFA.DtlsForeignEquityDebtInterest.0.ClosingBalance'));
+    assert.equal(entryMap.get('ScheduleAL.ImmovableDetails.0.Amount')?.addGateDomId, 'ScheduleAL.ImmovableDetails_add_lbl');
+    assert.equal(entryMap.get('ScheduleTCS.TCS.0.AmtTCSClaimedThisYear')?.addGateDomId, 'ScheduleTCS.TCS_add_lbl');
+  });
+
+  it('allows DateRange quarterly dividend and PercentageShare numeric inputs and traverses parent-to-child gates in order', async () => {
+    const files = buildExtensionPackageFiles();
+    const contentJs = String(files.find((f) => f.path === 'contentScript.js')!.content);
+
+    const sliceBetween = (src: string, startMarker: string, endMarker: string) => {
+      const s = src.indexOf(startMarker);
+      const e = src.indexOf(endMarker, s);
+      assert.ok(s >= 0 && e > s, `Failed slicing contentScript.js from ${startMarker} to ${endMarker}`);
+      return src.slice(s, e);
+    };
+
+    // 1. Verify isNonNumericInputMetadata allows DateRange & PercentageShare while still rejecting real date/ISIN/TAN fields
+    const metaApi = new Function(
+      'const CR_CHAR = String.fromCharCode(13); const LF_CHAR = String.fromCharCode(10); const TAB_CHAR = String.fromCharCode(9); const NBSP_CHAR = String.fromCharCode(160);' +
+        sliceBetween(contentJs, 'function normalizeText(value)', 'function stripNonNumericText(value)') +
+        sliceBetween(contentJs, 'function escapeRegExp(str)', 'function buildDynamicScheduleMap(') +
+        sliceBetween(contentJs, 'const NON_NUMERIC_META_TERMS =', 'const MONTH_MAP =') +
+        sliceBetween(contentJs, 'function isNonNumericInputMetadata(el, extraLabelBlob)', 'function isSafeEditableControl(el)') +
+        'return { isNonNumericInputMetadata };',
+    )() as { isNonNumericInputMetadata: (el: Record<string, unknown>, extra: string) => boolean };
+
+    assert.equal(
+      metaApi.isNonNumericInputMetadata(
+        { id: 'ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Up16Of9To15Of12', name: '', placeholder: '', getAttribute: () => null },
+        'Dividend Date Range Q3',
+      ),
+      false,
+    );
+    assert.equal(
+      metaApi.isNonNumericInputMetadata(
+        { id: 'SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.PercentageShare', name: '', placeholder: '', getAttribute: () => null },
+        'Property Buyer Percentage Share',
+      ),
+      false,
+    );
+    assert.equal(
+      metaApi.isNonNumericInputMetadata(
+        { id: 'ScheduleVDA.ScheduleVDADtls.0.DateofAcquisition_input', name: '', placeholder: 'DD-MMM-YYYY', getAttribute: () => null },
+        'Date of Acquisition',
+      ),
+      true,
+    );
+    assert.equal(
+      metaApi.isNonNumericInputMetadata(
+        { id: 'Schedule112A.Schedule112ADtls.0.ISINCode', name: '', placeholder: '', getAttribute: () => null },
+        'ISIN Code',
+      ),
+      true,
+    );
+
+    // 2. Verify parentGateDomId -> addGateDomId click order in fillActivePage()
+    const clickedIds: string[] = [];
+    let stage = 0;
+
+    type GateEl = {
+      tagName: string;
+      id: string;
+      name: string;
+      type: string;
+      value: string;
+      readOnly: boolean;
+      disabled: boolean;
+      role: string;
+      className: string;
+      attrs: Record<string, string>;
+      parentElement: GateEl | null;
+      children: GateEl[];
+      ownText: string;
+      style: Record<string, string>;
+      readonly innerText: string;
+      readonly textContent: string;
+      getAttribute(n: string): string | null;
+      getBoundingClientRect(): { width: number; height: number };
+      contains(o: GateEl | null): boolean;
+      matches(sel: string): boolean;
+      closest(sel: string): GateEl | null;
+      querySelectorAll(sel: string): GateEl[];
+      querySelector(sel: string): GateEl | null;
+      appendChild(c: GateEl): GateEl;
+      focus(): void;
+      blur(): void;
+      dispatchEvent(): boolean;
+      click(): void;
+      scrollIntoView(): void;
+    };
+
+    const makeEl = (
+      tag: string,
+      opts: { id?: string; name?: string; text?: string; value?: string; attrs?: Record<string, string>; onClick?: () => void } = {},
+    ): GateEl => {
+      const el: GateEl = {
+        tagName: tag.toUpperCase(),
+        id: opts.id || '',
+        name: opts.name || '',
+        type: 'text',
+        value: opts.value || '',
+        readOnly: false,
+        disabled: false,
+        role: '',
+        className: '',
+        attrs: opts.attrs || {},
+        parentElement: null,
+        children: [],
+        ownText: opts.text || '',
+        style: {},
+        get innerText(): string {
+          return this.children.length === 0 ? this.ownText : [this.ownText, ...this.children.map((c) => c.innerText)].filter(Boolean).join(' ');
+        },
+        get textContent(): string {
+          return this.innerText;
+        },
+        getAttribute(n: string) {
+          if (n === 'id') return this.id || null;
+          if (n === 'name') return this.name || null;
+          return this.attrs[n] ?? null;
+        },
+        getBoundingClientRect: () => ({ width: 120, height: 32 }),
+        contains(o) {
+          return Boolean(o && (o === this || this.children.some((c) => c.contains(o))));
+        },
+        matches(sel) {
+          return sel.split(',').map((s) => s.trim()).filter(Boolean).some((p) => {
+            if (p.startsWith('#')) return this.id === p.slice(1);
+            const am = p.match(/^([a-z]+)\[id\$="([^"]+)"\]$/i);
+            if (am) return this.tagName === am[1].toUpperCase() && this.id.endsWith(am[2]);
+            const ap = p.match(/^\[([a-z-]+)="([^"]+)"\]$/i);
+            if (ap) return this.getAttribute(ap[1]) === ap[2];
+            const apr = p.match(/^\[([a-z-]+)\]$/i);
+            if (apr) return this.getAttribute(apr[1]) !== null;
+            return this.tagName === p.toUpperCase();
+          });
+        },
+        closest(sel) {
+          let cur: GateEl | null = this;
+          while (cur) {
+            if (cur.matches(sel)) return cur;
+            cur = cur.parentElement;
+          }
+          return null;
+        },
+        querySelectorAll(sel) {
+          const out: GateEl[] = [];
+          const walk = (n: GateEl) => {
+            for (const c of n.children) {
+              if (c.matches(sel)) out.push(c);
+              walk(c);
+            }
+          };
+          walk(this);
+          return out;
+        },
+        querySelector(sel) {
+          return this.querySelectorAll(sel)[0] || null;
+        },
+        appendChild(c) {
+          c.parentElement = this;
+          this.children.push(c);
+          return c;
+        },
+        focus() {},
+        blur() {},
+        dispatchEvent: () => true,
+        click() {
+          if (this.id) clickedIds.push(this.id);
+          if (opts.onClick) opts.onClick();
+        },
+        scrollIntoView() {},
+      };
+      return el;
+    };
+
+    const body = makeEl('body');
+    const parentGate = makeEl('button', {
+      id: 'PARTA_PL.PARTA_PL_Gr293_edit',
+      text: 'Edit',
+      onClick: () => {
+        if (stage === 0) {
+          stage = 1;
+          body.appendChild(
+            makeEl('label', {
+              id: 'PARTA_PL.NatOfBus44ADA_add_lbl',
+              text: 'Add',
+              onClick: () => {
+                if (stage === 1) {
+                  stage = 2;
+                  body.appendChild(
+                    makeEl('input', {
+                      id: 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt',
+                      name: 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt',
+                    }),
+                  );
+                }
+              },
+            }),
+          );
+        }
+      },
+    });
+    body.appendChild(parentGate);
+
+    const unsigned = {
+      magic: BRIDGE_MAGIC,
+      version: 1 as const,
+      timestamp: new Date().toISOString(),
+      profileName: 'GATE_TEST',
+      itrForm: 'ITR-3',
+      formCode: 'ITR-3' as const,
+      regime: 'new' as const,
+      optingOutNewRegime: 'No' as const,
+      activeScheduleCount: 1,
+      entries: [
+        {
+          fieldId: 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt',
+          label: 'PARTA_PL 44ADA Gross Receipts',
+          value: 4500000,
+          fieldType: 'currency' as const,
+          sectionHint: 'PARTA_PL',
+          scheduleKey: 'profitLoss' as const,
+          parentGateDomId: 'PARTA_PL.PARTA_PL_Gr293_edit',
+          addGateDomId: 'PARTA_PL.NatOfBus44ADA_add_lbl',
+        },
+      ],
+      scheduleDirectives: [
+        {
+          scheduleKey: 'profitLoss' as const,
+          itdScheduleName: 'PARTA_PL',
+          angularRoute: 'parta_pl',
+          mode: 'populated' as const,
+          confirmRequired: true,
+          addGateDomIds: ['PARTA_PL.PARTA_PL_Gr293_edit', 'PARTA_PL.NatOfBus44ADA_add_lbl'],
+        },
+      ],
+      schedules: buildSignedAutofillPayload(createEmptyTaxState(), calculateTaxes(createEmptyTaxState()), 'T').schedules,
+    };
+    const signed = { ...unsigned, checksum: computePayloadChecksum(unsigned) };
+
+    const chromeStore: Record<string, unknown> = {
+      TAX_CALC_ITD_PAYLOAD_V5: { rawJson: JSON.stringify(signed), syncedAt: Date.now(), source: 'test' },
+    };
+    const sessionStore: Record<string, string> = {};
+    const fakeWindow = {
+      location: {
+        href: 'https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr3-ay2026/parta_pl',
+        hash: '#/foreturns-ay26/fo-itr3-ay2026/parta_pl',
+        pathname: '/iec/foservices/',
+      },
+      getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }),
+    };
+    const fakeDocument = {
+      body,
+      documentElement: body,
+      getElementById: (id: string) => body.querySelector('#' + id),
+      querySelector: (sel: string) => body.querySelector(sel),
+      querySelectorAll: (sel: string) => body.querySelectorAll(sel),
+    };
+    const fakeChrome = {
+      storage: {
+        local: {
+          set: async (obj: Record<string, unknown>) => Object.assign(chromeStore, obj),
+          get: async (key: string) => ({ [key]: chromeStore[key] }),
+        },
+      },
+    };
+    const fakeSessionStorage = {
+      getItem: (k: string) => sessionStore[k] ?? null,
+      setItem: (k: string, v: string) => { sessionStore[k] = v; },
+    };
+
+    const instrumentedContentJs = contentJs.replace(
+      /\n\s*loadTrace\(\);[\s\S]*\}\)\(\);?\s*$/,
+      '\n  return { fillActivePage, isActiveEmptyScheduleKey, findSaveButtonResolution };\n})();',
+    );
+    assert.ok(
+      instrumentedContentJs.includes('return { fillActivePage, isActiveEmptyScheduleKey, findSaveButtonResolution };'),
+      'Failed instrumenting contentScript.js startup block',
+    );
+
+    const api = new Function(
+      'window',
+      'document',
+      'chrome',
+      'sessionStorage',
+      'localStorage',
+      'setTimeout',
+      'clearTimeout',
+      'MutationObserver',
+      'return ' + instrumentedContentJs,
+    )(
+      { ...fakeWindow, addEventListener: () => {} },
+      fakeDocument,
+      fakeChrome,
+      fakeSessionStorage,
+      fakeSessionStorage,
+      (fn: () => void) => { fn(); return 1; },
+      () => {},
+      class { observe() {} disconnect() {} },
+    ) as {
+      fillActivePage: (dryRun: boolean, overridePayload: unknown) => Promise<{ readbackVerifiedCount: number; wroteCount: number; status: string }>;
+      isActiveEmptyScheduleKey: (k: string) => boolean;
+      findSaveButtonResolution: (k: string | null) => { btn: unknown };
+    };
+
+    const fillRes = await api.fillActivePage(false, signed);
+    assert.deepEqual(clickedIds, ['PARTA_PL.PARTA_PL_Gr293_edit', 'PARTA_PL.NatOfBus44ADA_add_lbl']);
+    assert.equal(fillRes.wroteCount, 1);
+    assert.equal(fillRes.readbackVerifiedCount, 1);
+    assert.equal(fillRes.status, 'verified');
+    assert.equal(body.querySelector('#PARTA_PL.PersumptiveInc44ADA.GrsReceipt')?.value, '4500000');
+    assert.equal(api.isActiveEmptyScheduleKey('ScheduleEI'), true);
+    assert.equal(api.isActiveEmptyScheduleKey('ScheduleFSI'), true);
+    assert.equal(api.isActiveEmptyScheduleKey('ScheduleTR'), true);
+  });
+});
+
 

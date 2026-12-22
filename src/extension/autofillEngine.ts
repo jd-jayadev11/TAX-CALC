@@ -66,6 +66,8 @@ export interface SignedAutofillEntry {
   fieldType: SignedAutofillFieldType;
   sectionHint: string;
   scheduleKey: ItdScheduleKey;
+  addGateDomId?: string;
+  parentGateDomId?: string;
 }
 
 export interface SignedAutofillPayload {
@@ -543,6 +545,9 @@ export function buildSignedAutofillPayload(
   const sec80TTB = findAllowedDeduction(result, winKey, (c) => c.includes('80TTB'));
   const sec80G = findAllowedDeduction(result, winKey, (c) => c.includes('80G)') || c.includes('(80G)'));
   const sec80GG = findAllowedDeduction(result, winKey, (c) => c.includes('80GG'));
+  const sec80EEA = findAllowedDeduction(result, winKey, (c) => c.includes('80EEA') || c.includes('80EEB'));
+  const sec80DD = findAllowedDeduction(result, winKey, (c) => c.includes('80DD') && !c.includes('80DDB'));
+  const sec80U = findAllowedDeduction(result, winKey, (c) => c.includes('80U'));
   const sec80U_DD = findAllowedDeduction(result, winKey, (c) => c.includes('80U') || c.includes('80DD'));
   const viaActive = win.totalChapter6ADeductions > 0;
 
@@ -625,9 +630,23 @@ export function buildSignedAutofillPayload(
     otherSources: osActive,
     schedule80C: sec80C > 0,
     schedule80D: sec80D > 0,
+    schedule80G: sec80G > 0,
+    schedule80GGA: false,
+    schedule80GGC: false,
     deductionsVIA: viaActive,
+    scheduleFSI: (state.foreignIncome?.length ?? 0) > 0,
+    scheduleTR: (state.foreignIncome?.some((fi) => Number(fi.foreignTaxPaidInr) > 0) ?? false),
     scheduleFA: hasForeignAssets,
     scheduleAL: hasScheduleAL,
+    scheduleSPI: false,
+    scheduleSI: false,
+    scheduleEI: false,
+    schedulePTI: false,
+    scheduleIF: false,
+    schedule5A: false,
+    scheduleCYLA: false,
+    scheduleBFLA: false,
+    scheduleCFL: (state.cflLedger?.length ?? 0) > 0,
     taxesPaid: taxesPaidActive,
   };
 
@@ -667,9 +686,14 @@ export function buildSignedAutofillPayload(
     fieldType: SignedAutofillFieldType,
     sectionHint: string,
     scheduleKey: ItdScheduleKey,
+    addGateDomId?: string,
+    parentGateDomId?: string,
   ) => {
     if (isReadonlyFormulaKey(formCode, fieldId)) return;
-    entries.push({ fieldId, label, value, fieldType, sectionHint, scheduleKey });
+    const entry: SignedAutofillEntry = { fieldId, label, value, fieldType, sectionHint, scheduleKey };
+    if (addGateDomId) entry.addGateDomId = addGateDomId;
+    if (parentGateDomId) entry.parentGateDomId = parentGateDomId;
+    entries.push(entry);
   };
 
   // Business Identity (PartA_GEN2.NatOfBus)
@@ -779,37 +803,39 @@ export function buildSignedAutofillPayload(
   const reBuyerAddr = (re.propertyBuyerAddress ?? '').trim();
   const reBuyerState = (re.propertyBuyerStateCode ?? '').trim();
   const reBuyerPin = (re.propertyBuyerPinCode ?? '').trim();
+  const cgLandGate = 'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls_add_lbl';
+  const cgBuyerGate = 'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls_add_lbl';
   if (reSale > 0 || reSdv > 0 || reBuyerName || rePurchaseDate || reSaleDate) {
     if (rePurchaseDate) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DateofPurchase_input', 'Property Date of Purchase', rePurchaseDate, 'date', 'SaleofLandBuildDtls', 'capitalGains');
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DateofPurchase_input', 'Property Date of Purchase', rePurchaseDate, 'date', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
     }
     if (reSaleDate) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DateofSale_input', 'Property Date of Sale', reSaleDate, 'date', 'SaleofLandBuildDtls', 'capitalGains');
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DateofSale_input', 'Property Date of Sale', reSaleDate, 'date', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
     }
     if (reSale > 0) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.FullConsideration', 'Property Full Consideration', reSale, 'currency', 'SaleofLandBuildDtls', 'capitalGains');
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.FullConsideration', 'Property Full Consideration', reSale, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
     }
     if (reSdv > 0) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.PropertyValuation', 'Property Stamp Duty Valuation', reSdv, 'currency', 'SaleofLandBuildDtls', 'capitalGains');
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.PropertyValuation', 'Property Stamp Duty Valuation', reSdv, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
     }
     if (reCost > 0) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DeductSec48.AquisitCost', 'Property Cost of Acquisition', reCost, 'currency', 'SaleofLandBuildDtls', 'capitalGains');
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DeductSec48.AquisitCost', 'Property Cost of Acquisition', reCost, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
     }
     if (reBuyerName) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.NameOfBuyer', 'Property Buyer Name', reBuyerName, 'text', 'SaleofLandBuildDtls', 'capitalGains');
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.NameOfBuyer', 'Property Buyer Name', reBuyerName, 'text', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
     }
-    pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.PercentageShare', 'Property Buyer Share %', reBuyerSharePct, 'currency', 'SaleofLandBuildDtls', 'capitalGains');
+    pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.PercentageShare', 'Property Buyer Share %', reBuyerSharePct, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
     if (reSale > 0 || reSdv > 0) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.Amount', 'Property Transfer Amount', reSale > 0 ? reSale : reSdv, 'currency', 'SaleofLandBuildDtls', 'capitalGains');
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.Amount', 'Property Transfer Amount', reSale > 0 ? reSale : reSdv, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
     }
     if (reBuyerAddr) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.AddressOfProperty', 'Property Address', reBuyerAddr, 'text', 'SaleofLandBuildDtls', 'capitalGains');
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.AddressOfProperty', 'Property Address', reBuyerAddr, 'text', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
     }
     if (reBuyerState) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.StateCode', 'Property State Code', reBuyerState, 'select', 'SaleofLandBuildDtls', 'capitalGains');
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.StateCode', 'Property State Code', reBuyerState, 'select', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
     }
     if (reBuyerPin) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.PinCode', 'Property PIN Code', reBuyerPin, 'text', 'SaleofLandBuildDtls', 'capitalGains');
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.PinCode', 'Property PIN Code', reBuyerPin, 'text', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
     }
   }
 
@@ -825,50 +851,55 @@ export function buildSignedAutofillPayload(
     q4: state.advanceTax?.quarterlyMatrix?.dividends?.[3] ?? 0,
     q5: state.advanceTax?.quarterlyMatrix?.dividends?.[4] ?? 0,
   };
-  if (savInt > 0) {
-    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.SavBank', 'Savings Bank Interest', savInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
-  }
-  if (fdInt > 0) {
-    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.TermDeposit', 'FD / Term Deposit Interest', fdInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
-  }
-  if (itRefundInt > 0) {
-    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.IntrstFrmIncmTaxRefund', 'IT Refund Interest (Sec 244A)', itRefundInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
-  }
-  if (divTotal > 0) {
-    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendGross', 'Gross Dividend Income', divTotal, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
-    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Upto15Of6', 'Dividend Q1 (Upto 15 Jun)', Math.round(divQ.q1 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
-    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Upto15Of9', 'Dividend Q2 (16 Jun–15 Sep)', Math.round(divQ.q2 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
-    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Up16Of9To15Of12', 'Dividend Q3 (16 Sep–15 Dec)', Math.round(divQ.q3 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
-    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Up16Of12To15Of3', 'Dividend Q4 (16 Dec–15 Mar)', Math.round(divQ.q4 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
-    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Up16Of3To31Of3', 'Dividend Q5 (16–31 Mar)', Math.round(divQ.q5 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+  if (formCode === 'ITR-2' || formCode === 'ITR-3') {
+    if (savInt > 0) {
+      pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.SavBank', 'Savings Bank Interest', savInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+    }
+    if (fdInt > 0) {
+      pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.TermDeposit', 'FD / Term Deposit Interest', fdInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+    }
+    if (itRefundInt > 0) {
+      pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.IntrstFrmIncmTaxRefund', 'IT Refund Interest (Sec 244A)', itRefundInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+    }
+    if (divTotal > 0) {
+      pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendGross', 'Gross Dividend Income', divTotal, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+      pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Upto15Of6', 'Dividend Q1 (Upto 15 Jun)', Math.round(divQ.q1 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+      pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Upto15Of9', 'Dividend Q2 (16 Jun–15 Sep)', Math.round(divQ.q2 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+      pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Up16Of9To15Of12', 'Dividend Q3 (16 Sep–15 Dec)', Math.round(divQ.q3 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+      pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Up16Of12To15Of3', 'Dividend Q4 (16 Dec–15 Mar)', Math.round(divQ.q4 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+      pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Up16Of3To31Of3', 'Dividend Q5 (16–31 Mar)', Math.round(divQ.q5 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+    }
   }
 
-  // Taxes Paid — Schedule TDS2 & Schedule IT metadata
+  // Taxes Paid — Schedule TDS2, Schedule TCS & Schedule IT metadata
   const tdsTan = (state.taxesPaid.tdsDeductorTan ?? '').trim();
   const tdsName = (state.taxesPaid.tdsDeductorName ?? '').trim();
   const challanBsr = (state.taxesPaid.challanBsrCode ?? '').trim();
   const challanDate = (state.taxesPaid.challanDepositDate ?? '').trim();
   const challanSerial = (state.taxesPaid.challanSerialNo ?? '').trim();
   if (tdsTan) {
-    pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.TANOfDeductor', 'TDS2 Deductor TAN', tdsTan, 'text', 'ScheduleTDS2', 'taxesPaid');
+    pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.TANOfDeductor', 'TDS2 Deductor TAN', tdsTan, 'text', 'ScheduleTDS2', 'taxesPaid', 'ScheduleTDS2.TDSOthThanSalaryDtls_add_lbl');
   }
   if (tdsName) {
-    pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.DeductorName', 'TDS2 Deductor Name', tdsName, 'text', 'ScheduleTDS2', 'taxesPaid');
+    pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.DeductorName', 'TDS2 Deductor Name', tdsName, 'text', 'ScheduleTDS2', 'taxesPaid', 'ScheduleTDS2.TDSOthThanSalaryDtls_add_lbl');
   }
   if (tdsOther > 0) {
-    pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.TotTDSOnAmtPaid', 'TDS2 Total TDS Deducted', tdsOther, 'currency', 'ScheduleTDS2', 'taxesPaid');
+    pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.TotTDSOnAmtPaid', 'TDS2 Total TDS Deducted', tdsOther, 'currency', 'ScheduleTDS2', 'taxesPaid', 'ScheduleTDS2.TDSOthThanSalaryDtls_add_lbl');
+  }
+  if (tcs > 0) {
+    pushEntry('ScheduleTCS.TCS.0.AmtTCSClaimedThisYear', 'TCS Claimed This Year', tcs, 'currency', 'ScheduleTCS', 'taxesPaid', 'ScheduleTCS.TCS_add_lbl');
   }
   if (challanBsr) {
-    pushEntry('ScheduleIT.TaxPayment.0.BSRCode', 'Challan 280 BSR Code', challanBsr, 'text', 'ScheduleIT', 'taxesPaid');
+    pushEntry('ScheduleIT.TaxPayment.0.BSRCode', 'Challan 280 BSR Code', challanBsr, 'text', 'ScheduleIT', 'taxesPaid', 'ScheduleIT.TaxPayment_add_lbl');
   }
   if (challanDate) {
-    pushEntry('ScheduleIT.TaxPayment.0.DateDep', 'Challan 280 Deposit Date', challanDate, 'date', 'ScheduleIT', 'taxesPaid');
+    pushEntry('ScheduleIT.TaxPayment.0.DateDep', 'Challan 280 Deposit Date', challanDate, 'date', 'ScheduleIT', 'taxesPaid', 'ScheduleIT.TaxPayment_add_lbl');
   }
   if (challanSerial) {
-    pushEntry('ScheduleIT.TaxPayment.0.SrlNoOfChaln', 'Challan 280 Serial No.', challanSerial, 'text', 'ScheduleIT', 'taxesPaid');
+    pushEntry('ScheduleIT.TaxPayment.0.SrlNoOfChaln', 'Challan 280 Serial No.', challanSerial, 'text', 'ScheduleIT', 'taxesPaid', 'ScheduleIT.TaxPayment_add_lbl');
   }
   if (advanceAndSelfAssessment > 0) {
-    pushEntry('ScheduleIT.TaxPayment.0.Amt', 'Challan 280 Amount', advanceAndSelfAssessment, 'currency', 'ScheduleIT', 'taxesPaid');
+    pushEntry('ScheduleIT.TaxPayment.0.Amt', 'Challan 280 Amount', advanceAndSelfAssessment, 'currency', 'ScheduleIT', 'taxesPaid', 'ScheduleIT.TaxPayment_add_lbl');
   }
 
   // Explicit typed entries for ITR-1 / ITR-4 active schedules
@@ -913,6 +944,12 @@ export function buildSignedAutofillPayload(
           'salary',
         );
       }
+      if (!isHuf && hra10_13A > 0) {
+        pushEntry('ScheduleEA10_13A.Placeofwork', 'HRA Place of Work', isMetro ? 'Metro' : 'Non-Metro', 'select', 'ScheduleEA10_13A', 'salary');
+        pushEntry('ScheduleEA10_13A.BasicSalary', 'HRA Basic Salary', basicSalary, 'currency', 'ScheduleEA10_13A', 'salary');
+        pushEntry('ScheduleEA10_13A.ActlHRARecv', 'HRA Actual Received', actualHraReceived, 'currency', 'ScheduleEA10_13A', 'salary');
+        pushEntry('ScheduleEA10_13A.ActlRentPaid', 'HRA Actual Rent Paid', actualRentPaid, 'currency', 'ScheduleEA10_13A', 'salary');
+      }
     }
 
     if (hpActive) {
@@ -948,53 +985,71 @@ export function buildSignedAutofillPayload(
       }
     }
 
+    if (osActive) {
+      if (savInt > 0) {
+        pushEntry('Gross_Total_Income.Income_From_OS.InterestGross.SavBank', 'Savings Bank Interest', savInt, 'currency', 'Income_From_OS', 'otherSources');
+      }
+      if (fdInt > 0) {
+        pushEntry('Gross_Total_Income.Income_From_OS.InterestGross.TermDeposit', 'FD / Term Deposit Interest', fdInt, 'currency', 'Income_From_OS', 'otherSources');
+      }
+      if (itRefundInt > 0) {
+        pushEntry('Gross_Total_Income.Income_From_OS.InterestGross.IntrstFrmIncmTaxRefund', 'IT Refund Interest (Sec 244A)', itRefundInt, 'currency', 'Income_From_OS', 'otherSources');
+      }
+      if (divTotal > 0) {
+        pushEntry('Gross_Total_Income.Income_From_OS.DividendGross', 'Gross Dividend Income', divTotal, 'currency', 'Income_From_OS', 'otherSources');
+        pushEntry('Gross_Total_Income.Income_From_OS.DividendInc.DateRange.Upto15Of6', 'Dividend Q1 (Upto 15 Jun)', Math.round(divQ.q1 ?? 0), 'currency', 'Income_From_OS', 'otherSources');
+        pushEntry('Gross_Total_Income.Income_From_OS.DividendInc.DateRange.Upto15Of9', 'Dividend Q2 (16 Jun–15 Sep)', Math.round(divQ.q2 ?? 0), 'currency', 'Income_From_OS', 'otherSources');
+        pushEntry('Gross_Total_Income.Income_From_OS.DividendInc.DateRange.Up16Of9To15Of12', 'Dividend Q3 (16 Sep–15 Dec)', Math.round(divQ.q3 ?? 0), 'currency', 'Income_From_OS', 'otherSources');
+        pushEntry('Gross_Total_Income.Income_From_OS.DividendInc.DateRange.Up16Of12To15Of3', 'Dividend Q4 (16 Dec–15 Mar)', Math.round(divQ.q4 ?? 0), 'currency', 'Income_From_OS', 'otherSources');
+        pushEntry('Gross_Total_Income.Income_From_OS.DividendInc.DateRange.Up16Of3To31Of3', 'Dividend Q5 (16–31 Mar)', Math.round(divQ.q5 ?? 0), 'currency', 'Income_From_OS', 'otherSources');
+      }
+    }
+
     if (formCode === 'ITR-4' && businessActive) {
+      const itr4Gate44ADA = 'Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA_add_lbl';
+      const itr4Gate44AD = 'Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD_add_lbl';
       if (grossReceipts44ADA > 0) {
         pushEntry(
-          'PersumptiveInc44ADA.GrsReceipt',
+          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsReceipt',
           '44ADA Gross Receipts',
           grossReceipts44ADA,
           'currency',
-          'PersumptiveInc44ADA',
+          'P44ADAObject',
           'businessBP',
-        );
-        pushEntry(
-          'PersumptiveInc44ADA.GrsTrnOverBank44ADA',
-          '44ADA Gross Receipts (Digital / Bank)',
-          grossReceipts44ADA,
-          'currency',
-          'PersumptiveInc44ADA',
-          'businessBP',
+          itr4Gate44ADA,
         );
       }
       if (deemedProfit44ADA > 0) {
         pushEntry(
-          'PersumptiveInc44ADA.PersumptiveInc44ADA',
+          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.PersumptiveInc44ADA',
           '44ADA Presumptive Income',
           deemedProfit44ADA,
           'currency',
-          'PersumptiveInc44ADA',
+          'P44ADAObject',
           'businessBP',
+          itr4Gate44ADA,
         );
       }
       if (digitalTurnover44AD > 0) {
         pushEntry(
-          'PersumptiveInc44AD.GrsTrnOverBank',
+          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverBank',
           '44AD Digital Turnover',
           digitalTurnover44AD,
           'currency',
-          'PersumptiveInc44AD',
+          'P44ADObject',
           'businessBP',
+          itr4Gate44AD,
         );
       }
       if (cashTurnover44AD > 0) {
         pushEntry(
-          'PersumptiveInc44AD.GrsTrnOverAnyOthMode',
+          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverAnyOthMode',
           '44AD Cash / Other Turnover',
           cashTurnover44AD,
           'currency',
-          'PersumptiveInc44AD',
+          'P44ADObject',
           'businessBP',
+          itr4Gate44AD,
         );
       }
     }
@@ -1026,48 +1081,90 @@ export function buildSignedAutofillPayload(
     for (let i = 0; i < employerRows.length; i++) {
       const emp = employerRows[i];
       if (emp.sec17_1 > 0) {
-        pushEntry(`ScheduleS.Salaries.${i}.Salarys.Salary`, `${emp.label} Salary 17(1)`, emp.sec17_1, 'currency', 'ScheduleS', 'salary');
+        pushEntry(`ScheduleS.Salaries.${i}.Salarys.Salary`, `${emp.label} Salary 17(1)`, emp.sec17_1, 'currency', 'ScheduleS', 'salary', 'ScheduleS.Salaries_add_lbl');
       }
       if (emp.sec17_2 > 0) {
-        pushEntry(`ScheduleS.Salaries.${i}.Salarys.ValueOfPerquisites`, `${emp.label} Perquisites 17(2)`, emp.sec17_2, 'currency', 'ScheduleS', 'salary');
+        pushEntry(`ScheduleS.Salaries.${i}.Salarys.ValueOfPerquisites`, `${emp.label} Perquisites 17(2)`, emp.sec17_2, 'currency', 'ScheduleS', 'salary', 'ScheduleS.Salaries_add_lbl');
       }
       if (emp.sec17_3 > 0) {
-        pushEntry(`ScheduleS.Salaries.${i}.Salarys.ProfitsinLieuOfSalary`, `${emp.label} Profits in lieu 17(3)`, emp.sec17_3, 'currency', 'ScheduleS', 'salary');
+        pushEntry(`ScheduleS.Salaries.${i}.Salarys.ProfitsinLieuOfSalary`, `${emp.label} Profits in lieu 17(3)`, emp.sec17_3, 'currency', 'ScheduleS', 'salary', 'ScheduleS.Salaries_add_lbl');
       }
       if (emp.professionalTax16_iii > 0) {
-        pushEntry(`ScheduleS.DeductionUs16.${i}.ProfessionalTaxUs16iii`, `${emp.label} Professional Tax 16(iii)`, emp.professionalTax16_iii, 'currency', 'ScheduleS', 'salary');
+        pushEntry(`ScheduleS.DeductionUs16.${i}.ProfessionalTaxUs16iii`, `${emp.label} Professional Tax 16(iii)`, emp.professionalTax16_iii, 'currency', 'ScheduleS', 'salary', 'ScheduleS.Salaries_add_lbl');
       }
+    }
+    if (!isHuf && hra10_13A > 0) {
+      pushEntry('ScheduleEA10_13A.Placeofwork', 'HRA Place of Work', isMetro ? 'Metro' : 'Non-Metro', 'select', 'ScheduleEA10_13A', 'salary');
+      pushEntry('ScheduleEA10_13A.BasicSalary', 'HRA Basic Salary', basicSalary, 'currency', 'ScheduleEA10_13A', 'salary');
+      pushEntry('ScheduleEA10_13A.ActlHRARecv', 'HRA Actual Received', actualHraReceived, 'currency', 'ScheduleEA10_13A', 'salary');
+      pushEntry('ScheduleEA10_13A.ActlRentPaid', 'HRA Actual Rent Paid', actualRentPaid, 'currency', 'ScheduleEA10_13A', 'salary');
     }
 
     for (let i = 0; i < propertyRows.length; i++) {
       const prop = propertyRows[i];
       if (prop.grossRent > 0) {
-        pushEntry(`ScheduleHP.PropertyDetails.${i}.Rentdetails.AnnualLetableValue`, `${prop.label} Gross Rent`, prop.grossRent, 'currency', 'ScheduleHP', 'houseProperty');
+        pushEntry(`ScheduleHP.PropertyDetails.${i}.Rentdetails.AnnualLetableValue`, `${prop.label} Gross Rent`, prop.grossRent, 'currency', 'ScheduleHP', 'houseProperty', 'ScheduleHP.PropertyDetails_add_lbl');
       }
       if (prop.municipalTaxes > 0) {
-        pushEntry(`ScheduleHP.PropertyDetails.${i}.Rentdetails.LocalTaxes`, `${prop.label} Municipal Taxes`, prop.municipalTaxes, 'currency', 'ScheduleHP', 'houseProperty');
+        pushEntry(`ScheduleHP.PropertyDetails.${i}.Rentdetails.LocalTaxes`, `${prop.label} Municipal Taxes`, prop.municipalTaxes, 'currency', 'ScheduleHP', 'houseProperty', 'ScheduleHP.PropertyDetails_add_lbl');
       }
       if (prop.homeLoanInterest24b > 0) {
         const sec24bKey =
           formCode === 'ITR-3'
             ? `ScheduleHP.PropertyDetails.${i}.Rentdetails.Section24B`
             : `ScheduleHP.PropertyDetails.${i}.Rentdetails.Section24B.Section24BDtls.InterestUs24B`;
-        pushEntry(sec24bKey, `${prop.label} Interest u/s 24(b)`, prop.homeLoanInterest24b, 'currency', 'ScheduleHP', 'houseProperty');
+        pushEntry(sec24bKey, `${prop.label} Interest u/s 24(b)`, prop.homeLoanInterest24b, 'currency', 'ScheduleHP', 'houseProperty', 'ScheduleHP.PropertyDetails_add_lbl');
       }
     }
 
     if (formCode === 'ITR-3' && businessActive) {
       if (grossReceipts44ADA > 0) {
-        pushEntry('PARTA_PL.PersumptiveInc44ADA.GrsReceipt', 'PARTA_PL 44ADA Gross Receipts', grossReceipts44ADA, 'currency', 'PARTA_PL', 'profitLoss');
+        pushEntry(
+          'PARTA_PL.PersumptiveInc44ADA.GrsReceipt',
+          'PARTA_PL 44ADA Gross Receipts',
+          grossReceipts44ADA,
+          'currency',
+          'PARTA_PL',
+          'profitLoss',
+          'PARTA_PL.NatOfBus44ADA_add_lbl',
+          'PARTA_PL.PARTA_PL_Gr293_edit',
+        );
       }
       if (deemedProfit44ADA > 0) {
-        pushEntry('PARTA_PL.PersumptiveInc44ADA.PersumptiveInc44ADA', 'PARTA_PL 44ADA Presumptive Income', deemedProfit44ADA, 'currency', 'PARTA_PL', 'profitLoss');
+        pushEntry(
+          'PARTA_PL.PersumptiveInc44ADA.PersumptiveInc44ADA',
+          'PARTA_PL 44ADA Presumptive Income',
+          deemedProfit44ADA,
+          'currency',
+          'PARTA_PL',
+          'profitLoss',
+          'PARTA_PL.NatOfBus44ADA_add_lbl',
+          'PARTA_PL.PARTA_PL_Gr293_edit',
+        );
       }
       if (digitalTurnover44AD > 0) {
-        pushEntry('PARTA_PL.PersumptiveInc44AD.GrsTrnOverBank', 'PARTA_PL 44AD Digital Turnover', digitalTurnover44AD, 'currency', 'PARTA_PL', 'profitLoss');
+        pushEntry(
+          'PARTA_PL.PersumptiveInc44AD.GrsTrnOverBank',
+          'PARTA_PL 44AD Digital Turnover',
+          digitalTurnover44AD,
+          'currency',
+          'PARTA_PL',
+          'profitLoss',
+          'PARTA_PL.NatOfBus44AD_add_lbl',
+          'PARTA_PL.PARTA_PL_Gr269_edit',
+        );
       }
       if (cashTurnover44AD > 0) {
-        pushEntry('PARTA_PL.PersumptiveInc44AD.GrsTrnOverAnyOthMode', 'PARTA_PL 44AD Cash / Other Turnover', cashTurnover44AD, 'currency', 'PARTA_PL', 'profitLoss');
+        pushEntry(
+          'PARTA_PL.PersumptiveInc44AD.GrsTrnOverAnyOthMode',
+          'PARTA_PL 44AD Cash / Other Turnover',
+          cashTurnover44AD,
+          'currency',
+          'PARTA_PL',
+          'profitLoss',
+          'PARTA_PL.NatOfBus44AD_add_lbl',
+          'PARTA_PL.PARTA_PL_Gr269_edit',
+        );
       }
       if (fnoNetProfit !== 0) {
         pushEntry('ITR3ScheduleBP.BusinessIncOthThanSpec.NetPLFromBusOthThanSpec7A7B7C', 'BP F&O Net P&L', fnoNetProfit, 'currency', 'ITR3ScheduleBP', 'businessBP');
@@ -1082,7 +1179,15 @@ export function buildSignedAutofillPayload(
 
     if (formCode === 'ITR-3') {
       if (sec80C > 0) {
-        pushEntry('Schedule80C.Schedule80CDtls.Amount', 'Schedule 80C Amount', sec80C, 'currency', 'Schedule80C', 'schedule80C');
+        pushEntry(
+          'Schedule80C.Schedule80CDtls.0.Amount',
+          'Schedule 80C Amount',
+          sec80C,
+          'currency',
+          'Schedule80C',
+          'schedule80C',
+          'Schedule80C.Schedule80CDtls_add_lbl',
+        );
       }
       if (deduction80DBuckets.selfAmount > 0) {
         pushEntry(
@@ -1092,6 +1197,18 @@ export function buildSignedAutofillPayload(
           'currency',
           'Schedule80D',
           'schedule80D',
+          `Schedule80D.Sec80DSelfFamSrCtznHealth.${deduction80DBuckets.selfBucketKey}.Sch80DInsDtls_add_lbl`,
+        );
+      }
+      if (deduction80DBuckets.selfPreventive > 0) {
+        pushEntry(
+          'Schedule80D.Sec80DSelfFamSrCtznHealth.Sec80DSelfFamHIDtls.PrevHlthChckUpSlfFam',
+          'Schedule 80D Preventive Health Checkup (Self/Family)',
+          deduction80DBuckets.selfPreventive,
+          'currency',
+          'Schedule80D',
+          'schedule80D',
+          'Schedule80D.Sec80DSelfFamSrCtznHealth.Sec80DSelfFamHIDtls.Sch80DInsDtls_add_lbl',
         );
       }
       if (deduction80DBuckets.parentsAmount > 0) {
@@ -1102,10 +1219,13 @@ export function buildSignedAutofillPayload(
           'currency',
           'Schedule80D',
           'schedule80D',
+          `Schedule80D.Sec80DSelfFamSrCtznHealth.${deduction80DBuckets.parentsBucketKey}.Sch80DInsDtls_add_lbl`,
         );
       }
-    } else if (viaActive) {
-      if (sec80C > 0) {
+    }
+
+    if (viaActive) {
+      if (formCode === 'ITR-2' && sec80C > 0) {
         pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80C', 'Section 80C', sec80C, 'currency', 'ScheduleVIA', 'deductionsVIA');
       }
       if (sec80CCD1B > 0) {
@@ -1114,11 +1234,23 @@ export function buildSignedAutofillPayload(
       if (sec80CCD2 > 0) {
         pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80CCDEmployer', 'Section 80CCD(2)', sec80CCD2, 'currency', 'ScheduleVIA', 'deductionsVIA');
       }
-      if (sec80D > 0) {
+      if (formCode === 'ITR-2' && sec80D > 0) {
         pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80D', 'Section 80D', sec80D, 'currency', 'ScheduleVIA', 'deductionsVIA');
       }
       if (sec80E > 0) {
         pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80E', 'Section 80E', sec80E, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80EEA > 0) {
+        pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80EEA', 'Section 80EEA', sec80EEA, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80DD > 0) {
+        pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80DD', 'Section 80DD', sec80DD, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80U > 0) {
+        pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80U', 'Section 80U', sec80U, 'currency', 'ScheduleVIA', 'deductionsVIA');
+      }
+      if (sec80GG > 0) {
+        pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80GG', 'Section 80GG', sec80GG, 'currency', 'ScheduleVIA', 'deductionsVIA');
       }
       if (sec80TTA > 0) {
         pushEntry('ScheduleVIA.UsrDeductUndChapVIA.Section80TTA', 'Section 80TTA', sec80TTA, 'currency', 'ScheduleVIA', 'deductionsVIA');
@@ -1131,8 +1263,64 @@ export function buildSignedAutofillPayload(
       }
     }
 
+    // Schedule FA — Foreign Bank & Foreign Equity/Debt Interests
+    if (Array.isArray(state.foreignAssets) && state.foreignAssets.length > 0) {
+      let bankIdx = 0;
+      let eqIdx = 0;
+      for (let i = 0; i < state.foreignAssets.length; i++) {
+        const fa = state.foreignAssets[i];
+        if (!fa) continue;
+        if (fa.assetType === 'bank') {
+          const gate = 'ScheduleFA.DtlsForiegnBank_add_lbl';
+          if (fa.country) pushEntry(`ScheduleFA.DtlsForiegnBank.${bankIdx}.CountryName`, 'Foreign Bank Country', fa.country, 'text', 'ScheduleFA.DtlsForiegnBank', 'scheduleFA', gate);
+          if (fa.custodian) pushEntry(`ScheduleFA.DtlsForiegnBank.${bankIdx}.Bankname`, 'Foreign Bank Name', fa.custodian, 'text', 'ScheduleFA.DtlsForiegnBank', 'scheduleFA', gate);
+          if (fa.peakBalanceInr > 0) pushEntry(`ScheduleFA.DtlsForiegnBank.${bankIdx}.PeakBalanceDuringPeriod`, 'Foreign Bank Peak Balance', Math.round(fa.peakBalanceInr), 'currency', 'ScheduleFA.DtlsForiegnBank', 'scheduleFA', gate);
+          if (fa.closingBalanceInr > 0) pushEntry(`ScheduleFA.DtlsForiegnBank.${bankIdx}.ClosingBalance`, 'Foreign Bank Closing Balance', Math.round(fa.closingBalanceInr), 'currency', 'ScheduleFA.DtlsForiegnBank', 'scheduleFA', gate);
+          bankIdx++;
+        } else {
+          const gate = 'ScheduleFA.DtlsForeignEquityDebtInterest_add_lbl';
+          if (fa.country) pushEntry(`ScheduleFA.DtlsForeignEquityDebtInterest.${eqIdx}.CountryName`, 'Foreign Equity Country', fa.country, 'text', 'ScheduleFA.DtlsForeignEquityDebtInterest', 'scheduleFA', gate);
+          if (fa.custodian || fa.description) pushEntry(`ScheduleFA.DtlsForeignEquityDebtInterest.${eqIdx}.NameOfEntity`, 'Foreign Entity Name', fa.custodian || fa.description, 'text', 'ScheduleFA.DtlsForeignEquityDebtInterest', 'scheduleFA', gate);
+          if (fa.peakBalanceInr > 0) pushEntry(`ScheduleFA.DtlsForeignEquityDebtInterest.${eqIdx}.PeakBalanceDuringPeriod`, 'Foreign Equity Peak Balance', Math.round(fa.peakBalanceInr), 'currency', 'ScheduleFA.DtlsForeignEquityDebtInterest', 'scheduleFA', gate);
+          if (fa.closingBalanceInr > 0) pushEntry(`ScheduleFA.DtlsForeignEquityDebtInterest.${eqIdx}.ClosingBalance`, 'Foreign Equity Closing Balance', Math.round(fa.closingBalanceInr), 'currency', 'ScheduleFA.DtlsForeignEquityDebtInterest', 'scheduleFA', gate);
+          if (fa.grossProceedsInr > 0) pushEntry(`ScheduleFA.DtlsForeignEquityDebtInterest.${eqIdx}.TotGrossAmtPaidCredited`, 'Foreign Equity Gross Proceeds', Math.round(fa.grossProceedsInr), 'currency', 'ScheduleFA.DtlsForeignEquityDebtInterest', 'scheduleFA', gate);
+          eqIdx++;
+        }
+      }
+    }
+
+    // Schedule AL — Assets and Liabilities
+    if (state.scheduleAL && hasScheduleAL) {
+      const al = state.scheduleAL;
+      const alGate = 'ScheduleAL.ImmovableDetails_add_lbl';
+      if (al.immovablePropertyCost > 0) {
+        pushEntry('ScheduleAL.ImmovableDetails.0.Amount', 'Schedule AL Immovable Property Cost', Math.round(al.immovablePropertyCost), 'currency', 'ScheduleAL.ImmovableDetails', 'scheduleAL', alGate);
+      }
+      if (al.bankDepositsAndCash > 0) {
+        pushEntry('ScheduleAL.MovableAsset.DepositsInBank', 'Schedule AL Bank Deposits & Cash', Math.round(al.bankDepositsAndCash), 'currency', 'ScheduleAL.MovableAsset', 'scheduleAL');
+      }
+      if (al.sharesAndSecurities > 0) {
+        pushEntry('ScheduleAL.MovableAsset.SharesAndSecurities', 'Schedule AL Shares & Securities', Math.round(al.sharesAndSecurities), 'currency', 'ScheduleAL.MovableAsset', 'scheduleAL');
+      }
+      if (al.insurancePolicies > 0) {
+        pushEntry('ScheduleAL.MovableAsset.InsurancePolicies', 'Schedule AL Insurance Policies', Math.round(al.insurancePolicies), 'currency', 'ScheduleAL.MovableAsset', 'scheduleAL');
+      }
+      if (al.loansAndAdvancesGiven > 0) {
+        pushEntry('ScheduleAL.MovableAsset.LoansAndAdvancesGiven', 'Schedule AL Loans & Advances', Math.round(al.loansAndAdvancesGiven), 'currency', 'ScheduleAL.MovableAsset', 'scheduleAL');
+      }
+      if (al.jewelleryBullion > 0) {
+        pushEntry('ScheduleAL.MovableAsset.JewelleryBullionEtc', 'Schedule AL Jewellery & Bullion', Math.round(al.jewelleryBullion), 'currency', 'ScheduleAL.MovableAsset', 'scheduleAL');
+      }
+      if (al.vehiclesYachtsAircraft > 0) {
+        pushEntry('ScheduleAL.MovableAsset.VehiclYachtsBoatsAircrafts', 'Schedule AL Vehicles / Yachts / Aircraft', Math.round(al.vehiclesYachtsAircraft), 'currency', 'ScheduleAL.MovableAsset', 'scheduleAL');
+      }
+      if (al.totalLiabilities > 0) {
+        pushEntry('ScheduleAL.LiabilityInRelatAssets', 'Schedule AL Total Liabilities', Math.round(al.totalLiabilities), 'currency', 'ScheduleAL', 'scheduleAL');
+      }
+    }
+
     if (tdsSalary > 0) {
-      pushEntry('ScheduleTDS1.TDSonSalary.0.TotalTDSSal', 'TDS1 Total TDS on Salary', tdsSalary, 'currency', 'ScheduleTDS1', 'taxesPaid');
+      pushEntry('ScheduleTDS1.TDSonSalary.0.TotalTDSSal', 'TDS1 Total TDS on Salary', tdsSalary, 'currency', 'ScheduleTDS1', 'taxesPaid', 'ScheduleTDS1.TDSonSalary_add_lbl');
     }
   }
 
@@ -2130,18 +2318,32 @@ function mapItdScheduleKeyToAutofillKey(itdKey: ItdScheduleKey): AutofillSchedul
     case 'balanceSheet':
     case 'otherInfo43B':
     case 'businessBP':
+    case 'scheduleIF':
       return 'business';
     case 'capitalGains':
     case 'schedule112A':
     case 'scheduleVDA':
       return 'capitalGains';
     case 'otherSources':
+    case 'scheduleSPI':
+    case 'scheduleSI':
+    case 'scheduleEI':
+    case 'schedulePTI':
+    case 'schedule5A':
+    case 'scheduleCYLA':
+    case 'scheduleBFLA':
+    case 'scheduleCFL':
       return 'otherSources';
     case 'schedule80C':
     case 'schedule80D':
+    case 'schedule80G':
+    case 'schedule80GGA':
+    case 'schedule80GGC':
     case 'deductionsVIA':
       return 'deductionsVIA';
     case 'scheduleFA':
+    case 'scheduleFSI':
+    case 'scheduleTR':
     case 'scheduleAL':
     case 'taxesPaid':
       return 'taxesPaid';
