@@ -2,7 +2,7 @@ import { downloadZipArchive, ZipFileEntry } from '../utils/zipBuilder';
 
 /**
  * Generates the complete, ready-to-unzip Manifest V3 Chrome/Edge Companion Extension
- * ("TAX CALC. Portal Autofill Bridge" v4.0.5) directly in browser memory — zero backend required.
+ * ("TAX CALC. Portal Autofill Bridge" v4.0.6) directly in browser memory — zero backend required.
  *
  * Security guarantees enforced in generated extension files:
  * - Zero `innerHTML` with dynamic data (strictly `document.createElement` + `textContent`)
@@ -18,9 +18,9 @@ const MANIFEST_JSON = JSON.stringify(
   {
     manifest_version: 3,
     name: 'TAX CALC. Portal Autofill Bridge',
-    version: '4.0.5',
+    version: '4.0.6',
     description:
-      '100% local, zero-server All-ITR Auto-Pilot (v4.0.5) covering ITR-1 (7941.js), ITR-2, ITR-3 (2130.js), and ITR-4 (3555.js) with zero-escape label normalization, loop-safe TAX_CALC_AUTOPILOT_QUEUE_V4 schedule discovery, breadcrumb-safe page detection, safe populated vs. active-empty handling, blur+250ms reliable Confirm clicking, debounced SPA auto-resume, hard GTI confirm guard, and isSessionEnded() kill-switch (Tax Year 2026-27).',
+      '100% local, zero-server All-ITR Auto-Pilot (v4.0.6) covering ITR-1 (7941.js), ITR-2, ITR-3 (2130.js), and ITR-4 (3555.js) with downloadable TAX_CALC_DIAGNOSTIC_LOG_V4 trace, auto-expanding collapsed accordions (Expand All + 400ms MutationObserver), child-schedule-safe step runner, zero-escape label normalization, loop-safe TAX_CALC_AUTOPILOT_QUEUE_V4 discovery, breadcrumb-safe page detection, safe populated vs. active-empty handling, blur+250ms reliable Confirm clicking, debounced SPA auto-resume, hard GTI confirm guard, and isSessionEnded() kill-switch (Tax Year 2026-27).',
     permissions: ['activeTab', 'scripting', 'storage', 'clipboardRead'],
     host_permissions: [
       'https://*.incometax.gov.in/*',
@@ -31,7 +31,7 @@ const MANIFEST_JSON = JSON.stringify(
       'https://*.vercel.app/*',
     ],
     action: {
-      default_title: 'TAX CALC. Autofill Bridge v4.0.5',
+      default_title: 'TAX CALC. Autofill Bridge v4.0.6',
       default_popup: 'popup.html',
     },
     content_scripts: [
@@ -227,7 +227,7 @@ const POPUP_HTML = `<!doctype html>
 <body>
   <div class="header">
     <div class="brand">TAX CALC.</div>
-    <div class="tag">MV3 AUTO-PILOT V4.0.5</div>
+    <div class="tag">MV3 AUTO-PILOT V4.0.6</div>
   </div>
 
   <div class="card">
@@ -268,6 +268,7 @@ const POPUP_HTML = `<!doctype html>
     <button class="btn" id="btn-dryrun" type="button" disabled>DRY-RUN PREVIEW</button>
     <button class="btn" id="btn-undo" type="button" disabled>UNDO LAST FILL</button>
   </div>
+  <button class="btn" id="btn-download-log" type="button">DOWNLOAD LOG</button>
 
   <div class="status" id="status-box">
     OPEN TAX CALC. → FILING CO-PILOT FOR ZERO-CLICK SYNC, OR LOAD A SIGNED PAYLOAD FROM CLIPBOARD.
@@ -297,6 +298,7 @@ const POPUP_JS = `(() => {
   const btnAutofill = document.getElementById('btn-autofill');
   const btnDryrun = document.getElementById('btn-dryrun');
   const btnUndo = document.getElementById('btn-undo');
+  const btnDownloadLog = document.getElementById('btn-download-log');
 
   const SCHEDULE_KEYS = ['salary', 'houseProperty', 'business', 'capitalGains', 'otherSources', 'deductionsVIA', 'taxesPaid'];
   let currentPayload = null;
@@ -569,6 +571,9 @@ const POPUP_JS = `(() => {
   });
   btnAutofill.addEventListener('click', () => sendToActiveTab('TAX_CALC_AUTOFILL'));
   btnUndo.addEventListener('click', () => sendToActiveTab('TAX_CALC_UNDO'));
+  if (btnDownloadLog) {
+    btnDownloadLog.addEventListener('click', () => sendToActiveTab('TAX_CALC_DOWNLOAD_LOG'));
+  }
 
   chrome.storage.local.get([STORAGE_KEY], (res) => {
     if (res && res[STORAGE_KEY]) {
@@ -590,6 +595,7 @@ const CONTENT_SCRIPT_JS = `(() => {
   const STORAGE_AUTOSAVE_KEY = 'taxCalcAutoSaveSubCards';
   const SELECTOR_MEMORY_KEY = 'taxCalcSelectorMemoryV2';
   const QUEUE_KEY = 'TAX_CALC_AUTOPILOT_QUEUE_V4';
+  const DIAG_LOG_KEY = 'TAX_CALC_DIAGNOSTIC_LOG_V4';
   const LEGACY_QUEUE_KEY = '__TAX_CALC_AUTOPILOT_V3__';
   const DOCK_HOST_ID = 'tax-calc-mv3-shadow-dock-host';
   const UNSAFE_BUTTON_WORDS = /\\b(delete|cancel|back|submit|remove|reset|logout|log out|proceed to e-verify|e-verify|verify return|preview return)\\b/i;
@@ -623,11 +629,165 @@ const CONTENT_SCRIPT_JS = `(() => {
   let stepInFlight = false;
   let autoPilotAbortRequested = false;
   let autoPilotLog = [];
+  let diagnosticLog = [];
   let pendingResumeTimer = null;
   let confirmedEmptySchedulesCount = 0;
   let needsReviewCardKeys = [];
   let lastVerifiedOnScreenCount = 0;
   let lastOracleSummary = { checked: 0, matched: 0, mismatched: 0 };
+  let activeStepOpenedFromSummary = false;
+
+  try {
+    const rawDiag = window.sessionStorage.getItem(DIAG_LOG_KEY);
+    if (rawDiag) {
+      const parsedDiag = JSON.parse(rawDiag);
+      if (Array.isArray(parsedDiag)) diagnosticLog = parsedDiag.slice(-600);
+    }
+  } catch {
+    diagnosticLog = [];
+  }
+
+  function persistDiagnosticLog() {
+    try {
+      window.sessionStorage.setItem(DIAG_LOG_KEY, JSON.stringify(diagnosticLog.slice(-600)));
+    } catch {
+      // Ignore sessionStorage quota or privacy restrictions
+    }
+  }
+
+  function logDiagnostic(category, message, meta) {
+    const entry = {
+      ts: new Date().toISOString(),
+      category: String(category || 'INFO').toUpperCase(),
+      url: String(window.location.href || ''),
+      message: String(message || ''),
+    };
+    if (meta !== undefined) entry.meta = meta;
+    diagnosticLog.push(entry);
+    if (diagnosticLog.length > 600) {
+      diagnosticLog = diagnosticLog.slice(diagnosticLog.length - 600);
+    }
+    persistDiagnosticLog();
+    return entry;
+  }
+
+  function describeElementForLog(el) {
+    if (!el || !el.tagName) return null;
+    const tag = String(el.tagName || '').toLowerCase();
+    const visible = typeof isElementVisible === 'function' ? isElementVisible(el) : el.offsetParent !== null;
+    return {
+      tag,
+      type: tag === 'input' ? String(el.type || 'text').toLowerCase() : '',
+      id: String(el.getAttribute('id') || ''),
+      name: String(el.getAttribute('name') || ''),
+      formcontrolname: String(el.getAttribute('formcontrolname') || ''),
+      placeholder: String(el.getAttribute('placeholder') || ''),
+      readOnly: Boolean(el.readOnly || el.disabled),
+      visible,
+      valuePreview: tag === 'input' ? String(el.value || '').slice(0, 64) : '',
+    };
+  }
+
+  function buildPayloadSummaryForLog(payload) {
+    if (!payload) return null;
+    const s = payload.schedules || {};
+    const activeKeys = Object.keys(s).filter((k) => Boolean(s[k] && s[k].active));
+    const directives = Array.isArray(payload.scheduleDirectives)
+      ? payload.scheduleDirectives.map((d) => ({
+          scheduleKey: d.scheduleKey,
+          itdScheduleName: d.itdScheduleName,
+          mode: d.mode,
+        }))
+      : [];
+    return {
+      profileName: payload.profileName || '',
+      itrForm: payload.itrForm || '',
+      formCode: payload.formCode || '',
+      regime: payload.regime || '',
+      optingOutNewRegime: payload.optingOutNewRegime || '',
+      activeScheduleCount: payload.activeScheduleCount || 0,
+      activeScheduleKeys: activeKeys,
+      scheduleDirectives: directives,
+    };
+  }
+
+  function buildCurrentDomSnapshotForLog() {
+    const scope = typeof getScheduleRoot === 'function' ? getScheduleRoot() : document;
+    const inputs = Array.from(scope.querySelectorAll('input, select, textarea, mat-select'))
+      .filter((el) => !isInBreadcrumbOrHud(el))
+      .slice(0, 200)
+      .map((el) => describeElementForLog(el))
+      .filter(Boolean);
+    const buttons = Array.from(scope.querySelectorAll('button, a, [role="button"], mat-expansion-panel-header'))
+      .filter((el) => !isInBreadcrumbOrHud(el) && isElementVisible(el))
+      .slice(0, 120)
+      .map((el) => ({
+        tag: String(el.tagName || '').toLowerCase(),
+        id: String(el.getAttribute('id') || ''),
+        text: getNormalizedLabel(el).slice(0, 80),
+        ariaExpanded: el.getAttribute('aria-expanded') || '',
+        disabled: Boolean(el.disabled || el.getAttribute('aria-disabled') === 'true'),
+      }));
+    return { visibleInputCount: inputs.filter((i) => i.visible).length, inputs, buttons };
+  }
+
+  function buildDiagnosticReportText() {
+    const routeKey = findActiveScheduleKeyFromRoute();
+    const onSummary = isOnReturnSummary();
+    const qState = readQueueState();
+    const report = {
+      version: 'TAX CALC. AUTO-PILOT V4.0.6',
+      exportedAt: new Date().toISOString(),
+      url: String(window.location.href || ''),
+      detectedRouteKey: routeKey || 'unknown',
+      isReturnSummary: onSummary,
+      hasChildScheduleIndicators: hasChildScheduleDomIndicators(),
+      autoSaveSubCards,
+      confirmedEmptySchedules: confirmedEmptySchedulesCount,
+      needsReviewCardKeys,
+      lastVerifiedOnScreenCount,
+      lastOracleSummary,
+      payloadSummary: buildPayloadSummaryForLog(activePayload),
+      queueState: qState,
+      currentDomSnapshot: buildCurrentDomSnapshotForLog(),
+      diagnosticTrace: diagnosticLog,
+    };
+    const lines = [
+      '====================================================================',
+      'TAX CALC. AUTO-PILOT V4.0.6 — DIAGNOSTIC LOG REPORT',
+      'Exported At: ' + report.exportedAt,
+      'URL: ' + report.url,
+      'Detected State: ' + (onSummary ? 'RETURN SUMMARY' : 'CHILD SCHEDULE (' + (routeKey || 'unknown') + ')'),
+      'Queue Step: ' + (qState ? (qState.stepIdx + 1) + '/' + (qState.queue ? qState.queue.length : 0) + ' running=' + qState.isRunning : 'NONE'),
+      'Log Entries: ' + diagnosticLog.length,
+      '====================================================================',
+      '',
+      JSON.stringify(report, null, 2),
+    ];
+    return lines.join(String.fromCharCode(10));
+  }
+
+  function downloadDiagnosticLog() {
+    const ts = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-');
+    const fileName = 'taxcalc-itd-autofill-log-' + ts + '.txt';
+    logDiagnostic('EXPORT', 'User downloaded diagnostic log', { fileName, entryCount: diagnosticLog.length });
+    const text = buildDiagnosticReportText();
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.style.display = 'none';
+    (document.body || document.documentElement).appendChild(a);
+    a.click();
+    setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 250);
+    lastSummaryBanner = 'DOWNLOADED DIAGNOSTIC LOG (' + diagnosticLog.length + ' EVENTS).';
+    renderShadowDock();
+    return { ok: true, fileName, count: diagnosticLog.length, summary: lastSummaryBanner };
+  }
 
   const READONLY_FORMULA_SUFFIXES = [
     'NetSalary',
@@ -740,8 +900,19 @@ const CONTENT_SCRIPT_JS = `(() => {
         );
       }) || null;
     }
-    if (!gateBtn) return null;
+    if (!gateBtn) {
+      logDiagnostic('GATE_MISS', 'No gate button found for ' + (gateDomId || 'generic'), {
+        gateDomId: gateDomId || '',
+        routeKey: findActiveScheduleKeyFromRoute() || 'unknown',
+      });
+      return null;
+    }
 
+    logDiagnostic('GATE_CLICK', 'Clicking gate button: ' + (getNormalizedLabel(gateBtn) || gateDomId || gateBtn.tagName), {
+      gateDomId: gateDomId || '',
+      button: describeElementForLog(gateBtn),
+      buttonText: getNormalizedLabel(gateBtn).slice(0, 80),
+    });
     if (typeof dispatchFullClick === 'function') dispatchFullClick(gateBtn);
     else gateBtn.click();
 
@@ -918,6 +1089,13 @@ const CONTENT_SCRIPT_JS = `(() => {
       statusMsg = 'DETECTED ' + label + ' -> ZEROED ' + zeroFilled + ' -> CLICKED ' + btnInfo.label.toUpperCase();
     }
     if (typeof pushTelemetry === 'function') pushTelemetry(statusMsg);
+    logDiagnostic('EMPTY_SCHEDULE', statusMsg, {
+      scheduleKey: dir && dir.scheduleKey,
+      zeroFilled,
+      confirmFound: Boolean(btnInfo),
+      confirmEnabled: Boolean(btnInfo && btnInfo.enabled),
+      clicked,
+    });
     return { zeroFilled, confirmed: clicked, message: statusMsg };
   }
 
@@ -1698,6 +1876,10 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
     }
     lastSummaryBanner = clean;
+    logDiagnostic('TELEMETRY', clean, {
+      routeKey: typeof findActiveScheduleKeyFromRoute === 'function' ? findActiveScheduleKeyFromRoute() : null,
+      isReturnSummary: typeof isOnReturnSummary === 'function' ? isOnReturnSummary() : false,
+    });
     const q = readQueueState();
     if (q && q.isRunning) {
       q.log = autoPilotLog;
@@ -1880,33 +2062,83 @@ const CONTENT_SCRIPT_JS = `(() => {
     return showBtns.length;
   }
 
-  async function expandAllPanels() {
+  async function waitForAccordionMount(timeoutMs) {
+    const waitMs = typeof timeoutMs === 'number' ? timeoutMs : 400;
+    return new Promise((resolve) => {
+      let sawMutation = false;
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (obs) obs.disconnect();
+        resolve(sawMutation);
+      };
+      let obs = null;
+      try {
+        obs = new MutationObserver(() => {
+          sawMutation = true;
+        });
+        if (document.body) obs.observe(document.body, { childList: true, subtree: true, attributes: true });
+      } catch {
+        obs = null;
+      }
+      setTimeout(finish, waitMs);
+    });
+  }
+
+  async function expandAllPanels(options) {
     if (isSessionEnded()) return;
-    const scope = getScheduleRoot();
+    const opts = options || {};
+    const mode = opts.mode || 'populated';
+    if (mode !== 'populated') {
+      logDiagnostic('ACCORDION_SKIP', 'Skipping Expand All because mode is ' + mode);
+      return;
+    }
+    const scope = opts.scope || getScheduleRoot();
     const isExpandChromeExcluded = (el) =>
       Boolean(el && el.closest('app-header, app-navbar, app-footer, .modal:not(.show), #' + DOCK_HOST_ID));
-    const expandLinks = Array.from(scope.querySelectorAll('a, button, span')).filter((el) => {
-      if (isExpandChromeExcluded(el) || isBlacklistedAction(el) || !isElementVisible(el)) return false;
-      return /^expand\\s+all$/i.test(normalize(el.textContent));
-    });
-    if (expandLinks.length > 0) {
-      for (const el of expandLinks) {
+
+    const findExpandAllButtons = () =>
+      Array.from(scope.querySelectorAll('button, a, [role="button"], span')).filter((el) => {
+        if (isExpandChromeExcluded(el) || isBlacklistedAction(el) || !isElementVisible(el)) return false;
+        return getNormalizedLabel(el) === 'expand all';
+      });
+
+    const expandBtns = findExpandAllButtons();
+    if (expandBtns.length > 0) {
+      for (const el of expandBtns) {
         if (isSessionEnded() || autoPilotAbortRequested) return;
+        logDiagnostic('ACCORDION_CLICK', 'Clicking Expand All button', {
+          tag: String(el.tagName || '').toLowerCase(),
+          id: String(el.getAttribute('id') || ''),
+          text: getNormalizedLabel(el),
+        });
         dispatchFullClick(el);
-        await sleep(100);
+        await sleep(80);
       }
-      await sleep(500);
+      const mutated = await waitForAccordionMount(400);
+      logDiagnostic('ACCORDION_WAIT', 'Waited 400ms after Expand All via MutationObserver', { mutated, clicked: expandBtns.length });
     }
-    await clickShowDetailsButtons(scope, 550);
+
+    await clickShowDetailsButtons(scope, 400);
+
     const headers = Array.from(
-      scope.querySelectorAll('mat-expansion-panel:not(.mat-expanded) mat-expansion-panel-header, [aria-expanded="false"]'),
+      scope.querySelectorAll('[aria-expanded="false"], mat-expansion-panel:not(.mat-expanded) mat-expansion-panel-header'),
     ).filter((h) => !isExpandChromeExcluded(h) && !isBlacklistedAction(h) && isElementVisible(h));
-    for (const h of headers) {
-      if (isSessionEnded() || autoPilotAbortRequested) return;
-      h.click();
-      await sleep(100);
+    if (headers.length > 0) {
+      for (const h of headers) {
+        if (isSessionEnded() || autoPilotAbortRequested) return;
+        logDiagnostic('ACCORDION_CLICK', 'Expanding collapsed header: ' + getNormalizedLabel(h).slice(0, 80), {
+          tag: String(h.tagName || '').toLowerCase(),
+          id: String(h.getAttribute('id') || ''),
+          ariaExpanded: h.getAttribute('aria-expanded') || '',
+        });
+        dispatchFullClick(h);
+        await sleep(80);
+      }
+      const mutatedHeaders = await waitForAccordionMount(400);
+      logDiagnostic('ACCORDION_WAIT', 'Waited 400ms after expanding collapsed headers', { mutated: mutatedHeaders, clicked: headers.length });
     }
-    if (headers.length > 0) await sleep(500);
   }
 
   function tryAutoConfirmSafeDialog() {
@@ -2003,6 +2235,24 @@ const CONTENT_SCRIPT_JS = `(() => {
     return false;
   }
 
+  function inferScheduleKeyFromHeadings() {
+    const headings = Array.from(document.querySelectorAll('h1, h2, h3, .page-title'));
+    for (const h of headings) {
+      if (isInBreadcrumbOrHud(h) || !isElementVisible(h)) continue;
+      const txt = getNormalizedLabel(h);
+      if (!txt) continue;
+      if (txt.includes('schedule other sources') || txt.includes('other sources')) return 'otherSources';
+      if (txt.includes('schedule vda') || txt.includes('schedule 112a') || txt.includes('schedule cg') || txt.includes('capital gain')) return 'capitalGains';
+      if (txt.includes('schedule hp') || txt.includes('house property')) return 'houseProperty';
+      if (txt.includes('schedule s') || txt.includes('income from salary')) return 'salary';
+      if (txt.includes('manufacturing') || txt.includes('trading') || txt.includes('schedule bp') || txt.includes('part a p & l') || txt.includes('part a - p&l')) return 'business';
+      if (txt.includes('schedule 80') || txt.includes('schedule vi-a') || txt.includes('chapter vi-a')) return 'deductionsVIA';
+      if (txt.includes('tax paid') || txt.includes('taxes paid') || txt.includes('schedule it')) return 'taxesPaid';
+      if (txt.includes('personal information') || txt.includes('part a - gen') || txt.includes('part a-gen')) return 'regime';
+    }
+    return null;
+  }
+
   function findActiveScheduleKeyFromRoute() {
     if (hasChildScheduleDomIndicators()) {
       const hrefChild = String(window.location.href || '').toLowerCase();
@@ -2015,7 +2265,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       if (hrefChild.includes('schedule112a') || hrefChild.includes('schedulevda')) return 'capitalGains';
       if (hrefChild.includes('schedule80')) return 'deductionsVIA';
       if (hrefChild.includes('scheduletds') || hrefChild.includes('scheduleit') || hrefChild.includes('scheduletcs')) return 'taxesPaid';
-      return null;
+      return inferScheduleKeyFromHeadings();
     }
     const href = String(window.location.href || '').toLowerCase();
     if (href.includes('fo-schedules-summary') || detectReturnSummaryDom()) return 'summary';
@@ -2028,7 +2278,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     if (href.includes('schedule112a') || href.includes('schedulevda')) return 'capitalGains';
     if (href.includes('schedule80')) return 'deductionsVIA';
     if (href.includes('scheduletds') || href.includes('scheduleit') || href.includes('scheduletcs')) return 'taxesPaid';
-    return null;
+    return inferScheduleKeyFromHeadings();
   }
 
   function isOnReturnSummary() {
@@ -2187,14 +2437,25 @@ const CONTENT_SCRIPT_JS = `(() => {
 
   async function clickReturnSummaryTile(keywords, label, waitUnlockMs, excludePatterns) {
     if (isSessionEnded()) return false;
-    if (!isOnReturnSummary()) return false;
+    if (!isOnReturnSummary()) {
+      logDiagnostic('TILE_GUARD', 'Refused tile click while inside child schedule: ' + String(label || 'SCHEDULE'), {
+        activeRouteKey: findActiveScheduleKeyFromRoute() || 'unknown',
+      });
+      return false;
+    }
     const info = waitUnlockMs
       ? await waitForUnlockedReturnSummaryTile(keywords, label, waitUnlockMs, excludePatterns)
       : inspectReturnSummaryTile(keywords, excludePatterns);
     if (!info.exists || !info.enabled || !info.el) {
+      logDiagnostic('TILE_SKIP', 'Tile not present/enabled on Return Summary: ' + String(label || 'SCHEDULE'), {
+        exists: info.exists,
+        enabled: info.enabled,
+        confirmed: info.confirmed,
+      });
       pushTelemetry('SKIPPED ' + String(label || 'SCHEDULE').toUpperCase() + ' (TILE NOT PRESENT ON SUMMARY)');
       return false;
     }
+    logDiagnostic('TILE_CLICK', 'Opening Return Summary tile: ' + String(label || 'SCHEDULE'), { text: info.text.slice(0, 80) });
     dispatchFullClick(info.el);
     await waitForScheduleReady(4500);
     if (isSessionEnded()) return false;
@@ -2225,17 +2486,29 @@ const CONTENT_SCRIPT_JS = `(() => {
     const root = scope || document.querySelector(SCHEDULE_ROOT_SELECTORS) || document;
     const btnInfo = findBottomPrimaryConfirmButton(root);
     if (!btnInfo) {
+      logDiagnostic('CONFIRM_SKIP', 'Confirm / Save button not found on screen', {
+        routeKey: findActiveScheduleKeyFromRoute() || 'unknown',
+      });
       pushTelemetry('BLOCKED: CONFIRM / SAVE BUTTON NOT FOUND');
       return false;
     }
     if (!btnInfo.enabled) {
+      logDiagnostic('CONFIRM_SKIP', 'Confirm / Save button disabled: ' + btnInfo.label, {
+        button: describeElementForLog(btnInfo.el),
+      });
       pushTelemetry('BLOCKED: ' + btnInfo.label.toUpperCase() + ' BUTTON DISABLED');
       return false;
     }
     if (!autoSaveSubCards) {
+      logDiagnostic('CONFIRM_SKIP', 'AUTO-SAVE is OFF — did not click ' + btnInfo.label, {
+        button: describeElementForLog(btnInfo.el),
+      });
       pushTelemetry('BLOCKED: AUTO-SAVE OFF (' + btnInfo.label.toUpperCase() + ' NOT CLICKED)');
       return false;
     }
+    logDiagnostic('CONFIRM_CLICK', 'Clicking bottom primary button: ' + btnInfo.label, {
+      button: describeElementForLog(btnInfo.el),
+    });
     const preHash = String(window.location.hash || '');
     const clicked = await clickVisibleButtonWithScroll(btnInfo.el, 600);
     if (!clicked) {
@@ -2248,11 +2521,18 @@ const CONTENT_SCRIPT_JS = `(() => {
       if (isSessionEnded()) return false;
       tryAutoConfirmSafeDialog();
       if (isOnReturnSummary() || String(window.location.hash || '') !== preHash) {
+        logDiagnostic('CONFIRM_DONE', 'Navigated after Confirm click', {
+          returnedToSummary: isOnReturnSummary(),
+          nextRouteKey: findActiveScheduleKeyFromRoute() || 'unknown',
+        });
         await waitForPortalIdle(2500);
         return true;
       }
       await sleep(200);
     }
+    logDiagnostic('CONFIRM_WAIT', 'Remained on schedule after Confirm click', {
+      routeKey: findActiveScheduleKeyFromRoute() || 'unknown',
+    });
     return true;
   }
 
@@ -2500,11 +2780,17 @@ const CONTENT_SCRIPT_JS = `(() => {
     const s = (payload && payload.schedules) || {};
     let totalFilled = 0;
 
+    logDiagnostic('SCHEDULE_FILL_START', 'Starting fillCurrentScheduleWithSubCards for ' + effectiveKey, {
+      scheduleKey: effectiveKey,
+      autoSave: Boolean(autoSave),
+      confirmAfter: Boolean(confirmAfter),
+      isReturnSummary: isOnReturnSummary(),
+    });
     await waitForScheduleReady(4500);
     if (isSessionEnded() || autoPilotAbortRequested) return { ok: false, verifiedCount: 0, summary: lastSummaryBanner };
 
-    // Step A: Expand All + collapsed mat-expansion-panel headers
-    await expandAllPanels();
+    // Step A: Expand All + collapsed accordion headers (400ms MutationObserver wait)
+    await expandAllPanels({ mode: 'populated' });
     if (isSessionEnded() || autoPilotAbortRequested) return { ok: false, verifiedCount: 0, summary: lastSummaryBanner };
 
     // Step B: On ITR-3 Part A - General, unlock Audit Information & Nature of Business FIRST
@@ -5034,7 +5320,10 @@ const CONTENT_SCRIPT_JS = `(() => {
     }
 
     // Always navigate ONLY through real Angular UI clicks from Return Summary
-    if (isOnReturnSummary()) {
+    const onSummaryNow = isOnReturnSummary();
+    const activeRouteBeforeStep = findActiveScheduleKeyFromRoute();
+    if (onSummaryNow) {
+      activeStepOpenedFromSummary = false;
       if (attemptedList.includes(stepCardKey)) {
         if (!needsReviewCardKeys.includes(stepCardKey)) needsReviewCardKeys.push(stepCardKey);
         pushTelemetry('NEEDS REVIEW: ' + String(step.label || stepCardKey).toUpperCase() + ' (ALREADY ATTEMPTED)');
@@ -5043,7 +5332,15 @@ const CONTENT_SCRIPT_JS = `(() => {
       const waitMs = String(step.kind || '').startsWith('waterfall-') ? 4500 : 0;
       const openedTile = await clickReturnSummaryTile(step.tileKeywords || [], step.label, waitMs, step.excludeKeywords);
       if (!openedTile) return 0;
+      activeStepOpenedFromSummary = true;
       markAttempted(stepCardKey);
+    } else if (!activeStepOpenedFromSummary && activeRouteBeforeStep && step.scheduleKey && step.scheduleKey !== activeRouteBeforeStep) {
+      logDiagnostic('STEP_SKIP_CHILD', 'Skipped unrelated step while inside child schedule ' + activeRouteBeforeStep, {
+        stepId: step.id,
+        stepScheduleKey: step.scheduleKey,
+        activeRouteKey: activeRouteBeforeStep,
+      });
+      return -1;
     }
 
     if (isSessionEnded() || autoPilotAbortRequested) return 0;
@@ -5289,12 +5586,25 @@ const CONTENT_SCRIPT_JS = `(() => {
         finishedSummary: '',
       };
       writeQueueState(q);
-      pushTelemetry('STARTING AUTO-PILOT V4.0.5 (' + steps.length + ' STEPS)...');
+      logDiagnostic('AUTOPILOT_START', 'Starting Auto-Pilot V4.0.6 queue', {
+        stepCount: steps.length,
+        isReturnSummary: isOnReturnSummary(),
+        detectedRouteKey: findActiveScheduleKeyFromRoute() || 'unknown',
+        payloadSummary: buildPayloadSummaryForLog(payload),
+        stepList: steps.map((st) => ({ id: st.id, scheduleKey: st.scheduleKey, kind: st.kind, mode: st.mode })),
+      });
+      pushTelemetry('STARTING AUTO-PILOT V4.0.6 (' + steps.length + ' STEPS)...');
     } else {
       autoPilotLog = Array.isArray(q.log) ? q.log : [];
       if (typeof q.confirmedEmptySchedules === 'number') {
         confirmedEmptySchedulesCount = q.confirmedEmptySchedules;
       }
+      logDiagnostic('AUTOPILOT_RESUME', 'Resuming Auto-Pilot V4.0.6 queue', {
+        stepIdx: q.stepIdx,
+        totalSteps: q.queue.length,
+        isReturnSummary: isOnReturnSummary(),
+        detectedRouteKey: findActiveScheduleKeyFromRoute() || 'unknown',
+      });
     }
 
     stepInFlight = true;
@@ -5302,16 +5612,98 @@ const CONTENT_SCRIPT_JS = `(() => {
     try {
       while (q && q.isRunning && q.stepIdx < q.queue.length && !autoPilotAbortRequested) {
         if (checkPortalSecurityAbort()) break;
+        const onSummaryLoop = isOnReturnSummary();
+        const activeRouteLoop = findActiveScheduleKeyFromRoute();
+
+        if (!onSummaryLoop) {
+          // Inside a child schedule: execute ONLY the steps belonging to this active schedule, then pause for Return Summary
+          if (activeRouteLoop && activeRouteLoop !== 'summary') {
+            const matchingIndices = [];
+            for (let idx = q.stepIdx; idx < q.queue.length; idx++) {
+              const cand = q.queue[idx];
+              if (cand && cand.scheduleKey === activeRouteLoop && cand.kind !== 'finish') {
+                matchingIndices.push(idx);
+              }
+            }
+            if (matchingIndices.length === 0) {
+              logDiagnostic('WAIT_FOR_SUMMARY', 'No remaining steps for active child schedule ' + activeRouteLoop + '; pausing queue until Return Summary loads', {
+                activeRouteKey: activeRouteLoop,
+                nextStepIdx: q.stepIdx,
+                nextStep: q.queue[q.stepIdx] ? q.queue[q.stepIdx].id : null,
+              });
+              pushTelemetry('PAUSED ON ' + activeRouteLoop.toUpperCase() + ' — WAITING FOR RETURN SUMMARY...');
+              break;
+            }
+            let localFilled = 0;
+            let didConfirmStep = false;
+            const remainingQueue = [];
+            const matchingSet = new Set(matchingIndices);
+            for (const mIdx of matchingIndices) {
+              if (autoPilotAbortRequested || checkPortalSecurityAbort()) break;
+              const childStep = q.queue[mIdx];
+              pushTelemetry('[ACTIVE ' + activeRouteLoop.toUpperCase() + '] ' + childStep.label.toUpperCase() + '...');
+              activeStepOpenedFromSummary = true;
+              const childCount = await executeSingleAutoPilotStep(childStep, payload);
+              activeStepOpenedFromSummary = false;
+              if (childCount > 0) localFilled += childCount;
+              if (childStep.kind === 'confirm') didConfirmStep = true;
+            }
+            // If no explicit confirm step ran for this active child schedule, ensure accordions already ran and click confirm once
+            if (!didConfirmStep && autoSaveSubCards && !isOnReturnSummary() && !autoPilotAbortRequested) {
+              await clickScheduleConfirmButton(getScheduleRoot());
+            }
+            for (let idx = 0; idx < q.queue.length; idx++) {
+              if (!matchingSet.has(idx) || idx < q.stepIdx) {
+                remainingQueue.push(q.queue[idx]);
+              }
+            }
+            q.queue = remainingQueue;
+            q.steps = remainingQueue;
+            q.fieldsFilled = Number(q.fieldsFilled || 0) + localFilled;
+            if (!q.schedulesDone.includes(activeRouteLoop)) q.schedulesDone.push(activeRouteLoop);
+            q.updatedAt = Date.now();
+            writeQueueState(q);
+            // Wait up to 3500ms for Angular to navigate back to Return Summary before advancing to any summary tile step
+            const waitBackStart = Date.now();
+            while (Date.now() - waitBackStart < 3500 && !autoPilotAbortRequested) {
+              if (isSessionEnded()) break;
+              if (isOnReturnSummary()) break;
+              await sleep(250);
+            }
+            if (!isOnReturnSummary()) {
+              logDiagnostic('WAIT_FOR_SUMMARY', 'Filled & confirmed ' + activeRouteLoop + '; paused waiting for Return Summary navigation', {
+                activeRouteKey: activeRouteLoop,
+                localFilled,
+              });
+              pushTelemetry('FILLED ' + activeRouteLoop.toUpperCase() + ' (' + localFilled + ') — WAITING FOR RETURN SUMMARY...');
+              break;
+            }
+            continue;
+          } else {
+            logDiagnostic('WAIT_FOR_SUMMARY', 'Inside unrecognized child schedule; pausing queue rather than racing through Summary tile steps', {
+              stepIdx: q.stepIdx,
+              url: String(window.location.href || ''),
+            });
+            pushTelemetry('ON CHILD SCHEDULE — WAITING FOR RETURN SUMMARY TO CONTINUE...');
+            break;
+          }
+        }
+
         const step = q.queue[q.stepIdx];
         pushTelemetry('[STEP ' + (q.stepIdx + 1) + '/' + q.queue.length + '] ' + step.label.toUpperCase() + '...');
         const filledCount = await executeSingleAutoPilotStep(step, payload);
+        activeStepOpenedFromSummary = false;
         if (autoPilotAbortRequested || checkPortalSecurityAbort()) break;
+        if (filledCount === -1) {
+          logDiagnostic('WAIT_FOR_SUMMARY', 'Step returned -1 (child schedule active); pausing queue', { stepId: step.id });
+          break;
+        }
         const latest = readQueueState();
         if (latest) {
           q.attemptedCardKeys = Array.isArray(latest.attemptedCardKeys) ? latest.attemptedCardKeys : q.attemptedCardKeys;
           q.confirmedEmptySchedules = Math.max(Number(latest.confirmedEmptySchedules || 0), confirmedEmptySchedulesCount);
         }
-        q.fieldsFilled = Number(q.fieldsFilled || 0) + Number(filledCount || 0);
+        q.fieldsFilled = Number(q.fieldsFilled || 0) + Math.max(0, Number(filledCount || 0));
         if (step.scheduleKey && step.scheduleKey !== 'summary' && !q.schedulesDone.includes(step.scheduleKey)) {
           q.schedulesDone.push(step.scheduleKey);
         }
@@ -5338,8 +5730,9 @@ const CONTENT_SCRIPT_JS = `(() => {
         pushTelemetry(doneSummary);
         return { ok: true, running: false, summary: doneSummary };
       }
-      return { ok: true, running: false, summary: lastSummaryBanner };
+      return { ok: true, running: Boolean(q && q.isRunning), summary: lastSummaryBanner };
     } finally {
+      activeStepOpenedFromSummary = false;
       stepInFlight = false;
       isStepExecuting = false;
     }
@@ -5354,9 +5747,15 @@ const CONTENT_SCRIPT_JS = `(() => {
     const nextRouteKey = findActiveScheduleKeyFromRoute();
     const changed = nextRouteKey !== lastObservedRouteKey;
     lastObservedRouteKey = nextRouteKey;
+    if (changed) {
+      logDiagnostic('ROUTE_CHANGE', 'Detected route context: ' + (nextRouteKey || 'unknown'), {
+        routeKey: nextRouteKey || 'unknown',
+        isReturnSummary: isOnReturnSummary(),
+      });
+    }
     if (changed && activePayload && !stepInFlight && !isStepExecuting) {
       if (nextRouteKey === 'summary') {
-        lastSummaryBanner = 'ON RETURN SUMMARY · READY V4.0.5 — CLICK AUTO-FILL ACTIVE SCHEDULES.';
+        lastSummaryBanner = 'ON RETURN SUMMARY · READY V4.0.6 — CLICK AUTO-FILL ACTIVE SCHEDULES.';
       }
       renderShadowDock();
     }
@@ -5496,7 +5895,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     hdr.className = 'hdr';
     const title = document.createElement('div');
     title.className = 'brand';
-    title.textContent = 'TAX CALC. AUTO-PILOT V4.0.5';
+    title.textContent = 'TAX CALC. AUTO-PILOT V4.0.6';
     const hdrBtns = document.createElement('div');
     hdrBtns.className = 'hdr-btns';
     const minBtn = document.createElement('button');
@@ -5643,10 +6042,19 @@ const CONTENT_SCRIPT_JS = `(() => {
         lastSummaryBanner = 'REVERTED LAST AUTOFILL CLEANLY.';
         renderShadowDock();
       });
+      const dlLogBtn = document.createElement('button');
+      dlLogBtn.type = 'button';
+      dlLogBtn.className = 'sec';
+      dlLogBtn.style.gridColumn = 'span 2';
+      dlLogBtn.textContent = 'DOWNLOAD LOG (' + diagnosticLog.length + ')';
+      dlLogBtn.addEventListener('click', () => {
+        downloadDiagnosticLog();
+      });
       actions.appendChild(fillBtn);
       actions.appendChild(autoSaveBtn);
       actions.appendChild(dryBtn);
       actions.appendChild(undoBtn);
+      actions.appendChild(dlLogBtn);
       body.appendChild(actions);
 
       if (armedTapField) {
@@ -5729,6 +6137,18 @@ const CONTENT_SCRIPT_JS = `(() => {
     fieldStatusMap = {};
     const specs = buildFieldSpecs(payload);
     const hasNamedSchedules = document.querySelector('[data-itd-schedule]') !== null;
+
+    if (!isOnReturnSummary()) {
+      await expandAllPanels({ mode: 'populated' });
+    }
+    const scannedInputs = Array.from(document.querySelectorAll('input')).filter((el) => !isInBreadcrumbOrHud(el));
+    logDiagnostic('INPUT_SCAN', 'Scanned ' + scannedInputs.length + ' DOM inputs (dryRun=' + Boolean(dryRun) + ')', {
+      routeKey: findActiveScheduleKeyFromRoute() || 'unknown',
+      isReturnSummary: isOnReturnSummary(),
+      dryRun: Boolean(dryRun),
+      payloadSummary: buildPayloadSummaryForLog(payload),
+      inputs: scannedInputs.slice(0, 150).map((el) => describeElementForLog(el)),
+    });
 
     let verifiedOnScreen = 0;
     let queuedOtherScreens = 0;
@@ -5892,6 +6312,16 @@ const CONTENT_SCRIPT_JS = `(() => {
       await sleep(80);
       const readbackNum = parseNormalizedIntegerReadback(input.value);
       const signPreserved = targetNum < 0 ? readbackNum === targetNum : String(readbackNum) === targetStr;
+      logDiagnostic('WRITE_RESULT', spec.id + ' write ' + targetStr + ' -> readback ' + String(input.value), {
+        specId: spec.id,
+        schedule: spec.sch,
+        targetValue: targetStr,
+        prevValue: prevRaw,
+        readbackRaw: String(input.value || ''),
+        readbackNum,
+        matched: Boolean(input.value.trim() !== '' && signPreserved),
+        element: describeElementForLog(input),
+      });
       if (input.value.trim() !== '' && signPreserved) {
         const badgeText = isPrefillUpdate
           ? 'UPDATED PREFILL: ' + formatINR(prevNum) + ' -> ' + formatINR(targetStr)
@@ -6002,6 +6432,11 @@ const CONTENT_SCRIPT_JS = `(() => {
       sendResponse({ ok: true, summary: lastSummaryBanner });
       return;
     }
+    if (msg.type === 'TAX_CALC_DOWNLOAD_LOG') {
+      const res = downloadDiagnosticLog();
+      sendResponse(res);
+      return;
+    }
     if (msg.type === 'TAX_CALC_AUTOPILOT' || msg.type === 'TAX_CALC_AUTOPILOT_START') {
       if (!verifyPayload(msg.payload)) {
         sendResponse({ ok: false, running: false, error: 'PAYLOAD SIGNATURE OR CHECKSUM INVALID.' });
@@ -6045,7 +6480,7 @@ const CONTENT_SCRIPT_JS = `(() => {
           if (typeof q.confirmedEmptySchedules === 'number') {
             confirmedEmptySchedulesCount = q.confirmedEmptySchedules;
           }
-          lastSummaryBanner = 'RESUMING AUTO-PILOT V4.0.5 (' + (q.stepIdx + 1) + '/' + q.queue.length + ')...';
+          lastSummaryBanner = 'RESUMING AUTO-PILOT V4.0.6 (' + (q.stepIdx + 1) + '/' + q.queue.length + ')...';
           renderShadowDock();
           clearPendingTimer();
           pendingResumeTimer = setTimeout(() => {
@@ -6056,8 +6491,8 @@ const CONTENT_SCRIPT_JS = `(() => {
           lastObservedRouteKey = findActiveScheduleKeyFromRoute();
           lastSummaryBanner =
             lastObservedRouteKey === 'summary'
-              ? 'ON RETURN SUMMARY · READY V4.0.5 — CLICK AUTO-FILL ACTIVE SCHEDULES.'
-              : 'READY V4.0.5 — CLICK AUTO-FILL ACTIVE SCHEDULES ON RETURN SUMMARY.';
+              ? 'ON RETURN SUMMARY · READY V4.0.6 — CLICK AUTO-FILL ACTIVE SCHEDULES.'
+              : 'READY V4.0.6 — CLICK AUTO-FILL ACTIVE SCHEDULES ON RETURN SUMMARY.';
           renderShadowDock();
         }
       }
@@ -6078,8 +6513,8 @@ const CONTENT_SCRIPT_JS = `(() => {
           dockAlertAmber = false;
           lastSummaryBanner =
             lastObservedRouteKey === 'summary'
-              ? 'ON RETURN SUMMARY · PAYLOAD SYNCED (V4.0.5).'
-              : 'PAYLOAD SYNCED LIVE (V4.0.5) — READY.';
+              ? 'ON RETURN SUMMARY · PAYLOAD SYNCED (V4.0.6).'
+              : 'PAYLOAD SYNCED LIVE (V4.0.6) — READY.';
           renderShadowDock();
         }
       });
@@ -6089,7 +6524,7 @@ const CONTENT_SCRIPT_JS = `(() => {
 `;
 
 const README_INSTALL_TXT = `====================================================================
-TAX CALC. — PORTAL AUTOFILL BRIDGE V4.0.5 (CHROME / EDGE MANIFEST V3)
+TAX CALC. — PORTAL AUTOFILL BRIDGE V4.0.6 (CHROME / EDGE MANIFEST V3)
 Tax Year 2026-27 (Income Tax Act, 2025)
 100% Local · Zero Network Requests · Zero Telemetry
 ====================================================================
@@ -6110,7 +6545,17 @@ Tax Year 2026-27 (Income Tax Act, 2025)
      manifest.json.
    - Pin "TAX CALC. Portal Autofill Bridge" to your browser toolbar.
 
-WHAT'S NEW IN V4.0.5 (ALL-ITR 1/2/3/4 PRODUCTION AUTO-PILOT):
+WHAT'S NEW IN V4.0.6 (ALL-ITR 1/2/3/4 PRODUCTION AUTO-PILOT):
+- DOWNLOADABLE DIAGNOSTIC LOG (TAX_CALC_DIAGNOSTIC_LOG_V4): Persistent
+  timestamped telemetry buffer capturing URL/route state, scanned DOM inputs,
+  accordion/gate clicks, writes + readbacks, Confirm/Save outcomes, queue state,
+  and full payload summary with DOWNLOAD LOG buttons in both HUD and popup.
+- AUTO-EXPAND COLLAPSED ACCORDIONS: Clicks Expand All or collapsed
+  [aria-expanded="false"] headers on populated schedule pages and waits 400ms
+  via MutationObserver before running clickGateAndWait() and filling inputs.
+- CHILD-SCHEDULE-SAFE STEP RUNNER: While inside a child schedule (not Return
+  Summary), executes only steps belonging to the detected active schedule,
+  clicks Confirm, and waits for Return Summary before advancing the queue.
 - ZERO-ESCAPE LABEL NORMALIZATION: Uses innerText collapsing + split/join
   whitespace normalization safe inside emitted ES2020 content.js.
 - ANGULAR SPA AUTO-RESUME: 500ms debounced MutationObserver + popstate +

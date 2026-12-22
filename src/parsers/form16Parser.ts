@@ -46,7 +46,10 @@ export function reconstructLinesFromPdfItems(items: PdfTextItem[]): Reconstructe
 }
 
 function parseIndianNumberToken(raw: string): number | null {
-  const sanitized = raw.replace(/[₹,\s]/g, '').replace(/^\((.+)\)$/, '-$1');
+  const sanitized = raw
+    .replace(/^(?:rs\.?|inr)\s*/i, '')
+    .replace(/[₹,\s]/g, '')
+    .replace(/^\((.+)\)$/, '-$1');
   if (!/^-?\d+(\.\d{1,2})?$/.test(sanitized)) return null;
   const num = Math.round(Number(sanitized));
   if (!Number.isFinite(num) || Math.abs(num) > 10_00_00_00_000) return null;
@@ -56,17 +59,19 @@ function parseIndianNumberToken(raw: string): number | null {
 function extractAmountsFromText(text: string): number[] {
   // Ignore plain Nil/NA placeholders early
   if (/\b(?:nil|n\/a|na)\b/i.test(text) && !/\d{2,}/.test(text)) return [];
-  // Match monetary numbers including Indian comma formatting, decimals, and optional parenthesized negatives
-  const matches = text.match(
-    /\(\s*(?:₹\s*)?(?:\d{1,3}(?:,\d{2,3})+|\d{4,10})(?:\.\d{1,2})?\s*\)|(?:₹\s*)?\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\b\d{4,10}(?:\.\d{1,2})?\b/g,
+  // Normalize spaced Indian commas produced by some PDF generators (e.g. "1, 50, 000.00")
+  const normalized = text.replace(/,\s+(?=\d)/g, ',');
+  // Match monetary numbers including Indian comma formatting, decimals, Rs./INR prefixes, and optional parenthesized negatives
+  const matches = normalized.match(
+    /\(\s*(?:₹\s*|rs\.?\s*|inr\s*)?(?:\d{1,3}(?:,\d{2,3})+|\d{4,10})(?:\.\d{1,2})?\s*\)|(?:₹\s*|rs\.?\s*|inr\s*)?\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\b\d{4,10}(?:\.\d{1,2})?\b/gi,
   );
   if (!matches) return [];
   const results: number[] = [];
   for (const m of matches) {
     const val = parseIndianNumberToken(m);
     if (val !== null && val > 0) {
-      // Skip likely calendar years (2020..2030) when isolated without commas/decimals
-      if (!m.includes(',') && !m.includes('.') && val >= 2020 && val <= 2030) continue;
+      // Skip likely calendar years (2020..2030) when isolated without commas/decimals/currency symbol
+      if (!/[₹,.]|rs|inr/i.test(m) && val >= 2020 && val <= 2030) continue;
       results.push(val);
     }
   }
@@ -106,7 +111,12 @@ function findAnchorAmount(
 
 function detectEmployerName(lines: ReconstructedLine[]): string | undefined {
   for (let i = 0; i < lines.length; i++) {
-    if (/name\s+and\s+address\s+of\s+the\s+employer/i.test(lines[i].text)) {
+    const match = lines[i].text.match(/name\s+and\s+address\s+of\s+the\s+employer\s*[:\-]?\s*(.*)$/i);
+    if (match) {
+      const inline = (match[1] || '').trim();
+      if (inline.length > 3 && !/name\s+and\s+address\s+of\s+the\s+employee|pan\s+of|tan\s+of/i.test(inline)) {
+        return inline.slice(0, 64).trim();
+      }
       const nextLine = lines[i + 1]?.text;
       if (nextLine && nextLine.length > 3 && !/name\s+and\s+address\s+of\s+the\s+employee/i.test(nextLine)) {
         const maybeLine2 = lines[i + 2]?.text;
@@ -246,6 +256,7 @@ export function extractForm16FromTextItems(
     /interest\s+on\s+deposits.*senior.*80ttb/i,
   ]);
 
+  // Use 'last' instead of 'max' so dual-column TRACES Part A "Total (Rs.) <Paid> <TaxDeducted>" rows pick TDS, not gross salary.
   const tdsSalary = findAnchorAmount(
     lines,
     [
@@ -253,9 +264,10 @@ export function extractForm16FromTextItems(
       /total\s+tax\s+deducted\s*(?:and|\/)\s*(?:deposited|remitted)/i,
       /amount\s+of\s+tax\s+deducted\s+at\s+source/i,
       /total\s+amount\s+of\s+tax\s+deposited\/remitted/i,
+      /total\s*\(\s*rs\.?\s*\)/i,
       /net\s+tax\s+payable.*tds/i,
     ],
-    'max',
+    'last',
   );
 
   // Avoid double-counting if Form 16 only reported total Sec 10 exemption line

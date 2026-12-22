@@ -292,7 +292,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.ok(paths.includes('tax-calc-itd-autofill/contentScript.js'));
     assert.ok(paths.includes('tax-calc-itd-autofill/README_INSTALL.txt'));
 
-    // Verify Manifest V3 schema, v4.0.1 version & scoped permissions
+    // Verify Manifest V3 schema, v4.0.5 version & scoped permissions
     const manifestEntry = files.find((f) => f.path.endsWith('manifest.json'))!;
     const manifest = JSON.parse(String(manifestEntry.content)) as {
       manifest_version: number;
@@ -302,13 +302,13 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       action: { default_title: string };
     };
     assert.equal(manifest.manifest_version, 3);
-    assert.equal(manifest.version, '4.0.1');
-    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v4.0.1');
+    assert.equal(manifest.version, '4.0.5');
+    assert.equal(manifest.action.default_title, 'TAX CALC. Autofill Bridge v4.0.5');
     assert.deepEqual(manifest.permissions, ['activeTab', 'scripting', 'storage', 'clipboardRead']);
     assert.ok(manifest.host_permissions.includes('https://eportal.incometax.gov.in/*'));
     assert.ok(!manifest.host_permissions.includes('<all_urls>'));
 
-    // Security & v4.0.1 capability checks in extension JS/HTML files
+    // Security & v4.0.5 capability checks in extension JS/HTML files
     const popupHtml = String(files.find((f) => f.path.endsWith('popup.html'))!.content);
     const popupJs = String(files.find((f) => f.path.endsWith('popup.js'))!.content);
     const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
@@ -317,7 +317,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.doesNotThrow(() => new Function(popupJs));
     assert.doesNotThrow(() => new Function(contentJs));
 
-    assert.equal(popupHtml.includes('MV3 AUTO-PILOT V4.0.1'), true);
+    assert.equal(popupHtml.includes('MV3 AUTO-PILOT V4.0.5'), true);
     assert.equal(popupHtml.includes('btn-autopilot'), true);
     assert.equal(popupHtml.includes('fonts.googleapis.com/css2?family=Montserrat'), true);
     assert.equal(popupJs.includes('TAX_CALC_AUTOPILOT_START'), true);
@@ -397,8 +397,8 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(contentJs.includes('visitedPanels'), true);
     assert.equal(contentJs.includes('back to summary'), true);
     assert.equal(contentJs.includes('lib-breadcrumbs'), true);
-    assert.equal(contentJs.includes('TAX CALC. AUTO-PILOT V4.0.1'), true);
-    assert.equal(contentJs.includes('READY V4.0.1'), true);
+    assert.equal(contentJs.includes('TAX CALC. AUTO-PILOT V4.0.5'), true);
+    assert.equal(contentJs.includes('READY V4.0.5'), true);
     // v4.0.1 All-ITR (ITR-1/2/3/4) exact DOM ID, exclude & roll-up chain checks
     const v401Tokens = [
       'detectActiveItrForm',

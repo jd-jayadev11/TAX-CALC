@@ -25,6 +25,7 @@ import { generateSmartAdvisory } from './engine/advisoryEngine';
 import {
   computeGlobalAssetsSummary,
   computeReconciliationReport,
+  ReconciliationRow,
 } from './engine/stage6Engine';
 import { printDocument } from './utils/printDocument';
 import {
@@ -204,6 +205,76 @@ export default function App() {
 
   const handleUpdateReconciliation = (next: ReconciliationSources) => {
     updateActiveTaxState((prev) => ({ ...prev, reconciliation: next }));
+  };
+
+  const handleApplyReconciledValue = (field: ReconciliationRow['key'], value: number) => {
+    const clean = Math.max(0, Math.round(value));
+    updateActiveTaxState((prev) => {
+      if (field === 'grossSalary') {
+        const employers = prev.employers.length > 0 ? prev.employers : [];
+        if (employers.length === 0) return prev;
+        const otherEmployersTotal = employers
+          .slice(1)
+          .reduce(
+            (sum, e) =>
+              sum +
+              e.basicDa +
+              e.hraReceived +
+              e.ltaReceived +
+              e.specialAllowances +
+              e.perquisites +
+              e.profitsInLieu +
+              e.employerNps,
+            0,
+          );
+        const emp0 = employers[0];
+        const emp0NonBasic =
+          emp0.hraReceived +
+          emp0.ltaReceived +
+          emp0.specialAllowances +
+          emp0.perquisites +
+          emp0.profitsInLieu +
+          emp0.employerNps;
+        const nextBasicDa = Math.max(0, clean - otherEmployersTotal - emp0NonBasic);
+        return {
+          ...prev,
+          employers: [{ ...emp0, basicDa: nextBasicDa }, ...employers.slice(1)],
+        };
+      }
+      if (field === 'dividends') {
+        return {
+          ...prev,
+          otherSources: { ...prev.otherSources, dividends: clean },
+        };
+      }
+      if (field === 'interest') {
+        const nextFd = Math.max(0, clean - prev.otherSources.savingsInterest);
+        return {
+          ...prev,
+          otherSources: { ...prev.otherSources, fdRdBondInterest: nextFd },
+        };
+      }
+      if (field === 'stcg111A') {
+        return {
+          ...prev,
+          capitalGains: { ...prev.capitalGains, stcg111A: clean },
+        };
+      }
+      if (field === 'ltcg112A') {
+        return {
+          ...prev,
+          capitalGains: { ...prev.capitalGains, ltcg112A: clean },
+        };
+      }
+      const nextTdsSalary = Math.max(
+        0,
+        clean - prev.taxesPaid.tdsOther - prev.taxesPaid.tcsCollected,
+      );
+      return {
+        ...prev,
+        taxesPaid: { ...prev.taxesPaid, tdsSalary: nextTdsSalary },
+      };
+    });
   };
 
   const handlePrintFamilyPacket = () => {
@@ -865,6 +936,7 @@ export default function App() {
               state={taxState}
               result={result}
               onUpdateReconciliation={handleUpdateReconciliation}
+              onApplyReconciledValue={isReadOnlySandbox ? undefined : handleApplyReconciledValue}
               onNavigateTab={setActiveTab}
             />
           )}

@@ -5,6 +5,7 @@ import {
   NavTabId,
   QuarterlyIncomeMatrix,
   ResidentialStatus,
+  SourceComparisonSnapshot,
   TaxInputState,
 } from '../engine/types';
 
@@ -496,7 +497,7 @@ export function applyImportPreviewToTaxState(
         .filter((r) => r.targetField === field && !r.informationalOnly)
         .reduce((s, r) => s + r.amount, 0);
 
-    const snapshot = {
+    const snapshot: SourceComparisonSnapshot = {
       sourceLabel: preview.detectedBroker || preview.sourceTitle,
       capturedAt: new Date().toISOString(),
       grossSalary:
@@ -525,13 +526,51 @@ export function applyImportPreviewToTaxState(
       caNotes: preview.caNotes,
     };
 
+    const mergeSnapshots = (
+      prev: SourceComparisonSnapshot | undefined,
+      incoming: SourceComparisonSnapshot,
+    ): SourceComparisonSnapshot => {
+      if (!prev || mode !== 'add') return incoming;
+      const mergedNotes = Array.from(new Set([...(prev.caNotes ?? []), ...(incoming.caNotes ?? [])]));
+      const mergedLabel =
+        prev.sourceLabel && !prev.sourceLabel.includes(incoming.sourceLabel)
+          ? `${prev.sourceLabel} + ${incoming.sourceLabel}`
+          : prev.sourceLabel || incoming.sourceLabel;
+      const mergedTan =
+        prev.deductorTan && incoming.deductorTan && prev.deductorTan !== incoming.deductorTan
+          ? `${prev.deductorTan}, ${incoming.deductorTan}`
+          : incoming.deductorTan ?? prev.deductorTan;
+      return {
+        sourceLabel: mergedLabel,
+        capturedAt: incoming.capturedAt,
+        grossSalary: prev.grossSalary + incoming.grossSalary,
+        dividends: prev.dividends + incoming.dividends,
+        interest: prev.interest + incoming.interest,
+        stcg111A: prev.stcg111A + incoming.stcg111A,
+        ltcg112A: prev.ltcg112A + incoming.ltcg112A,
+        tdsTotal: prev.tdsTotal + incoming.tdsTotal,
+        deductorTan: mergedTan,
+        assessmentYear: incoming.assessmentYear ?? prev.assessmentYear,
+        otherLtcg112: (prev.otherLtcg112 ?? 0) + (incoming.otherLtcg112 ?? 0),
+        debtAndOtherStcg: (prev.debtAndOtherStcg ?? 0) + (incoming.debtAndOtherStcg ?? 0),
+        stcl: (prev.stcl ?? 0) + (incoming.stcl ?? 0),
+        ltcl: (prev.ltcl ?? 0) + (incoming.ltcl ?? 0),
+        fnoNetPnl: (prev.fnoNetPnl ?? 0) + (incoming.fnoNetPnl ?? 0),
+        intradayNetPnl: (prev.intradayNetPnl ?? 0) + (incoming.intradayNetPnl ?? 0),
+        sec10Exempt: (prev.sec10Exempt ?? 0) + (incoming.sec10Exempt ?? 0),
+        parsedTradeCount: (prev.parsedTradeCount ?? 0) + (incoming.parsedTradeCount ?? 0) || undefined,
+        skippedRowsCount: (prev.skippedRowsCount ?? 0) + (incoming.skippedRowsCount ?? 0) || undefined,
+        caNotes: mergedNotes.length > 0 ? mergedNotes : undefined,
+      };
+    };
+
     const existingRecon = next.reconciliation ?? {};
     if (preview.source === 'form16') {
-      next.reconciliation = { ...existingRecon, form16: snapshot };
+      next.reconciliation = { ...existingRecon, form16: mergeSnapshots(existingRecon.form16, snapshot) };
     } else if (preview.source === 'ais' || preview.source === 'itr-prefill') {
-      next.reconciliation = { ...existingRecon, ais: snapshot };
+      next.reconciliation = { ...existingRecon, ais: mergeSnapshots(existingRecon.ais, snapshot) };
     } else if (preview.source === 'zerodha' || preview.source === 'universal-broker') {
-      next.reconciliation = { ...existingRecon, broker: snapshot };
+      next.reconciliation = { ...existingRecon, broker: mergeSnapshots(existingRecon.broker, snapshot) };
     }
   }
 

@@ -12,8 +12,23 @@ async function loadXlsx(): Promise<typeof XLSXTypes> {
   return cachedXlsxModule;
 }
 
+const MONTH_NAME_MAP: Record<string, string> = {
+  jan: '01',
+  feb: '02',
+  mar: '03',
+  apr: '04',
+  may: '05',
+  jun: '06',
+  jul: '07',
+  aug: '08',
+  sep: '09',
+  oct: '10',
+  nov: '11',
+  dec: '12',
+};
+
 /**
- * Normalizes Excel serial dates, YYYY-MM-DD, DD-MM-YYYY, or DD/MM/YYYY into YYYY-MM-DD.
+ * Normalizes Excel serial dates, YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY, or DD-MMM-YYYY into YYYY-MM-DD.
  * Inlined here to avoid statically bundling zerodhaParser (and xlsx) into the main chunk.
  */
 function normalizeExcelDate(val: unknown): string | null {
@@ -32,6 +47,13 @@ function normalizeExcelDate(val: unknown): string | null {
     const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
     if (isoMatch) {
       return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+    }
+    const dmyTextMatch = s.match(/^(\d{1,2})[-\s/]([a-zA-Z]{3,9})[-\s/,]+(\d{4})/);
+    if (dmyTextMatch) {
+      const month = MONTH_NAME_MAP[dmyTextMatch[2].slice(0, 3).toLowerCase()];
+      if (month) {
+        return `${dmyTextMatch[3]}-${month}-${dmyTextMatch[1].padStart(2, '0')}`;
+      }
     }
     const dmyMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
     if (dmyMatch) {
@@ -949,18 +971,22 @@ function parseGrowwOrMultiBrokerWorkbook(
     const header = matrix[headerIdx];
 
     if (isDivSheet) {
+      const symbolCol = findCol(header, [/symbol/i, /scrip/i, /stock/i, /company/i]);
       const dateCol = findCol(header, [/date/i]);
-      const amtCol = findCol(header, [/dividend/i, /amount/i]);
-      const tdsCol = findCol(header, [/tds/i]);
+      const grossAmtCol = findCol(header, [/gross\s*dividend/i, /dividend\s*amount/i, /^amount$/i]);
+      const netAmtCol = findCol(header, [/net\s*dividend/i]);
+      const tdsCol = findCol(header, [/tds/i, /tax\s*deducted/i]);
       for (let r = headerIdx + 1; r < matrix.length; r++) {
         const row = matrix[r];
-        const first = String(row[0] ?? '').toLowerCase();
-        if (!first || first.startsWith('total')) continue;
-        const amt = amtCol >= 0 ? Math.round(toNumber(row[amtCol])) : 0;
+        const first = String((symbolCol >= 0 ? row[symbolCol] : row[0]) ?? '').toLowerCase().trim();
+        if (!first || first.startsWith('total') || first.startsWith('grand total')) continue;
+        const gross = grossAmtCol >= 0 ? Math.round(toNumber(row[grossAmtCol])) : 0;
+        const net = netAmtCol >= 0 ? Math.round(toNumber(row[netAmtCol])) : 0;
         const tds = tdsCol >= 0 ? Math.round(toNumber(row[tdsCol])) : 0;
-        if (amt > 0) {
-          grossDividends += amt;
-          addAmountToDateBucket(qDividends, dateCol >= 0 ? normalizeExcelDate(row[dateCol]) : null, amt);
+        const effectiveGross = gross > 0 ? gross : net > 0 ? net + Math.max(0, tds) : 0;
+        if (effectiveGross > 0) {
+          grossDividends += effectiveGross;
+          addAmountToDateBucket(qDividends, dateCol >= 0 ? normalizeExcelDate(row[dateCol]) : null, effectiveGross);
         }
         if (tds > 0) dividendTds += tds;
       }

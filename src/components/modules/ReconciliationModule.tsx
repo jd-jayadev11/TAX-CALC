@@ -14,13 +14,14 @@ import {
   TaxComparisonResult,
   TaxInputState,
 } from '../../engine/types';
-import { computeReconciliationReport } from '../../engine/stage6Engine';
+import { computeReconciliationReport, ReconciliationRow } from '../../engine/stage6Engine';
 import { formatINR } from '../../utils/formatters';
 
 interface ReconciliationModuleProps {
   state: TaxInputState;
   result: TaxComparisonResult;
   onUpdateReconciliation: (next: ReconciliationSources) => void;
+  onApplyReconciledValue?: (field: ReconciliationRow['key'], value: number) => void;
   onNavigateTab: (tab: NavTabId) => void;
 }
 
@@ -28,6 +29,7 @@ export function ReconciliationModule({
   state,
   result,
   onUpdateReconciliation,
+  onApplyReconciledValue,
   onNavigateTab,
 }: ReconciliationModuleProps) {
   const report = useMemo(() => computeReconciliationReport(state, result), [state, result]);
@@ -265,7 +267,7 @@ export function ReconciliationModule({
                             value={row.form16 ?? ''}
                             onChange={(e) => updateSourceField('form16', row.key, e.target.value)}
                             placeholder="—"
-                            className="w-[74px] rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-1 text-right text-[11px] tabular-nums focus:border-[var(--accent)] focus:outline-none"
+                            className="w-[80px] rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-1 text-right text-[11px] tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[var(--accent)] focus:outline-none"
                           />
                         ) : (
                           <span className="text-[var(--text-secondary)]/50 text-[10.5px]">N/A</span>
@@ -278,7 +280,7 @@ export function ReconciliationModule({
                           value={row.ais ?? ''}
                           onChange={(e) => updateSourceField('ais', row.key, e.target.value)}
                           placeholder="—"
-                          className="w-[74px] rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-1 text-right text-[11px] tabular-nums focus:border-[var(--accent)] focus:outline-none"
+                          className="w-[80px] rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-1 text-right text-[11px] tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[var(--accent)] focus:outline-none"
                         />
                       </td>
                       <td className="px-1.5 py-2 text-right">
@@ -289,7 +291,7 @@ export function ReconciliationModule({
                             value={row.broker ?? ''}
                             onChange={(e) => updateSourceField('broker', row.key, e.target.value)}
                             placeholder="—"
-                            className="w-[74px] rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-1 text-right text-[11px] tabular-nums focus:border-[var(--accent)] focus:outline-none"
+                            className="w-[80px] rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-1 text-right text-[11px] tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[var(--accent)] focus:outline-none"
                           />
                         ) : (
                           <span className="text-[var(--text-secondary)]/50 text-[10.5px]">N/A</span>
@@ -322,13 +324,69 @@ export function ReconciliationModule({
                         )}
                       </td>
                     </tr>
-                    {row.status === 'mismatch' && (
-                      <tr className="bg-[var(--danger-soft)]/50">
-                        <td colSpan={6} className="px-3.5 py-1.5 text-[11px] font-medium text-[var(--danger)]">
-                          {row.hint}
-                        </td>
-                      </tr>
-                    )}
+                    {row.status === 'mismatch' && (() => {
+                      const crossDeltas: string[] = [];
+                      if (
+                        row.form16 !== null &&
+                        row.ais !== null &&
+                        Math.abs(row.form16 - row.ais) > 100
+                      ) {
+                        crossDeltas.push(
+                          `Form 16 vs AIS: ${formatINR(Math.abs(row.form16 - row.ais))}`,
+                        );
+                      }
+                      if (
+                        row.ais !== null &&
+                        row.broker !== null &&
+                        Math.abs(row.ais - row.broker) > 100
+                      ) {
+                        crossDeltas.push(
+                          `AIS vs Broker: ${formatINR(Math.abs(row.ais - row.broker))}`,
+                        );
+                      }
+                      const applyCandidates = [
+                        row.form16 !== null && Math.abs(row.entered - row.form16) > 0
+                          ? { label: 'Use Form 16', value: row.form16 }
+                          : null,
+                        row.ais !== null && Math.abs(row.entered - row.ais) > 0
+                          ? { label: 'Use AIS', value: row.ais }
+                          : null,
+                        row.broker !== null && Math.abs(row.entered - row.broker) > 0
+                          ? { label: 'Use Broker', value: row.broker }
+                          : null,
+                      ].filter((c): c is { label: string; value: number } => Boolean(c));
+
+                      return (
+                        <tr className="bg-[var(--danger-soft)]/50">
+                          <td colSpan={6} className="px-3.5 py-2 text-[11px] font-medium text-[var(--danger)]">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <span>{row.hint}</span>
+                                {crossDeltas.length > 0 && (
+                                  <span className="ml-2 font-semibold text-[var(--text-primary)]">
+                                    ({crossDeltas.join(' · ')})
+                                  </span>
+                                )}
+                              </div>
+                              {onApplyReconciledValue && applyCandidates.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                  {applyCandidates.map((cand) => (
+                                    <button
+                                      key={cand.label}
+                                      type="button"
+                                      onClick={() => onApplyReconciledValue(row.key, cand.value)}
+                                      className="inline-flex min-h-[26px] items-center rounded border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-0.5 font-display text-[9.5px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap"
+                                    >
+                                      {cand.label} ({formatINR(cand.value)})
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })()}
                   </React.Fragment>
                 );
               })}

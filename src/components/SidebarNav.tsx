@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Briefcase,
   Building2,
@@ -191,6 +191,88 @@ interface SidebarNavProps {
   profileCount?: number;
 }
 
+type NavFilterMode = 'active' | 'all';
+const NAV_FILTER_STORAGE_KEY = 'tax_calc_nav_filter_v1';
+const NAV_FILTER_EVENT = 'tax-calc-nav-filter-change';
+
+const CORE_WORKFLOW_TABS = new Set<NavTabId>([
+  'overview',
+  'import',
+  'reconciliation',
+  'filing-copilot',
+  'computation',
+]);
+
+function readInitialNavFilter(): NavFilterMode {
+  if (typeof window === 'undefined') return 'active';
+  try {
+    const saved = window.localStorage.getItem(NAV_FILTER_STORAGE_KEY);
+    return saved === 'all' ? 'all' : 'active';
+  } catch {
+    return 'active';
+  }
+}
+
+function useNavFilterMode(): [NavFilterMode, (next: NavFilterMode) => void] {
+  const [mode, setMode] = useState<NavFilterMode>(readInitialNavFilter);
+
+  useEffect(() => {
+    const onSync = () => setMode(readInitialNavFilter());
+    window.addEventListener(NAV_FILTER_EVENT, onSync);
+    window.addEventListener('storage', onSync);
+    return () => {
+      window.removeEventListener(NAV_FILTER_EVENT, onSync);
+      window.removeEventListener('storage', onSync);
+    };
+  }, []);
+
+  const updateMode = (next: NavFilterMode) => {
+    setMode(next);
+    try {
+      window.localStorage.setItem(NAV_FILTER_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage quota/privacy restrictions
+    }
+    window.dispatchEvent(new Event(NAV_FILTER_EVENT));
+  };
+
+  return [mode, updateMode];
+}
+
+function isTabActiveInFilingView(
+  id: NavTabId,
+  activeTab: NavTabId,
+  ctx: NavBadgeContext,
+): boolean {
+  if (id === activeTab || CORE_WORKFLOW_TABS.has(id)) return true;
+  switch (id) {
+    case 'salary':
+      return ctx.entityType !== 'huf' && ctx.badges.salary !== 0;
+    case 'house-property':
+      return ctx.badges.houseProperty !== 0;
+    case 'business':
+      return ctx.badges.business !== 0;
+    case 'capital-gains':
+      return ctx.badges.capitalGains !== 0;
+    case 'other-sources':
+      return ctx.badges.otherSources !== 0;
+    case 'deductions':
+      return ctx.badges.deductionsOld !== 0;
+    case 'taxes-paid':
+      return ctx.badges.taxesPaid !== 0;
+    case 'advance-tax':
+      return ctx.advanceTaxBadge !== 'EXEMPT' && ctx.advanceTaxBadge !== '₹0';
+    case 'global-assets':
+      return Boolean(ctx.globalBadge && ctx.globalBadge !== '0');
+    case 'advisory':
+      return ctx.advisoryCount > 0;
+    case 'family-hub':
+      return (ctx.profileCount ?? 1) > 1;
+    default:
+      return true;
+  }
+}
+
 export function DesktopSidebarNav({
   activeTab,
   onSelectTab,
@@ -203,6 +285,7 @@ export function DesktopSidebarNav({
   reconMismatchCount,
   profileCount,
 }: SidebarNavProps) {
+  const [filterMode, setFilterMode] = useNavFilterMode();
   const ctx: NavBadgeContext = {
     badges,
     entityType,
@@ -214,43 +297,81 @@ export function DesktopSidebarNav({
     profileCount,
   };
 
+  const navGroups: { heading: string; ids: NavTabId[] }[] = [
+    { heading: 'WORKSPACE', ids: ['overview'] },
+    {
+      heading: 'INCOME & DEDUCTIONS',
+      ids: [
+        'salary',
+        'house-property',
+        'business',
+        'capital-gains',
+        'other-sources',
+        'deductions',
+        'taxes-paid',
+      ],
+    },
+    {
+      heading: 'PLANNING & FILING',
+      ids: [
+        'advance-tax',
+        'global-assets',
+        'reconciliation',
+        'family-hub',
+        'advisory',
+        'import',
+        'filing-copilot',
+        'computation',
+      ],
+    },
+  ];
+
+  const visibleGroups = navGroups
+    .map((group) => ({
+      ...group,
+      items: group.ids
+        .map((id) => NAV_ITEMS.find((n) => n.id === id))
+        .filter((it): it is NavItem => Boolean(it))
+        .filter((it) =>
+          filterMode === 'all' ? true : isTabActiveInFilingView(it.id, activeTab, ctx),
+        ),
+    }))
+    .filter((group) => group.items.length > 0);
+
   return (
     <aside
       aria-label="Tax modules navigation"
       className="no-print hidden lg:flex lg:w-[264px] lg:shrink-0 lg:flex-col lg:h-full lg:py-5 lg:overflow-hidden"
     >
       <div className="theme-surface flex max-h-full flex-col overflow-y-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-2">
-        <nav className="flex flex-col gap-3">
+        <div
+          role="group"
+          aria-label="Navigation view filter"
+          className="mb-2 grid grid-cols-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-0.5"
+        >
           {(
             [
-              { heading: 'WORKSPACE', ids: ['overview'] },
-              {
-                heading: 'INCOME & DEDUCTIONS',
-                ids: [
-                  'salary',
-                  'house-property',
-                  'business',
-                  'capital-gains',
-                  'other-sources',
-                  'deductions',
-                  'taxes-paid',
-                ],
-              },
-              {
-                heading: 'PLANNING & FILING',
-                ids: [
-                  'advance-tax',
-                  'global-assets',
-                  'reconciliation',
-                  'family-hub',
-                  'advisory',
-                  'import',
-                  'filing-copilot',
-                  'computation',
-                ],
-              },
-            ] as { heading: string; ids: NavTabId[] }[]
-          ).map((group, groupIdx) => (
+              { id: 'active', label: 'ACTIVE' },
+              { id: 'all', label: `ALL ${NAV_ITEMS.length}` },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setFilterMode(opt.id)}
+              aria-pressed={filterMode === opt.id}
+              className={`min-h-[28px] rounded px-2 font-display text-[9.5px] font-bold tracking-[0.08em] uppercase transition-colors ${
+                filterMode === opt.id
+                  ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        <nav className="flex flex-col gap-3">
+          {visibleGroups.map((group, groupIdx) => (
             <div
               key={group.heading}
               className={
@@ -262,9 +383,7 @@ export function DesktopSidebarNav({
               <div className="px-2.5 pb-1 micro-label text-[9.5px] tracking-[0.12em] text-[var(--text-secondary)]">
                 {group.heading}
               </div>
-              {group.ids
-                .map((id) => NAV_ITEMS.find((n) => n.id === id))
-                .filter((it): it is NavItem => Boolean(it))
+              {group.items
                 .map((item) => {
                   const Icon = item.icon;
                   const active = activeTab === item.id;
@@ -343,6 +462,7 @@ export function MobileHorizontalNav({
   reconMismatchCount,
   profileCount,
 }: SidebarNavProps) {
+  const [filterMode, setFilterMode] = useNavFilterMode();
   const ctx: NavBadgeContext = {
     badges,
     entityType,
@@ -353,6 +473,10 @@ export function MobileHorizontalNav({
     reconMismatchCount,
     profileCount,
   };
+  const visibleItems =
+    filterMode === 'all'
+      ? NAV_ITEMS
+      : NAV_ITEMS.filter((item) => isTabActiveInFilingView(item.id, activeTab, ctx));
 
   return (
     <nav
@@ -360,7 +484,15 @@ export function MobileHorizontalNav({
       className="no-print lg:hidden border-b border-[var(--border)] bg-[var(--bg-surface)]"
     >
       <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-2 pwa-safe-x">
-        {NAV_ITEMS.map((item) => {
+        <button
+          type="button"
+          onClick={() => setFilterMode(filterMode === 'active' ? 'all' : 'active')}
+          aria-pressed={filterMode === 'all'}
+          className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-display text-[10px] font-bold tracking-wider uppercase text-[var(--accent)] whitespace-nowrap shrink-0"
+        >
+          {filterMode === 'active' ? `ALL ${NAV_ITEMS.length}` : 'ACTIVE'}
+        </button>
+        {visibleItems.map((item) => {
           const active = activeTab === item.id;
           const badge = item.getBadge(ctx);
           const showBadge =

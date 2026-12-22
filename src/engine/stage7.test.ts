@@ -4,7 +4,8 @@ import * as XLSX from 'xlsx';
 import { createEmptyTaxState, DEMO_PERSONAS } from './presets';
 import { calculateTaxes } from './taxEngine';
 import { extractForm16FromTextItems, PdfTextItem } from '../parsers/form16Parser';
-import { parseZerodhaWorkbook } from '../parsers/zerodhaParser';
+import { parseAisJsonText } from '../parsers/aisParser';
+import { normalizeExcelDate, parseZerodhaWorkbook } from '../parsers/zerodhaParser';
 import {
   detectBrokerSignature,
   parseCamsKfintechPdfFile,
@@ -200,3 +201,144 @@ describe('Stage 7 — Automated ITR-2 & ITR-3 Autofill Schema, Payload & Extensi
     }
   });
 });
+
+describe('Stage 7 — Regression Tests: Edge-Case Parsers & Add-Mode Reconciliation Merge', () => {
+  it('aisParser extracts SFT-017/018, TDS-192 gross salary, TCS-206C, handles parenthesized negatives, and avoids double-counting', () => {
+    const sampleAis = JSON.stringify({
+      assessmentYear: '2027-28',
+      aisSummary: [
+        { infoCode: 'TDS-192', description: 'Salary', reportedValue: '24,00,000', tdsDeducted: '3,20,000' },
+        { infoCode: 'SFT-017', description: 'Short Term Capital Gain Equity', reportedValue: '85,000' },
+        { infoCode: 'SFT-018', description: 'Long Term Capital Gain 112A', reportedValue: '1,60,000' },
+        { infoCode: 'TCS-206C', description: 'Tax Collected at Source', tdsDeducted: '12,500' },
+        { infoCode: 'SFT-015', description: 'Dividend received', reportedValue: '18,000' },
+        { infoCode: 'SFT-015', description: 'Dividend reversal', reportedValue: '(2,000)' },
+      ],
+    });
+
+    const parsed = parseAisJsonText(sampleAis, 'AIS_FY26_27.json');
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) return;
+
+    const byTarget = (t: string) => parsed.preview.rows.find((r) => r.targetField === t);
+    assert.equal(parsed.preview.assessmentYear, 'AY 2027-28');
+    assert.equal(byTarget('capitalGains.stcg111A')?.amount, 85_000);
+    assert.equal(byTarget('capitalGains.ltcg112A')?.amount, 1_60_000);
+    assert.equal(byTarget('taxesPaid.tdsSalary')?.amount, 3_20_000);
+    assert.equal(byTarget('taxesPaid.tcsCollected')?.amount, 12_500);
+    assert.equal(byTarget('otherSources.dividends')?.amount, 18_000);
+    const grossRow = parsed.preview.rows.find((r) => r.id.includes('salary-gross') || r.label.toLowerCase().includes('gross salary'));
+    assert.equal(grossRow?.amount, 24_00_000);
+    assert.equal(grossRow?.selected, false, 'TDS-192 gross salary should default unchecked so Form 16 stays primary');
+  });
+
+  it('form16Parser picks TDS column on dual-column Part A Total (Rs.) row and parses inline employer name + Rs./spaced commas', () => {
+    const items: PdfTextItem[] = [
+      { page: 1, x: 40, y: 780, str: 'Name and address of the Employer: ZENITH LABS PVT LTD' },
+      { page: 1, x: 40, y: 740, str: 'TAN of the Deductor: MUMZ99887C' },
+      { page: 1, x: 40, y: 690, str: 'Total (Rs.)' },
+      { page: 1, x: 300, y: 690, str: 'Rs. 18, 50,000.00' },
+      { page: 1, x: 460, y: 690, str: 'INR 2,15,400.00' },
+      { page: 2, x: 40, y: 740, str: '1. (a) Salary as per provisions contained in section 17(1)' },
+      { page: 2, x: 420, y: 740, str: 'Rs. 18, 50,000.00' },
+    ];
+
+    const preview = extractForm16FromTextItems(items, 'Zenith_Form16.pdf');
+    assert.equal(preview.deductorTan, 'MUMZ99887C');
+    assert.ok(preview.entityLabel?.includes('ZENITH LABS'));
+    const tdsRow = preview.rows.find((r) => r.targetField === 'taxesPaid.tdsSalary');
+    assert.equal(tdsRow?.amount, 2_15_400, 'Must pick last column (TDS) instead of gross salary paid');
+  });
+
+  it('zerodhaParser parses DD-MMM-YYYY dates, prioritizes Gross Dividend, grosses up Net+TDS, and handles blank column A', () => {
+    assert.equal(normalizeExcelDate('15-Aug-2026'), '2026-08-15');
+    assert.equal(normalizeExcelDate('03 Sep 2026'), '2026-09-03');
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet([
+        ['', 'Symbol', 'ISIN', 'Entry Date', 'Exit Date', 'Category', 'Taxable Profit'],
+        ['', 'TCS', 'INE467B01029', '01-Apr-2026', '15-Aug-2026', 'Short Term STCG', 50_000],
+      ]),
+      'Equity',
+    );
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet([
+        ['', 'Symbol', 'Ex-Date', 'Net Dividend', 'Gross Dividend', 'TDS'],
+        ['', 'INFY', '10-Jun-2026', 9_000, 10_000, 1_000],
+        ['', 'HDFCBANK', '12-Jul-2026', 4_500, 0, 500],
+      ]),
+      'Dividends',
+    );
+
+    const preview = parseZerodhaWorkbook(wb, 'Zerodha_Div_BlankColA.xlsx');
+    const stcg = preview.rows.find((r) => r.targetField === 'capitalGains.stcg111A')?.amount ?? 0;
+    const div = preview.rows.find((r) => r.targetField === 'otherSources.dividends')?.amount ?? 0;
+    assert.equal(stcg, 50_000);
+    assert.equal(div, 15_000, 'Expected Gross 10,000 + grossed-up (4,500 + 500)');
+  });
+
+  it('universalBrokerParser prioritizes Dividend Amount over Dividend Type with DD-MMM-YYYY dates', async () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet([
+        ['Upstox Tax P&L'],
+        ['Symbol', 'Dividend Type', 'Ex-Date', 'Dividend Amount', 'TDS'],
+        ['RELIANCE', 'Final Dividend', '20-Aug-2026', 7_500, 750],
+      ]),
+      'Dividends',
+    );
+    const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    const outcome = await parseUniversalBrokerBuffer(buf, 'Upstox_Div.xlsx');
+    assert.equal(outcome.status, 'ok');
+    if (outcome.status !== 'ok') return;
+    const div = outcome.preview.rows.find((r) => r.targetField === 'otherSources.dividends')?.amount ?? 0;
+    assert.equal(div, 7_500);
+  });
+
+  it('applyImportPreviewToTaxState sums form16 reconciliation snapshots in add mode instead of overwriting', () => {
+    const itemsA: PdfTextItem[] = [
+      { page: 1, x: 40, y: 760, str: 'TAN of the Deductor: BLRA11111A' },
+      { page: 1, x: 40, y: 700, str: 'Total (Rs.)' },
+      { page: 1, x: 300, y: 700, str: '10,00,000.00' },
+      { page: 1, x: 460, y: 700, str: '1,00,000.00' },
+      { page: 2, x: 40, y: 740, str: '1. (a) Salary as per provisions contained in section 17(1)' },
+      { page: 2, x: 420, y: 740, str: '10,00,000.00' },
+    ];
+    const itemsB: PdfTextItem[] = [
+      { page: 1, x: 40, y: 760, str: 'TAN of the Deductor: MUMB22222B' },
+      { page: 1, x: 40, y: 700, str: 'Total (Rs.)' },
+      { page: 1, x: 300, y: 700, str: '8,00,000.00' },
+      { page: 1, x: 460, y: 700, str: '80,000.00' },
+      { page: 2, x: 40, y: 740, str: '1. (a) Salary as per provisions contained in section 17(1)' },
+      { page: 2, x: 420, y: 740, str: '8,00,000.00' },
+    ];
+
+    const pA = extractForm16FromTextItems(itemsA, 'EmpA_Form16.pdf');
+    const pB = extractForm16FromTextItems(itemsB, 'EmpB_Form16.pdf');
+    const s1 = applyImportPreviewToTaxState(
+      createEmptyTaxState(),
+      pA,
+      new Set(pA.rows.map((r) => r.id)),
+      'replace',
+    );
+    const s2 = applyImportPreviewToTaxState(
+      s1,
+      pB,
+      new Set(pB.rows.map((r) => r.id)),
+      'add',
+    );
+
+    assert.equal(s2.reconciliation?.form16?.grossSalary, 18_00_000);
+    assert.equal(s2.reconciliation?.form16?.tdsTotal, 1_80_000);
+    assert.ok(s2.reconciliation?.form16?.deductorTan?.includes('BLRA11111A'));
+    assert.ok(s2.reconciliation?.form16?.deductorTan?.includes('MUMB22222B'));
+    assert.ok(Boolean(s2.reconciliation?.form16?.sourceLabel));
+    assert.ok(s2.reconciliation?.form16?.caNotes?.some((n) => n.includes('BLRA11111A')));
+    assert.ok(s2.reconciliation?.form16?.caNotes?.some((n) => n.includes('MUMB22222B')));
+  });
+});
+

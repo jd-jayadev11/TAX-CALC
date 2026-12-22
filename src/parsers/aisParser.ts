@@ -1,19 +1,24 @@
 import { ExtractedFieldRow, ParsedImportPreview } from './types';
 
 interface AisAccumulator {
+  grossSalary: number;
   savingsInterest: number;
   fdInterest: number;
   dividends: number;
+  stcg111A: number;
+  ltcg112A: number;
   freelance44ADA: number;
   tdsSalary: number;
   tdsOther: number;
+  tcsCollected: number;
+  assessmentYear?: string;
   matchedCodes: Set<string>;
 }
 
 function toNum(v: unknown): number {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
   if (typeof v === 'string') {
-    const cleaned = v.replace(/[₹,\s]/g, '');
+    const cleaned = v.replace(/[₹,\s]/g, '').replace(/^\((.+)\)$/, '-$1');
     const n = Number(cleaned);
     return Number.isFinite(n) ? n : 0;
   }
@@ -121,14 +126,60 @@ function classifyAndAccumulateEntry(entry: Record<string, unknown>, acc: AisAccu
     return;
   }
 
-  // TDS-192: Salary TDS
+  // SFT-017 / SFT-018 / Capital Gains (Equity STCG 111A & LTCG 112A)
+  if (
+    codeRaw.includes('SFT-017') ||
+    codeRaw === 'SFT017' ||
+    codeRaw.includes('SFT-018') ||
+    codeRaw === 'SFT018' ||
+    descRaw.includes('capital gain') ||
+    descRaw.includes('sale of securities') ||
+    descRaw.includes('units of mutual fund')
+  ) {
+    const isLongTerm =
+      descRaw.includes('long term') ||
+      descRaw.includes('ltcg') ||
+      codeRaw.includes('112A') ||
+      codeRaw.includes('SFT-018') ||
+      codeRaw === 'SFT018';
+    const isShortTerm =
+      descRaw.includes('short term') || descRaw.includes('stcg') || codeRaw.includes('111A');
+    if (amount > 0) {
+      if (isLongTerm && !isShortTerm) {
+        acc.ltcg112A += amount;
+        acc.matchedCodes.add(codeRaw.includes('18') ? 'SFT-018' : 'SFT-017 (LTCG)');
+      } else {
+        acc.stcg111A += amount;
+        acc.matchedCodes.add(codeRaw.includes('18') ? 'SFT-018 (STCG)' : 'SFT-017');
+      }
+    }
+    return;
+  }
+
+  // TDS-192: Salary TDS & Gross Salary
   if (codeRaw.includes('192') || descRaw.includes('salary')) {
     if (tdsAmount > 0) {
       acc.tdsSalary += tdsAmount;
       acc.matchedCodes.add('TDS-192');
+      if (amount > 0 && amount > tdsAmount) {
+        acc.grossSalary += amount;
+      }
     } else if (amount > 0 && (codeRaw.includes('TDS') || descRaw.includes('tax deducted'))) {
       acc.tdsSalary += amount;
       acc.matchedCodes.add('TDS-192');
+    } else if (amount > 0 && descRaw.includes('gross salary')) {
+      acc.grossSalary += amount;
+      acc.matchedCodes.add('TDS-192');
+    }
+    return;
+  }
+
+  // TCS-206C: Tax Collected at Source
+  if (codeRaw.includes('TCS') || codeRaw.includes('206C') || descRaw.includes('tax collected')) {
+    const tcsVal = tdsAmount > 0 ? tdsAmount : amount;
+    if (tcsVal > 0) {
+      acc.tcsCollected += tcsVal;
+      acc.matchedCodes.add('TCS-206C');
     }
     return;
   }
@@ -175,6 +226,23 @@ function walkAndCollectEntries(node: unknown, acc: AisAccumulator): void {
 
   const obj = node as Record<string, unknown>;
 
+  if (!acc.assessmentYear && typeof obj.assessmentYear === 'string' && obj.assessmentYear.trim()) {
+    acc.assessmentYear = `AY ${obj.assessmentYear.replace(/^AY\s*/i, '').trim()}`;
+  }
+
+  // Standard ITD AIS entry object check (check before direct key-value fallback to avoid double-counting)
+  const hasEntryKeys =
+    'infoCode' in obj ||
+    'informationCode' in obj ||
+    'sectionCode' in obj ||
+    'section' in obj ||
+    ('code' in obj && ('reportedValue' in obj || 'derivedValue' in obj || 'amount' in obj || 'tdsDeducted' in obj));
+
+  if (hasEntryKeys) {
+    classifyAndAccumulateEntry(obj, acc);
+    return;
+  }
+
   // Direct key-value fallback map (e.g., { "SFT-005": 42000, "SFT-016": 12400 })
   for (const [key, val] of Object.entries(obj)) {
     const upperKey = key.toUpperCase();
@@ -190,9 +258,21 @@ function walkAndCollectEntries(node: unknown, acc: AisAccumulator): void {
       } else if (upperKey === 'SFT-015' || upperKey === 'SFT015' || upperKey === 'DIVIDENDS') {
         acc.dividends += n;
         acc.matchedCodes.add('SFT-015');
+      } else if (upperKey === 'SFT-017' || upperKey === 'SFT017' || upperKey === 'STCG111A') {
+        acc.stcg111A += n;
+        acc.matchedCodes.add('SFT-017');
+      } else if (upperKey === 'SFT-018' || upperKey === 'SFT018' || upperKey === 'LTCG112A') {
+        acc.ltcg112A += n;
+        acc.matchedCodes.add('SFT-018');
+      } else if (upperKey === 'GROSSSALARY') {
+        acc.grossSalary += n;
+        acc.matchedCodes.add('TDS-192');
       } else if (upperKey === 'TDS-192' || upperKey === 'TDSSALARY') {
         acc.tdsSalary += n;
         acc.matchedCodes.add('TDS-192');
+      } else if (upperKey === 'TCS-206C' || upperKey === 'TCSCOLLECTED') {
+        acc.tcsCollected += n;
+        acc.matchedCodes.add('TCS-206C');
       } else if (
         upperKey === 'TDS-194' ||
         upperKey === 'TDS-194A' ||
@@ -204,18 +284,6 @@ function walkAndCollectEntries(node: unknown, acc: AisAccumulator): void {
         acc.matchedCodes.add(upperKey);
       }
     }
-  }
-
-  // Standard ITD AIS entry object check
-  const hasEntryKeys =
-    'infoCode' in obj ||
-    'informationCode' in obj ||
-    'sectionCode' in obj ||
-    'section' in obj ||
-    ('code' in obj && ('reportedValue' in obj || 'derivedValue' in obj || 'amount' in obj || 'tdsDeducted' in obj));
-
-  if (hasEntryKeys) {
-    classifyAndAccumulateEntry(obj, acc);
   }
 
   // Recurse into nested arrays/objects (such as aisSummary, sftInfo, tdsTcsInfo, informationCategory)
@@ -244,18 +312,36 @@ export function parseAisJsonText(
   }
 
   const acc: AisAccumulator = {
+    grossSalary: 0,
     savingsInterest: 0,
     fdInterest: 0,
     dividends: 0,
+    stcg111A: 0,
+    ltcg112A: 0,
     freelance44ADA: 0,
     tdsSalary: 0,
     tdsOther: 0,
+    tcsCollected: 0,
     matchedCodes: new Set<string>(),
   };
 
   walkAndCollectEntries(parsed, acc);
 
   const rows: ExtractedFieldRow[] = [];
+
+  if (acc.grossSalary > 0) {
+    rows.push({
+      id: 'ais-salary',
+      source: 'ais',
+      category: 'Salary',
+      label: 'Gross Salary Reported in AIS (TDS-192)',
+      sectionTag: 'AIS · TDS-192',
+      targetField: 'salary.basicDa',
+      amount: acc.grossSalary,
+      selected: false,
+      meta: 'Unchecked by default so Form 16 stays primary; still reconciled automatically',
+    });
+  }
 
   if (acc.savingsInterest > 0) {
     rows.push({
@@ -337,7 +423,58 @@ export function parseAisJsonText(
     });
   }
 
+  if (acc.stcg111A > 0) {
+    rows.push({
+      id: 'ais-stcg-111a',
+      source: 'ais',
+      category: 'Capital Gains',
+      label: 'Equity STCG Reported in AIS (SFT-017)',
+      sectionTag: 'AIS · SFT-017',
+      targetField: 'capitalGains.stcg111A',
+      amount: acc.stcg111A,
+      selected: true,
+      meta: 'Cross-checked against Broker Tax P&L in AIS Reconcile',
+    });
+  }
+
+  if (acc.ltcg112A > 0) {
+    rows.push({
+      id: 'ais-ltcg-112a',
+      source: 'ais',
+      category: 'Capital Gains',
+      label: 'Equity LTCG Reported in AIS (SFT-018)',
+      sectionTag: 'AIS · SFT-018',
+      targetField: 'capitalGains.ltcg112A',
+      amount: acc.ltcg112A,
+      selected: true,
+      meta: 'Verify Jan 31, 2018 grandfathering vs Broker P&L',
+    });
+  }
+
+  if (acc.tcsCollected > 0) {
+    rows.push({
+      id: 'ais-tcs-206c',
+      source: 'ais',
+      category: 'Taxes Paid',
+      label: 'Tax Collected at Source (TCS u/s 206C)',
+      sectionTag: 'AIS · TCS-206C',
+      targetField: 'taxesPaid.tcsCollected',
+      amount: acc.tcsCollected,
+      selected: true,
+    });
+  }
+
   const codesList = Array.from(acc.matchedCodes);
+  const caNotes: string[] = [];
+  if (codesList.length > 0) {
+    caNotes.push(`AIS/TIS matched codes: ${codesList.join(', ')}${acc.assessmentYear ? ` (${acc.assessmentYear})` : ''}.`);
+  }
+  if (acc.dividends > 0) {
+    caNotes.push('Cross-check AIS SFT-015 dividends against Broker Tax P&L to avoid double-counting.');
+  }
+  if (acc.stcg111A > 0 || acc.ltcg112A > 0) {
+    caNotes.push('AIS SFT-017/018 may reflect gross sale values — reconcile against Broker realized gain statements.');
+  }
 
   return {
     ok: true,
@@ -345,15 +482,17 @@ export function parseAisJsonText(
       source: 'ais',
       fileName,
       sourceTitle: 'Income Tax Portal AIS / TIS (.JSON)',
+      assessmentYear: acc.assessmentYear,
+      caNotes: caNotes.length > 0 ? caNotes : undefined,
       rows,
       summaryNotes:
         rows.length > 0
           ? [
               `Matched ${codesList.length} AIS/TIS information codes: ${codesList.join(', ')}.`,
-              'Review each row carefully to avoid double-counting Dividends already imported via Broker Tax P&L.',
+              'Review each row carefully to avoid double-counting Dividends or Capital Gains already imported via Broker Tax P&L.',
             ]
           : [
-              'No recognized SFT or TDS codes (SFT-005, SFT-015, SFT-016, TDS-192, TDS-194*) were found in this JSON.',
+              'No recognized SFT or TDS codes (SFT-005, SFT-015, SFT-016, SFT-017, SFT-018, TDS-192, TDS-194*, TCS-206C) were found in this JSON.',
             ],
       recommendedJumpTab: 'other-sources',
     },

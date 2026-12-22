@@ -13,8 +13,23 @@ function toNumber(val: unknown): number {
   return 0;
 }
 
+const MONTH_NAME_MAP: Record<string, string> = {
+  jan: '01',
+  feb: '02',
+  mar: '03',
+  apr: '04',
+  may: '05',
+  jun: '06',
+  jul: '07',
+  aug: '08',
+  sep: '09',
+  oct: '10',
+  nov: '11',
+  dec: '12',
+};
+
 /**
- * Normalizes Excel serial dates, YYYY-MM-DD, DD-MM-YYYY, or DD/MM/YYYY into YYYY-MM-DD.
+ * Normalizes Excel serial dates, YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY, or DD-MMM-YYYY into YYYY-MM-DD.
  */
 export function normalizeExcelDate(val: unknown): string | null {
   if (typeof val === 'number' && val > 25000 && val < 80000) {
@@ -33,6 +48,13 @@ export function normalizeExcelDate(val: unknown): string | null {
     const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
     if (isoMatch) {
       return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+    }
+    const dmyTextMatch = s.match(/^(\d{1,2})[-\s/]([a-zA-Z]{3,9})[-\s/,]+(\d{4})/);
+    if (dmyTextMatch) {
+      const month = MONTH_NAME_MAP[dmyTextMatch[2].slice(0, 3).toLowerCase()];
+      if (month) {
+        return `${dmyTextMatch[3]}-${month}-${dmyTextMatch[1].padStart(2, '0')}`;
+      }
     }
     const dmyMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
     if (dmyMatch) {
@@ -121,20 +143,25 @@ export function parseZerodhaWorkbook(
       const headerIdx = findHeaderRowIndex(matrix, ['symbol', 'dividend', 'net', 'date', 'tds', 'amount']);
       if (headerIdx >= 0) {
         const header = matrix[headerIdx];
+        const symbolCol = findColumnIndex(header, [/symbol/i, /scrip/i, /stock/i, /company/i]);
         const dateCol = findColumnIndex(header, [/date/i, /ex[-\s]*date/i]);
-        const netDivCol = findColumnIndex(header, [/net\s*dividend/i, /gross\s*dividend/i, /dividend\s*amount/i, /^amount$/i]);
+        const grossDivCol = findColumnIndex(header, [/gross\s*dividend/i, /dividend\s*amount/i, /^amount$/i]);
+        const netDivCol = findColumnIndex(header, [/net\s*dividend/i]);
         const tdsCol = findColumnIndex(header, [/tds/i, /tax\s*deducted/i]);
 
         for (let r = headerIdx + 1; r < matrix.length; r++) {
           const row = matrix[r];
-          const firstCell = String(row[0] ?? '').toLowerCase();
-          if (firstCell.startsWith('total') || firstCell.startsWith('grand total')) continue;
-          const divAmt = netDivCol >= 0 ? toNumber(row[netDivCol]) : 0;
+          const labelCell = String((symbolCol >= 0 ? row[symbolCol] : row[0]) ?? '').toLowerCase().trim();
+          if (labelCell.startsWith('total') || labelCell.startsWith('grand total')) continue;
+          const grossAmt = grossDivCol >= 0 ? toNumber(row[grossDivCol]) : 0;
+          const netAmt = netDivCol >= 0 ? toNumber(row[netDivCol]) : 0;
           const tdsAmt = tdsCol >= 0 ? toNumber(row[tdsCol]) : 0;
+          // Sec 56 requires reporting GROSS dividend (before TDS)
+          const effectiveGross = grossAmt > 0 ? grossAmt : netAmt > 0 ? netAmt + Math.max(0, tdsAmt) : 0;
           const iso = dateCol >= 0 ? normalizeExcelDate(row[dateCol]) : null;
-          if (divAmt > 0) {
-            grossDividends += Math.round(divAmt);
-            addAmountToDateBucket(qDividends, iso, Math.round(divAmt));
+          if (effectiveGross > 0) {
+            grossDividends += Math.round(effectiveGross);
+            addAmountToDateBucket(qDividends, iso, Math.round(effectiveGross));
           }
           if (tdsAmt > 0) {
             dividendTds += Math.round(tdsAmt);
@@ -229,6 +256,7 @@ export function parseZerodhaWorkbook(
 
       if (headerIdx >= 0) {
         const header = matrix[headerIdx];
+        const nameCol = findColumnIndex(header, [/symbol/i, /scrip/i, /scheme/i, /stock/i, /security/i]);
         const isinCol = findColumnIndex(header, [/\bisin\b/i]);
         const typeCol = findColumnIndex(header, [/category/i, /type/i, /term/i, /segment/i, /classification/i]);
         const dateCol = findColumnIndex(header, [/exit\s*date/i, /sell\s*date/i, /trade\s*date/i, /date/i]);
@@ -264,7 +292,7 @@ export function parseZerodhaWorkbook(
           }
 
           if (r <= headerIdx) continue;
-          const firstCell = String(row[0] ?? '').toLowerCase().trim();
+          const firstCell = String((nameCol >= 0 ? row[nameCol] : row[0]) ?? '').toLowerCase().trim();
           if (!firstCell || firstCell.startsWith('total') || firstCell.startsWith('grand total')) continue;
           if (pnl === 0) {
             skippedRowsCount += 1;
