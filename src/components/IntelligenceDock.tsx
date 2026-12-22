@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, ChevronUp, Scale, X } from 'lucide-react';
 import { RegimeResult, TaxComparisonResult } from '../engine/types';
@@ -48,35 +48,37 @@ function RegimeCard({
           : 'border-[var(--border)] bg-[var(--bg-canvas)]/70'
       }`}
     >
-      <div className="flex items-center justify-between gap-1">
-        <span className="micro-label text-[9.5px] text-[var(--text-primary)] whitespace-nowrap">
+      <div className="flex flex-col gap-0.5 min-w-0">
+        <span className="micro-label text-[10px] tracking-[0.08em] text-[var(--text-primary)] whitespace-nowrap">
           {title}
         </span>
-        <AnimatePresence mode="wait" initial={false}>
-          {isWinner ? (
-            <motion.span
-              key="best"
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              transition={{ duration: 0.16 }}
-              className="font-display text-[8.5px] font-extrabold uppercase tracking-wider text-[var(--accent)] shrink-0 whitespace-nowrap"
-            >
-              BEST
-            </motion.span>
-          ) : subTag ? (
-            <motion.span
-              key="sub"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16 }}
-              className="font-display text-[8.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] shrink-0 whitespace-nowrap"
-            >
-              {subTag}
-            </motion.span>
-          ) : null}
-        </AnimatePresence>
+        <div className="h-[13px] flex items-center">
+          <AnimatePresence mode="wait" initial={false}>
+            {isWinner ? (
+              <motion.span
+                key="best"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                transition={{ duration: 0.16 }}
+                className="font-display text-[9.5px] font-extrabold uppercase tracking-wider text-[var(--accent)] whitespace-nowrap"
+              >
+                BEST OPTION
+              </motion.span>
+            ) : subTag ? (
+              <motion.span
+                key="sub"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                className="font-display text-[9.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] whitespace-nowrap"
+              >
+                {subTag}
+              </motion.span>
+            ) : null}
+          </AnimatePresence>
+        </div>
       </div>
 
       <AnimatePresence mode="popLayout" initial={false}>
@@ -428,6 +430,22 @@ export function IntelligenceDock({
 }: IntelligenceDockProps) {
   const { newRegime, oldRegime, recommendedRegime, taxSavings } = result;
 
+  useEffect(() => {
+    if (!mobileSheetOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onSetMobileSheetOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileSheetOpen, onSetMobileSheetOpen]);
+
   const compactVerdict =
     recommendedRegime === 'new'
       ? `NEW SAVES ${formatINRCompact(taxSavings)}`
@@ -451,8 +469,8 @@ export function IntelligenceDock({
       </aside>
 
       {/* Mobile & Tablet Fixed Summary Bar (stacks cleanly above MobileBottomNav on <1024px; sits at bottom on 1024–1279px) */}
-      <div className="no-print xl:hidden fixed bottom-[calc(57px+max(0.625rem,env(safe-area-inset-bottom)))] lg:bottom-0 left-0 right-0 z-30 border-t border-[var(--border)] bg-[var(--bg-surface)]/95 backdrop-blur-md lg:pb-[max(0.625rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 pwa-safe-x">
+      <div className="no-print xl:hidden fixed bottom-[calc(51px+max(0.625rem,env(safe-area-inset-bottom)))] lg:bottom-0 left-0 right-0 z-30 border-t border-[var(--border)] bg-[var(--bg-surface)]/95 backdrop-blur-md lg:pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex h-12 max-w-3xl items-center justify-between gap-3 pwa-safe-x">
           <button
             type="button"
             onClick={() => onSetMobileSheetOpen(true)}
@@ -468,7 +486,7 @@ export function IntelligenceDock({
                 {formatINRCompact(oldRegime.totalTaxLiability)}
               </div>
             </div>
-            <span className="inline-flex h-9 items-center justify-center gap-1 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 font-display text-[10px] font-bold uppercase tracking-wider leading-none text-[var(--accent-contrast)] whitespace-nowrap shrink-0">
+            <span className="inline-flex h-8 items-center justify-center gap-1 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 font-display text-[10px] font-bold uppercase tracking-wider leading-none text-[var(--accent-contrast)] whitespace-nowrap shrink-0">
               Summary
               <ChevronUp className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
             </span>

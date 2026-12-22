@@ -37,6 +37,7 @@ interface OverviewDashboardModuleProps {
   onSaveScenario: (scenario: WhatIfScenario) => void;
   onDeleteScenario: (id: string) => void;
   onPrintFamilyPacket: () => void;
+  isReadOnlySandbox?: boolean;
 }
 
 export function OverviewDashboardModule({
@@ -49,6 +50,7 @@ export function OverviewDashboardModule({
   onSaveScenario,
   onDeleteScenario,
   onPrintFamilyPacket,
+  isReadOnlySandbox = false,
 }: OverviewDashboardModuleProps) {
   const [scenarioName, setScenarioName] = useState('');
   const [showCurve, setShowCurve] = useState(true);
@@ -83,7 +85,7 @@ export function OverviewDashboardModule({
     {
       id: 'import',
       label: 'Import Data',
-      detail: hasIncome ? 'Data loaded' : 'Form 16, AIS or Broker',
+      detail: hasIncome ? 'Data loaded' : 'PDF / AIS / CSV',
       done: hasIncome || reconReport.readySourcesCount > 0,
       tab: 'import' as NavTabId,
       icon: UploadCloud,
@@ -183,14 +185,14 @@ export function OverviewDashboardModule({
       </div>
 
       {/* 4 Executive KPI Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
         {(() => {
           const full = formatINR(effectivePayableAfterDtaa);
           const isExtreme = Math.abs(effectivePayableAfterDtaa) >= 1_00_00_00_000;
           const display = isExtreme ? formatINRCompact(effectivePayableAfterDtaa) : full;
-          const sizeClass = !isExtreme && full.length >= 13 ? 'text-[17px] leading-snug' : 'text-[22px]';
+          const sizeClass = !isExtreme && full.length >= 13 ? 'text-[15px] sm:text-[17px] leading-snug' : 'text-[18px] sm:text-[22px]';
           return (
-            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4 flex flex-col justify-between">
+            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-3 sm:p-4 flex flex-col justify-between">
               <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--text-secondary)]">
                 Recommended Tax ({result.recommendedRegime === 'old' ? 'Old' : 'New'})
               </div>
@@ -200,7 +202,7 @@ export function OverviewDashboardModule({
               >
                 {display}
               </div>
-              <div className="mt-1 text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate">
+              <div className="mt-1 text-[11px] sm:text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate">
                 {globalSummary.totalDtaaCreditEligibleInr > 0
                   ? `After ${formatINR(globalSummary.totalDtaaCreditEligibleInr)} DTAA FTC`
                   : `On GTI ${formatINRCompact(win.grossTotalIncome)}`}
@@ -209,18 +211,18 @@ export function OverviewDashboardModule({
           );
         })()}
 
-        <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4 flex flex-col justify-between">
+        <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-3 sm:p-4 flex flex-col justify-between">
           <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--text-secondary)]">
             Effective Tax Rate
           </div>
-          <div className="mt-1 min-w-0 font-display text-[22px] font-extrabold text-[var(--text-primary)] tabular-nums whitespace-nowrap truncate">
+          <div className="mt-1 min-w-0 font-display text-[18px] sm:text-[22px] font-extrabold text-[var(--text-primary)] tabular-nums whitespace-nowrap truncate">
             {win.grossTotalIncome > 0
               ? `${((effectivePayableAfterDtaa / win.grossTotalIncome) * 100).toFixed(2)}%`
               : '0.00%'}
           </div>
           <div
             title={`Monthly Net Take-Home ${formatINR(monthlyNetTakeHome)}/mo`}
-            className="mt-1 text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate"
+            className="mt-1 text-[11px] sm:text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate"
           >
             Take-home{' '}
             {Math.abs(monthlyNetTakeHome) >= 1_00_00_00_000
@@ -234,9 +236,9 @@ export function OverviewDashboardModule({
           const full = formatINR(result.taxSavings);
           const isExtreme = Math.abs(result.taxSavings) >= 1_00_00_00_000;
           const display = isExtreme ? formatINRCompact(result.taxSavings) : full;
-          const sizeClass = !isExtreme && full.length >= 13 ? 'text-[17px] leading-snug' : 'text-[22px]';
+          const sizeClass = !isExtreme && full.length >= 13 ? 'text-[15px] sm:text-[17px] leading-snug' : 'text-[18px] sm:text-[22px]';
           return (
-            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--accent)]/40 bg-[var(--accent-soft)] p-4 flex flex-col justify-between">
+            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--accent)]/40 bg-[var(--accent-soft)] p-3 sm:p-4 flex flex-col justify-between">
               <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--accent)]">
                 Best Regime Savings
               </div>
@@ -246,7 +248,7 @@ export function OverviewDashboardModule({
               >
                 {display}
               </div>
-              <div className="mt-1 text-[11.5px] font-semibold text-[var(--text-primary)] truncate">
+              <div className="mt-1 text-[11px] sm:text-[11.5px] font-semibold text-[var(--text-primary)] truncate">
                 {result.recommendedRegime === 'equal'
                   ? 'Both regimes equal'
                   : result.recommendedRegime === 'old'
@@ -262,9 +264,9 @@ export function OverviewDashboardModule({
           const full = formatINR(absVal);
           const isExtreme = absVal >= 1_00_00_00_000;
           const display = isExtreme ? formatINRCompact(absVal) : full;
-          const sizeClass = !isExtreme && full.length >= 13 ? 'text-[17px] leading-snug' : 'text-[22px]';
+          const sizeClass = !isExtreme && full.length >= 13 ? 'text-[15px] sm:text-[17px] leading-snug' : 'text-[18px] sm:text-[22px]';
           return (
-            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4 flex flex-col justify-between">
+            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-3 sm:p-4 flex flex-col justify-between">
               <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--text-secondary)]">
                 {netDueOrRefund < 0 ? 'Expected Refund' : 'Net Payable'}
               </div>
@@ -280,7 +282,7 @@ export function OverviewDashboardModule({
               >
                 {display}
               </div>
-              <div className="mt-1 text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate">
+              <div className="mt-1 text-[11px] sm:text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate">
                 Prepaid {prepaidCoveragePct}% ({formatINRCompact(win.totalTaxesPaid)})
               </div>
             </div>
@@ -474,14 +476,14 @@ export function OverviewDashboardModule({
               type="text"
               value={scenarioName}
               onChange={(e) => setScenarioName(e.target.value)}
-              placeholder="e.g. Max NPS + 80D"
+              placeholder={isReadOnlySandbox ? 'Read-only sandbox preview' : 'e.g. Max NPS + 80D'}
               maxLength={28}
-              disabled={savedScenarios.length >= 3}
+              disabled={isReadOnlySandbox || savedScenarios.length >= 3}
               className="min-h-[38px] w-full sm:w-64 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 text-[12px] text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-50"
             />
             <button
               type="submit"
-              disabled={savedScenarios.length >= 3}
+              disabled={isReadOnlySandbox || savedScenarios.length >= 3}
               className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90 disabled:opacity-40 whitespace-nowrap"
             >
               <BookmarkPlus className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -534,14 +536,16 @@ export function OverviewDashboardModule({
                     <span className="font-display text-[11px] font-bold text-[var(--text-primary)] truncate">
                       {scen.name}
                     </span>
-                    <button
-                      type="button"
-                      aria-label={`Delete scenario ${scen.name}`}
-                      onClick={() => onDeleteScenario(scen.id)}
-                      className="text-[var(--text-secondary)] hover:text-[var(--danger)] transition-colors shrink-0"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </button>
+                    {!isReadOnlySandbox && (
+                      <button
+                        type="button"
+                        aria-label={`Delete scenario ${scen.name}`}
+                        onClick={() => onDeleteScenario(scen.id)}
+                        className="text-[var(--text-secondary)] hover:text-[var(--danger)] transition-colors shrink-0"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      </button>
+                    )}
                   </div>
                   <div className="mt-2 font-display text-[19px] font-extrabold text-[var(--text-primary)] tabular-nums">
                     {formatINR(scen.bestTaxLiability)}

@@ -1,10 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, Share, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 
 export function PWAInstallButton() {
   const { canInstall, hasNativePrompt, isIosSafari, promptInstall } = usePWAInstall();
   const [iosModalOpen, setIosModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!iosModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIosModalOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [iosModalOpen]);
 
   if (!canInstall) return null;
 
@@ -101,7 +110,7 @@ export function OfflineStatusToast() {
     <div
       role="status"
       aria-live="polite"
-      className="no-print fixed bottom-36 lg:bottom-20 xl:bottom-4 left-4 z-40 flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--bg-surface)] px-3.5 py-2 shadow-lg"
+      className="no-print fixed bottom-[116px] lg:bottom-20 xl:bottom-4 left-4 z-40 flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--bg-surface)] px-3.5 py-2 shadow-lg"
     >
       <WifiOff className="h-3.5 w-3.5 shrink-0 text-[var(--warning)]" strokeWidth={1.75} />
       <span className="font-display text-[10px] font-bold tracking-wider uppercase text-[var(--text-primary)]">

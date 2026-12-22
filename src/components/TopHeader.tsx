@@ -84,8 +84,18 @@ export function TopHeader({
         setPersonaMenuOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setThemeMenuOpen(false);
+        setPersonaMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const currentTheme = THEMES.find((t) => t.id === theme) ?? THEMES[0];
@@ -120,7 +130,7 @@ export function TopHeader({
                 {persona.label}
               </span>
               {isActive && (
-                <span className="micro-label text-[9px] text-[var(--accent)]">
+                <span className="micro-label text-[10px] text-[var(--accent)]">
                   ACTIVE
                 </span>
               )}
@@ -135,9 +145,10 @@ export function TopHeader({
   );
 
   return (
+    <>
     <header className="no-print theme-surface pwa-safe-top sticky top-0 z-30 shrink-0 border-b border-[var(--border)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
-      {/* Row 1: Primary Top Bar (Desktop single-row >=1024px unchanged; Mobile/Tablet clean Brand + Utility Row) */}
-      <div className="pwa-safe-x mx-auto flex min-h-[48px] lg:h-14 max-w-[1600px] items-center justify-between gap-2 sm:gap-4 pb-2 lg:pb-0">
+      {/* Row 1: Primary Top Bar (Compact single row on both mobile & desktop to respect mobile sticky height cap) */}
+      <div className="pwa-safe-x mx-auto flex min-h-[46px] lg:h-14 max-w-[1600px] items-center justify-between gap-2 sm:gap-4 pb-1.5 lg:pb-0">
         {/* Brand Zone (+ Desktop Profile Vault Switcher) */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <div className="flex items-baseline gap-2.5 shrink-0">
@@ -297,46 +308,7 @@ export function TopHeader({
         </div>
       </div>
 
-      {/* Mobile & Tablet Row 2 (<1024px): Balanced 2-Column Grid for Profile Vault + Sample Profiles */}
-      <div className="lg:hidden border-t border-[var(--border)]/80 bg-[var(--bg-canvas)]/70">
-        <div className="pwa-safe-x grid grid-cols-2 gap-2 py-2">
-          <ProfileVaultMenu
-            fullWidth
-            profiles={profiles}
-            activeProfileId={activeProfileId}
-            onSelectProfile={onSelectProfile}
-            onAddProfile={onAddProfile}
-            onRenameProfile={onRenameProfile}
-            onDeleteProfile={onDeleteProfile}
-            onExportVault={onExportVault}
-            onRestoreVaultText={onRestoreVaultText}
-          />
-
-          <div className="relative w-full" ref={mobilePersonaRef}>
-            <button
-              type="button"
-              disabled={isReadOnlySandbox}
-              onClick={() => {
-                setPersonaMenuOpen((v) => !v);
-                setThemeMenuOpen(false);
-              }}
-              aria-expanded={personaMenuOpen}
-              aria-haspopup="menu"
-              className="inline-flex h-9 w-full items-center justify-between gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 text-xs font-semibold leading-none text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
-            >
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                <UserCheck className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
-                <span className="truncate">Samples</span>
-              </span>
-              <ChevronDown className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
-            </button>
-
-            {personaMenuOpen && !isReadOnlySandbox && renderPersonaMenuItems()}
-          </div>
-        </div>
-      </div>
-
-      {/* Row 2 (Desktop only — mobile puts profile controls inside workspace so sticky header stays <= 15% viewport height) */}
+      {/* Row 2 (Desktop only — mobile puts profile controls below sticky header so sticky chrome stays slim) */}
       <div className="hidden lg:block border-t border-[var(--border)] bg-[var(--bg-canvas)]/70">
         <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-4 px-6 py-2">
           {/* Taxpayer Quick-Profile Segmented Controls */}
@@ -425,5 +397,45 @@ export function TopHeader({
         </div>
       </div>
     </header>
+
+    {/* Mobile & Tablet Non-Sticky Vault & Samples Bar (<1024px) */}
+    <div className="no-print lg:hidden border-b border-[var(--border)]/80 bg-[var(--bg-canvas)]/80">
+      <div className="pwa-safe-x grid grid-cols-2 gap-2 py-2">
+        <ProfileVaultMenu
+          fullWidth
+          profiles={profiles}
+          activeProfileId={activeProfileId}
+          onSelectProfile={onSelectProfile}
+          onAddProfile={onAddProfile}
+          onRenameProfile={onRenameProfile}
+          onDeleteProfile={onDeleteProfile}
+          onExportVault={onExportVault}
+          onRestoreVaultText={onRestoreVaultText}
+        />
+
+        <div className="relative w-full" ref={mobilePersonaRef}>
+          <button
+            type="button"
+            disabled={isReadOnlySandbox}
+            onClick={() => {
+              setPersonaMenuOpen((v) => !v);
+              setThemeMenuOpen(false);
+            }}
+            aria-expanded={personaMenuOpen}
+            aria-haspopup="menu"
+            className="inline-flex h-10 w-full items-center justify-between gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 text-xs font-semibold leading-none text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-45 transition-colors whitespace-nowrap shrink-0"
+          >
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <UserCheck className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
+              <span className="truncate">Samples</span>
+            </span>
+            <ChevronDown className="h-3.5 w-3.5 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
+          </button>
+
+          {personaMenuOpen && !isReadOnlySandbox && renderPersonaMenuItems()}
+        </div>
+      </div>
+    </div>
+    </>
   );
 }

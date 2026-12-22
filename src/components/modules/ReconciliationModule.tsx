@@ -267,7 +267,7 @@ export function ReconciliationModule({
                             value={row.form16 ?? ''}
                             onChange={(e) => updateSourceField('form16', row.key, e.target.value)}
                             placeholder="—"
-                            className="w-[80px] rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-1 text-right text-[11px] tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[var(--accent)] focus:outline-none"
+                            className="w-[88px] rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-1.5 text-right text-[12px] tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[var(--accent)] focus:outline-none"
                           />
                         ) : (
                           <span className="text-[var(--text-secondary)]/50 text-[10.5px]">N/A</span>
@@ -280,7 +280,7 @@ export function ReconciliationModule({
                           value={row.ais ?? ''}
                           onChange={(e) => updateSourceField('ais', row.key, e.target.value)}
                           placeholder="—"
-                          className="w-[80px] rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-1 text-right text-[11px] tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[var(--accent)] focus:outline-none"
+                          className="w-[88px] rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-1.5 text-right text-[12px] tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[var(--accent)] focus:outline-none"
                         />
                       </td>
                       <td className="px-1.5 py-2 text-right">
@@ -291,7 +291,7 @@ export function ReconciliationModule({
                             value={row.broker ?? ''}
                             onChange={(e) => updateSourceField('broker', row.key, e.target.value)}
                             placeholder="—"
-                            className="w-[80px] rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-1 text-right text-[11px] tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[var(--accent)] focus:outline-none"
+                            className="w-[88px] rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-1.5 text-right text-[12px] tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[var(--accent)] focus:outline-none"
                           />
                         ) : (
                           <span className="text-[var(--text-secondary)]/50 text-[10.5px]">N/A</span>
@@ -375,7 +375,7 @@ export function ReconciliationModule({
                                       key={cand.label}
                                       type="button"
                                       onClick={() => onApplyReconciledValue(row.key, cand.value)}
-                                      className="inline-flex min-h-[26px] items-center rounded border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-0.5 font-display text-[9.5px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap"
+                                      className="inline-flex min-h-[34px] items-center rounded border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap"
                                     >
                                       {cand.label} ({formatINR(cand.value)})
                                     </button>

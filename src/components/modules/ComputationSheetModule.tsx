@@ -499,36 +499,38 @@ export function ComputationSheetModule({
                 {slabTable.title}
               </h3>
             </div>
-            <table className="w-full border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]">
-                  <th className="py-2 pl-4 pr-2 text-left font-semibold">Slab</th>
-                  <th className="py-2 px-2 text-right font-semibold">Rate</th>
-                  <th className="py-2 px-2 text-right font-semibold">Taxable</th>
-                  <th className="py-2 pl-2 pr-4 text-right font-semibold">Tax</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {slabTable.rows.map((r) => (
-                  <tr key={r.rangeLabel}>
-                    <td className="py-2 pl-4 pr-2 text-[var(--text-secondary)]">{r.rangeLabel}</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{r.ratePercent}%</td>
-                    <td className="py-2 px-2 text-right tabular-nums">{formatINR(r.taxableInSlab)}</td>
-                    <td className="py-2 pl-2 pr-4 text-right font-semibold tabular-nums">
-                      {formatINR(r.taxAmount)}
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[340px] border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]">
+                    <th className="py-2 pl-4 pr-2 text-left font-semibold">Slab</th>
+                    <th className="py-2 px-2 text-right font-semibold">Rate</th>
+                    <th className="py-2 px-2 text-right font-semibold">Taxable</th>
+                    <th className="py-2 pl-2 pr-4 text-right font-semibold">Tax</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {slabTable.rows.map((r) => (
+                    <tr key={r.rangeLabel}>
+                      <td className="py-2 pl-4 pr-2 text-[var(--text-secondary)] whitespace-nowrap">{r.rangeLabel}</td>
+                      <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">{r.ratePercent}%</td>
+                      <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">{formatINR(r.taxableInSlab)}</td>
+                      <td className="py-2 pl-2 pr-4 text-right font-semibold tabular-nums whitespace-nowrap">
+                        {formatINR(r.taxAmount)}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="bg-[var(--bg-canvas)] font-bold">
+                    <td colSpan={3} className="py-2.5 pl-4 pr-2 text-[var(--text-primary)]">
+                      Normal Slab Tax
+                    </td>
+                    <td className="py-2.5 pl-2 pr-4 text-right font-display tabular-nums whitespace-nowrap">
+                      {formatINR(slabTable.total)}
                     </td>
                   </tr>
-                ))}
-                <tr className="bg-[var(--bg-canvas)] font-bold">
-                  <td colSpan={3} className="py-2.5 pl-4 pr-2 text-[var(--text-primary)]">
-                    Normal Slab Tax
-                  </td>
-                  <td className="py-2.5 pl-2 pr-4 text-right font-display tabular-nums">
-                    {formatINR(slabTable.total)}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                </tbody>
+              </table>
+            </div>
           </div>
         ))}
       </section>
@@ -805,11 +807,11 @@ export function ComputationSheetModule({
       {/* Part F: Printable CA Handoff & Reconciliation Notes */}
       {sourceNotes.length > 0 && (
         <section className="theme-surface overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)]">
-          <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-3.5">
             <h2 className="font-display text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
               Part F — CA Handoff &amp; Reconciliation Notes
             </h2>
-            <span className="font-display text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+            <span className="font-display text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)] whitespace-nowrap">
               {reconReport.readySourcesCount}/3 Sources · {reconReport.mismatchCount} Mismatch(es)
             </span>
           </div>

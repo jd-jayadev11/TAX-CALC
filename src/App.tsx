@@ -225,8 +225,27 @@ export default function App() {
     const clean = Math.max(0, Math.round(value));
     updateActiveTaxState((prev) => {
       if (field === 'grossSalary') {
-        const employers = prev.employers.length > 0 ? prev.employers : [];
-        if (employers.length === 0) return prev;
+        const employers = prev.employers;
+        if (employers.length === 0) {
+          return {
+            ...prev,
+            employers: [
+              {
+                id: 'emp-1',
+                label: 'Employer 1',
+                basicDa: clean,
+                hraReceived: 0,
+                ltaReceived: 0,
+                ltaExempt: 0,
+                specialAllowances: 0,
+                perquisites: 0,
+                profitsInLieu: 0,
+                employerNps: 0,
+                professionalTax: 0,
+              },
+            ],
+          };
+        }
         const otherEmployersTotal = employers
           .slice(1)
           .reduce(
@@ -706,9 +725,9 @@ export default function App() {
         isReadOnlySandbox={isReadOnlySandbox}
       />
 
-      {/* Mobile Non-Sticky Profile Bar & Horizontal Module Strip */}
-      <div className="no-print lg:hidden border-b border-[var(--border)] bg-[var(--bg-canvas)] py-2.5 pwa-safe-x">
-        <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-2">
+      {/* Mobile Non-Sticky Profile Bar (compact single 2-column row) & Horizontal Module Strip */}
+      <div className="no-print lg:hidden border-b border-[var(--border)] bg-[var(--bg-canvas)] py-2 pwa-safe-x">
+        <div className="grid grid-cols-2 items-center gap-2">
           <div
             role="group"
             aria-label="Mobile residential status"
@@ -724,7 +743,7 @@ export default function App() {
                 key={opt.id}
                 type="button"
                 onClick={() => handleChangeResidentialStatus(opt.id)}
-                className={`inline-flex min-h-[38px] items-center justify-center rounded px-2.5 font-display text-[10px] font-bold tracking-wider leading-none text-center whitespace-nowrap transition-colors ${
+                className={`inline-flex min-h-[38px] items-center justify-center rounded px-1.5 font-display text-[10px] font-bold tracking-wider leading-none text-center whitespace-nowrap transition-colors ${
                   taxState.profile.residentialStatus === opt.id
                     ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -736,8 +755,8 @@ export default function App() {
           </div>
 
           {taxState.profile.entityType === 'huf' ? (
-            <span className="inline-flex min-h-[38px] w-full items-center justify-center rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-soft)] px-2.5 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--warning)] whitespace-nowrap">
-              HUF ENTITY · &lt;60 SLAB
+            <span className="inline-flex min-h-[38px] w-full items-center justify-center rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-soft)] px-2 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--warning)] whitespace-nowrap truncate">
+              HUF · &lt;60 SLAB
             </span>
           ) : (
             <div
@@ -747,7 +766,7 @@ export default function App() {
             >
               {(
                 [
-                  { id: 'under60', label: '< 60' },
+                  { id: 'under60', label: '<60' },
                   { id: '60to79', label: '60–79' },
                   { id: '80plus', label: '80+' },
                 ] as const
@@ -756,7 +775,7 @@ export default function App() {
                   key={opt.id}
                   type="button"
                   onClick={() => handleChangeAgeBracket(opt.id)}
-                  className={`inline-flex min-h-[38px] items-center justify-center rounded px-2.5 font-display text-[10px] font-bold tracking-wider leading-none text-center whitespace-nowrap transition-colors ${
+                  className={`inline-flex min-h-[38px] items-center justify-center rounded px-1.5 font-display text-[10px] font-bold tracking-wider leading-none text-center whitespace-nowrap transition-colors ${
                     taxState.profile.ageBracket === opt.id
                       ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -784,7 +803,7 @@ export default function App() {
       />
 
       {/* 3-Pane Institutional Workspace */}
-      <div className="mx-auto flex w-full max-w-[1600px] flex-1 min-h-0 items-start lg:items-stretch gap-6 py-6 pb-36 pwa-safe-x lg:px-6 lg:py-0 lg:pb-0 lg:overflow-hidden">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1 min-h-0 items-start lg:items-stretch gap-6 py-4 sm:py-6 pb-32 pwa-safe-x lg:px-6 lg:py-0 lg:pb-0 lg:overflow-hidden">
         <DesktopSidebarNav
           activeTab={activeTab}
           onSelectTab={setActiveTab}
@@ -813,6 +832,7 @@ export default function App() {
               onSaveScenario={handleSaveScenario}
               onDeleteScenario={handleDeleteScenario}
               onPrintFamilyPacket={handlePrintFamilyPacket}
+              isReadOnlySandbox={isReadOnlySandbox}
             />
           )}
 

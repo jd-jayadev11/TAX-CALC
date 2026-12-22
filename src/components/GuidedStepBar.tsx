@@ -45,23 +45,8 @@ export function GuidedStepBar({ activeTab, onNavigate }: GuidedStepBarProps) {
       aria-label="Guided filing step navigation"
       className="no-print mt-6 flex flex-col gap-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3.5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          {prev ? (
-            <button
-              type="button"
-              onClick={() => onNavigate(prev.id)}
-              className="inline-flex min-h-[38px] max-w-full items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap"
-            >
-              <ArrowLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              <span className="truncate">{prev.label}</span>
-            </button>
-          ) : (
-            <span className="text-xs text-[var(--text-secondary)]">Start of filing flow</span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)] tabular-nums whitespace-nowrap">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div className="flex items-center justify-center gap-2 text-xs text-[var(--text-secondary)] tabular-nums whitespace-nowrap sm:order-2">
           <span className="font-semibold text-[var(--text-primary)]">
             Step {index + 1} of {total}
           </span>
@@ -69,26 +54,45 @@ export function GuidedStepBar({ activeTab, onNavigate }: GuidedStepBarProps) {
           <span>{current.label}</span>
         </div>
 
-        <div className="flex min-w-0 flex-1 justify-end">
-          {next ? (
-            <button
-              type="button"
-              onClick={() => onNavigate(next.id)}
-              className="inline-flex min-h-[38px] max-w-full items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-contrast)] transition-opacity hover:opacity-90 whitespace-nowrap"
-            >
-              <span className="truncate">Next: {next.label}</span>
-              <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onNavigate('overview')}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap"
-            >
-              <span>Back to Overview</span>
-              <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-            </button>
-          )}
+        <div className="grid grid-cols-2 gap-2 sm:contents">
+          <div className="min-w-0 sm:flex-1 sm:order-1">
+            {prev ? (
+              <button
+                type="button"
+                onClick={() => onNavigate(prev.id)}
+                className="inline-flex min-h-[42px] w-full sm:w-auto max-w-full items-center justify-center sm:justify-start gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap"
+              >
+                <ArrowLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                <span className="truncate">{prev.label}</span>
+              </button>
+            ) : (
+              <span className="inline-flex min-h-[42px] items-center text-xs text-[var(--text-secondary)]">
+                Start of flow
+              </span>
+            )}
+          </div>
+
+          <div className="flex min-w-0 sm:flex-1 justify-end sm:order-3">
+            {next ? (
+              <button
+                type="button"
+                onClick={() => onNavigate(next.id)}
+                className="inline-flex min-h-[42px] w-full sm:w-auto max-w-full items-center justify-center sm:justify-end gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--accent-contrast)] transition-opacity hover:opacity-90 whitespace-nowrap"
+              >
+                <span className="truncate">Next: {next.label}</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onNavigate('overview')}
+                className="inline-flex min-h-[42px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap"
+              >
+                <span>Overview</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

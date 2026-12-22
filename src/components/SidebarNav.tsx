@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Briefcase,
   Building2,
@@ -338,6 +338,9 @@ export function DesktopSidebarNav({
     }))
     .filter((group) => group.items.length > 0);
 
+  const visibleCount = visibleGroups.reduce((sum, g) => sum + g.items.length, 0);
+  const hiddenCount = NAV_ITEMS.length - visibleCount;
+
   return (
     <aside
       aria-label="Tax modules navigation"
@@ -440,6 +443,15 @@ export function DesktopSidebarNav({
             </div>
           ))}
         </nav>
+        {filterMode === 'active' && hiddenCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setFilterMode('all')}
+            className="mt-2.5 w-full rounded-[var(--radius-control)] border border-dashed border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-2 text-center font-display text-[10px] font-bold tracking-wider uppercase text-[var(--accent)] hover:border-[var(--accent)] transition-colors"
+          >
+            + Show {hiddenCount} Empty Modules
+          </button>
+        )}
       </div>
     </aside>
   );
@@ -468,24 +480,34 @@ export function MobileHorizontalNav({
     reconMismatchCount,
     profileCount,
   };
+  const activeBtnRef = useRef<HTMLButtonElement | null>(null);
   const visibleItems =
     filterMode === 'all'
       ? NAV_ITEMS
       : NAV_ITEMS.filter((item) => isTabActiveInFilingView(item.id, activeTab, ctx));
+  const hiddenCount = NAV_ITEMS.length - visibleItems.length;
+
+  useEffect(() => {
+    activeBtnRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'nearest',
+      inline: 'center',
+    });
+  }, [activeTab, filterMode]);
 
   return (
     <nav
       aria-label="Mobile tax modules"
       className="no-print lg:hidden border-b border-[var(--border)] bg-[var(--bg-surface)]"
     >
-      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-2 pwa-safe-x">
+      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-1.5 pwa-safe-x">
         <button
           type="button"
           onClick={() => setFilterMode(filterMode === 'active' ? 'all' : 'active')}
           aria-pressed={filterMode === 'all'}
           className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-display text-[10px] font-bold tracking-wider uppercase text-[var(--accent)] whitespace-nowrap shrink-0"
         >
-          {filterMode === 'active' ? 'ALL' : 'ACTIVE'}
+          {filterMode === 'active' && hiddenCount > 0 ? `+${hiddenCount} ALL` : filterMode === 'active' ? 'ALL' : 'ACTIVE'}
         </button>
         {visibleItems.map((item) => {
           const active = activeTab === item.id;
@@ -498,6 +520,7 @@ export function MobileHorizontalNav({
           return (
             <button
               key={item.id}
+              ref={active ? activeBtnRef : undefined}
               type="button"
               onClick={() => onSelectTab(item.id)}
               aria-current={active ? 'page' : undefined}
@@ -561,7 +584,7 @@ export function MobileBottomNav({
               type="button"
               onClick={() => onSelectTab(item.id)}
               aria-current={active ? 'page' : undefined}
-              className={`relative flex min-h-[56px] w-full flex-col items-center justify-center gap-1 px-0.5 py-1.5 text-center transition-colors ${
+              className={`relative flex min-h-[50px] w-full flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-center transition-colors ${
                 active
                   ? 'text-[var(--accent)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -573,8 +596,8 @@ export function MobileBottomNav({
                   className="absolute top-0 left-1/2 h-[2px] w-7 -translate-x-1/2 rounded-b bg-[var(--accent)]"
                 />
               )}
-              <Icon className="h-5 w-5 shrink-0" strokeWidth={1.75} />
-              <span className="max-w-full truncate font-display text-[9.5px] sm:text-[10px] font-bold uppercase leading-tight tracking-[0.02em]">
+              <Icon className="h-[19px] w-[19px] shrink-0" strokeWidth={1.75} />
+              <span className="max-w-full truncate font-display text-[10px] font-bold uppercase leading-tight tracking-[0.02em]">
                 {item.label}
               </span>
             </button>

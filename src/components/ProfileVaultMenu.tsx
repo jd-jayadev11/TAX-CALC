@@ -57,9 +57,20 @@ export function ProfileVaultMenu({
         setRenamingId(null);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && open) {
+        setOpen(false);
+        setAdding(false);
+        setRenamingId(null);
+      }
+    };
     document.addEventListener('mousedown', onOutside);
-    return () => document.removeEventListener('mousedown', onOutside);
-  }, []);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,7 +115,7 @@ export function ProfileVaultMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={`Switch taxpayer vault profile, current ${activeProfile?.name ?? 'SELF'}`}
-        className={`inline-flex h-9 lg:h-10 items-center ${fullWidth ? 'w-full justify-between' : 'justify-center'} gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 text-xs font-semibold leading-none text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap shrink-0`}
+        className={`inline-flex h-10 items-center ${fullWidth ? 'w-full justify-between' : 'justify-center'} gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 text-xs font-semibold leading-none text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap shrink-0`}
       >
         <span className="inline-flex items-center gap-1.5 min-w-0">
           <Users className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
@@ -113,7 +124,7 @@ export function ProfileVaultMenu({
           </span>
           {activeProfile?.entityType === 'huf' &&
             !activeProfile.name.toUpperCase().includes('HUF') && (
-              <span className="hidden sm:inline font-display text-[9px] font-bold tracking-widest text-[var(--accent)]">
+              <span className="hidden sm:inline font-display text-[10px] font-bold tracking-widest text-[var(--accent)]">
                 HUF
               </span>
             )}
@@ -170,7 +181,7 @@ export function ProfileVaultMenu({
                       key={opt.id}
                       type="button"
                       onClick={() => setNewEntity(opt.id)}
-                      className={`rounded px-2 py-1 font-display text-[9px] font-bold tracking-wider ${
+                      className={`rounded px-2 py-1 font-display text-[10px] font-bold tracking-wider ${
                         newEntity === opt.id
                           ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
                           : 'text-[var(--text-secondary)]'
@@ -271,7 +282,7 @@ export function ProfileVaultMenu({
                           </div>
                         </div>
                         {isActive && (
-                          <span className="shrink-0 font-display text-[9px] font-bold tracking-widest text-[var(--accent)]">
+                          <span className="shrink-0 font-display text-[10px] font-bold tracking-widest text-[var(--accent)]">
                             ACTIVE
                           </span>
                         )}
@@ -287,9 +298,9 @@ export function ProfileVaultMenu({
                           }}
                           aria-label={`Rename ${prof.name}`}
                           title="Rename profile"
-                          className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
                         >
-                          <Edit3 className="h-3 w-3" strokeWidth={1.75} />
+                          <Edit3 className="h-3.5 w-3.5" strokeWidth={1.75} />
                         </button>
                         {profiles.length > 1 && (
                           <button
@@ -300,9 +311,9 @@ export function ProfileVaultMenu({
                             }}
                             aria-label={`Delete ${prof.name}`}
                             title="Delete profile"
-                            className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                           >
-                            <Trash2 className="h-3 w-3" strokeWidth={1.75} />
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </button>
                         )}
                       </div>

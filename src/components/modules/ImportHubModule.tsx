@@ -967,7 +967,7 @@ export function ImportHubModule({
               <div className="micro-label text-[10px] text-[var(--accent)] mb-2">
                 Advance Tax Quarter-Wise Bucketing Captured (Sec 425 / 234C Proviso)
               </div>
-              <div className="grid grid-cols-5 gap-2 text-center text-[11px]">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-[11px]">
                 {['Q1 (Apr–Jun 15)', 'Q2 (Jun–Sep 15)', 'Q3 (Sep–Dec 15)', 'Q4 (Dec–Mar 15)', 'Post-Q4 (Mar 16–31)'].map(
                   (lbl, idx) => {
                     const qm = preview.quarterlyMatrixPatch!;
@@ -981,7 +981,7 @@ export function ImportHubModule({
                         key={lbl}
                         className="rounded border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-1.5"
                       >
-                        <div className="text-[9px] font-semibold text-[var(--text-secondary)] truncate">
+                        <div className="text-[10px] font-semibold text-[var(--text-secondary)] truncate">
                           {lbl.split(' ')[0]}
                         </div>
                         <div className="mt-0.5 font-display text-xs font-bold tabular-nums text-[var(--text-primary)]">

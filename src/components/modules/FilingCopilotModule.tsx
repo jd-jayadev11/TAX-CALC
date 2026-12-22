@@ -620,7 +620,7 @@ export function FilingCopilotModule({
                           <button
                             type="button"
                             onClick={() => void handleCopyMirrorField(field.id, field.rawValue)}
-                            className={`inline-flex min-h-[38px] min-w-[144px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border px-3 py-2 font-display text-[10px] font-bold tracking-wider leading-none uppercase whitespace-nowrap transition-colors ${
+                            className={`inline-flex min-h-[42px] min-w-[144px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border px-3 py-2 font-display text-[10px] font-bold tracking-wider leading-none uppercase whitespace-nowrap transition-colors ${
                               isDone
                                 ? 'border-[var(--success)] bg-[var(--success-soft)] text-[var(--success)]'
                                 : 'border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]'
