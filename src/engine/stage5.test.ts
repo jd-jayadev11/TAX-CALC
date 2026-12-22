@@ -494,6 +494,326 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(dv.getUint32(zipBytes.length - 22, true), 0x06054b50); // EOCD
     assert.equal(dv.getUint16(zipBytes.length - 12, true), 5); // 5 entries
   });
+
+  it('detectCurrentPage() and findReturnSummaryCards() handle live #/foreturns-ay26/fo-itr3-ay2026/fo-schedules-summary non-button DOM', async () => {
+    const files = buildExtensionPackageFiles();
+    const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
+
+    // Ensure contentScript.js never mutates location and persists queue state to chrome.storage.local
+    assert.equal(contentJs.includes('persistQueueToChromeStorage'), true);
+    assert.equal(contentJs.includes('hydrateQueueStateFromStorage'), true);
+    assert.equal(/(window\.)?location\.(hash|href|pathname)\s*=/.test(contentJs), false);
+
+    // Minimal DOM node helper supporting selector matching for tag, role, and class
+    type FakeEl = {
+      tagName: string;
+      id: string;
+      role: string;
+      className: string;
+      attrs: Record<string, string>;
+      parentElement: FakeEl | null;
+      children: FakeEl[];
+      ownText: string;
+      visible: boolean;
+      clicks: number;
+      scrolled: number;
+      readonly innerText: string;
+      readonly textContent: string;
+      getAttribute(name: string): string | null;
+      getBoundingClientRect(): { width: number; height: number };
+      contains(other: FakeEl | null): boolean;
+      matches(sel: string): boolean;
+      closest(sel: string): FakeEl | null;
+      querySelectorAll(sel: string): FakeEl[];
+      querySelector(sel: string): FakeEl | null;
+      appendChild(child: FakeEl): FakeEl;
+      click(): void;
+      scrollIntoView(): void;
+    };
+
+    const makeEl = (
+      tag: string,
+      opts: { id?: string; role?: string; className?: string; text?: string; visible?: boolean; attrs?: Record<string, string> } = {},
+    ): FakeEl => {
+      const el: FakeEl = {
+        tagName: tag.toUpperCase(),
+        id: opts.id || '',
+        role: opts.role || '',
+        className: opts.className || '',
+        attrs: opts.attrs || {},
+        parentElement: null,
+        children: [],
+        ownText: opts.text || '',
+        visible: opts.visible !== false,
+        clicks: 0,
+        scrolled: 0,
+        get innerText(): string {
+          return this.children.length === 0
+            ? this.ownText
+            : [this.ownText, ...this.children.map((c) => c.innerText)].filter(Boolean).join(' ');
+        },
+        get textContent(): string {
+          return this.innerText;
+        },
+        getAttribute(name: string): string | null {
+          if (name === 'id') return this.id || null;
+          if (name === 'role') return this.role || null;
+          if (name === 'class') return this.className || null;
+          return this.attrs[name] ?? null;
+        },
+        getBoundingClientRect() {
+          return this.visible ? { width: 120, height: 32 } : { width: 0, height: 0 };
+        },
+        contains(other: FakeEl | null): boolean {
+          if (!other) return false;
+          if (other === this) return true;
+          return this.children.some((c) => c.contains(other));
+        },
+        matches(sel: string): boolean {
+          const parts = sel.split(',').map((s) => s.trim()).filter(Boolean);
+          return parts.some((p) => {
+            if (p.startsWith('#')) return this.id === p.slice(1);
+            if (p.startsWith('.')) return this.className.split(/\s+/).includes(p.slice(1));
+            const attrMatch = p.match(/^\[([a-z-]+)="([^"]+)"\]$/i);
+            if (attrMatch) return this.getAttribute(attrMatch[1]) === attrMatch[2];
+            const attrPresent = p.match(/^\[([a-z-]+)\]$/i);
+            if (attrPresent) return this.getAttribute(attrPresent[1]) !== null;
+            return this.tagName === p.toUpperCase();
+          });
+        },
+        closest(sel: string): FakeEl | null {
+          let cur: FakeEl | null = this;
+          while (cur) {
+            if (cur.matches(sel)) return cur;
+            cur = cur.parentElement;
+          }
+          return null;
+        },
+        querySelectorAll(sel: string): FakeEl[] {
+          const out: FakeEl[] = [];
+          const walk = (node: FakeEl) => {
+            for (const child of node.children) {
+              if (child.matches(sel)) out.push(child);
+              walk(child);
+            }
+          };
+          walk(this);
+          return out;
+        },
+        querySelector(sel: string): FakeEl | null {
+          return this.querySelectorAll(sel)[0] || null;
+        },
+        appendChild(child: FakeEl): FakeEl {
+          child.parentElement = this;
+          this.children.push(child);
+          return child;
+        },
+        click() {
+          this.clicks += 1;
+        },
+        scrollIntoView() {
+          this.scrolled += 1;
+        },
+      };
+      return el;
+    };
+
+    const body = makeEl('body');
+    const summaryRoot = makeEl('div', { className: 'summary-list' });
+    body.appendChild(summaryRoot);
+    const heading = makeEl('h1', { text: 'Return Summary' });
+    summaryRoot.appendChild(heading);
+
+    // Card 1: non-button nested div > span trigger with trailing ">"
+    const cardBs = makeEl('div', { className: 'card-row' });
+    cardBs.appendChild(makeEl('div', { text: 'PartA - Balance Sheet' }));
+    const bsActionWrap = makeEl('div', { className: 'action-wrap' });
+    const bsTrigger = makeEl('span', { text: 'Provide your confirmation >' });
+    bsActionWrap.appendChild(bsTrigger);
+    cardBs.appendChild(bsActionWrap);
+    summaryRoot.appendChild(cardBs);
+
+    // Card 2: non-button span with Material icon text "chevron_right"
+    const cardHp = makeEl('div', { className: 'card-row' });
+    cardHp.appendChild(makeEl('div', { text: 'Schedule HP' }));
+    const hpActionWrap = makeEl('div', { className: 'action-wrap' });
+    const hpTrigger = makeEl('span', { text: 'Modify if required chevron_right' });
+    hpActionWrap.appendChild(hpTrigger);
+    cardHp.appendChild(hpActionWrap);
+    summaryRoot.appendChild(cardHp);
+
+    // Card 3: clickable <a role="button"> wrapping span trigger
+    const cardCg = makeEl('div', { className: 'card-row' });
+    cardCg.appendChild(makeEl('div', { text: 'Schedule CG' }));
+    const cgLink = makeEl('a', { role: 'button', className: 'card-link' });
+    const cgTrigger = makeEl('span', { text: 'Provide your confirmation' });
+    cgLink.appendChild(cgTrigger);
+    cardCg.appendChild(cgLink);
+    summaryRoot.appendChild(cardCg);
+
+    // Card 4: Part A - P & L with "Modify if required"
+    const cardPl = makeEl('div', { className: 'card-row' });
+    cardPl.appendChild(makeEl('div', { text: 'Part A - P & L' }));
+    const plTrigger = makeEl('div', { text: 'Modify if required ›' });
+    cardPl.appendChild(plTrigger);
+    summaryRoot.appendChild(cardPl);
+
+    // Forbidden footer actions that must NEVER be returned
+    const addMore = makeEl('div', { className: 'footer-row' });
+    addMore.appendChild(makeEl('span', { text: 'Add more schedules' }));
+    summaryRoot.appendChild(addMore);
+
+    const proceed = makeEl('div', { className: 'footer-row' });
+    proceed.appendChild(makeEl('button', { text: 'Proceed to verification' }));
+    summaryRoot.appendChild(proceed);
+
+    // Hidden card that must be ignored
+    const hiddenCard = makeEl('div', { className: 'card-row', visible: false });
+    hiddenCard.appendChild(makeEl('div', { text: 'Schedule 112A', visible: false }));
+    hiddenCard.appendChild(makeEl('span', { text: 'Provide your confirmation', visible: false }));
+    summaryRoot.appendChild(hiddenCard);
+
+    const chromeStore: Record<string, unknown> = {};
+    const sessionStore: Record<string, string> = {};
+    const fakeWindow = {
+      location: {
+        href: 'https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr3-ay2026/fo-schedules-summary',
+        hash: '#/foreturns-ay26/fo-itr3-ay2026/fo-schedules-summary',
+        pathname: '/iec/foservices/',
+      },
+      getComputedStyle: (el: FakeEl) => ({
+        display: el.visible ? 'block' : 'none',
+        visibility: el.visible ? 'visible' : 'hidden',
+        opacity: el.visible ? '1' : '0',
+      }),
+    };
+    const fakeDocument = {
+      body,
+      documentElement: body,
+      querySelector: (sel: string) => body.querySelector(sel),
+      querySelectorAll: (sel: string) => body.querySelectorAll(sel),
+    };
+    const fakeChrome = {
+      storage: {
+        local: {
+          set: async (obj: Record<string, unknown>) => Object.assign(chromeStore, obj),
+          get: async (key: string) => ({ [key]: chromeStore[key] }),
+        },
+      },
+    };
+    const fakeSessionStorage = {
+      getItem: (k: string) => sessionStore[k] ?? null,
+      setItem: (k: string, v: string) => {
+        sessionStore[k] = v;
+      },
+    };
+
+    const sliceBetween = (src: string, startMarker: string, endMarker: string) => {
+      const s = src.indexOf(startMarker);
+      const e = src.indexOf(endMarker, s);
+      assert.ok(s >= 0 && e > s, `Failed slicing contentScript.js from ${startMarker} to ${endMarker}`);
+      return src.slice(s, e);
+    };
+
+    const runtimeCode = [
+      'const QUEUE_KEY = "TAX_CALC_AUTOPILOT_QUEUE_V5";',
+      'const EXCLUDED_HUD_IDS = ["taxcalc-autopilot-hud"];',
+      'const CR_CHAR = String.fromCharCode(13);',
+      'const LF_CHAR = String.fromCharCode(10);',
+      'const TAB_CHAR = String.fromCharCode(9);',
+      'const NBSP_CHAR = String.fromCharCode(160);',
+      'let activePayload = null;',
+      'function updateHud() {}',
+      'function getUnifiedEntries() { return []; }',
+      'function detectSubformRoute() { return null; }',
+      sliceBetween(contentJs, 'const FORBIDDEN_BUTTON_TERMS =', 'const ACTIVE_EMPTY_ALLOWLIST ='),
+      sliceBetween(contentJs, 'function normalizeText(value)', 'function stripNonNumericText(value)'),
+      sliceBetween(contentJs, 'function defaultQueueState()', 'function canonicalJsonForChecksum(value)'),
+      sliceBetween(contentJs, 'function isInExcludedChrome(el)', 'function getButtonLabel(el)'),
+      sliceBetween(contentJs, 'function detectCurrentPage()', '// 2. Accordion Expander'),
+      'return { detectCurrentPage, findReturnSummaryCards, normalizeActionText, isCardActiveInPayload, writeQueueState, hydrateQueueStateFromStorage, readQueueState };',
+    ].join('\n');
+
+    const api = new Function('window', 'document', 'chrome', 'sessionStorage', runtimeCode)(
+      fakeWindow,
+      fakeDocument,
+      fakeChrome,
+      fakeSessionStorage,
+    ) as {
+      detectCurrentPage: () => {
+        isReturnSummary: boolean;
+        isSubform: boolean;
+        activeScheduleKey: string | null;
+        summaryCardCount: number;
+      };
+      findReturnSummaryCards: () => Array<{
+        el: FakeEl;
+        clickTarget: FakeEl;
+        title: string;
+        cardKey: string;
+        actionText: string;
+        needsConfirmation: boolean;
+      }>;
+      normalizeActionText: (v: string) => string;
+      writeQueueState: (next: Record<string, unknown>) => Record<string, unknown>;
+      hydrateQueueStateFromStorage: () => Promise<Record<string, unknown>>;
+      readQueueState: () => Record<string, unknown>;
+    };
+
+    assert.equal(api.normalizeActionText('Provide your confirmation >'), 'Provide your confirmation');
+    assert.equal(api.normalizeActionText('Modify if required chevron_right'), 'Modify if required');
+    assert.equal(api.normalizeActionText('Modify if required keyboard_arrow_right ›'), 'Modify if required');
+
+    const page = api.detectCurrentPage();
+    assert.equal(page.isReturnSummary, true);
+    assert.equal(page.isSubform, false);
+    assert.equal(page.activeScheduleKey, null);
+    assert.equal(page.summaryCardCount, 4);
+
+    // Heading-only fallback (no fo-schedules-summary in URL) still detects Return Summary & never falls back to ScheduleS
+    fakeWindow.location.hash = '#/dashboard/other';
+    fakeWindow.location.pathname = '/iec/foservices/';
+    const headingPage = api.detectCurrentPage();
+    assert.equal(headingPage.isReturnSummary, true);
+    assert.equal(headingPage.isSubform, false);
+    assert.equal(headingPage.activeScheduleKey, null);
+
+    // Verify exact DOM order, deduplication of nested div>span, clickTarget, and needsConfirmation flags
+    const cards = api.findReturnSummaryCards();
+    assert.equal(cards.length, 4);
+    assert.equal(cards[0].title, 'parta - balance sheet');
+    assert.equal(cards[0].needsConfirmation, true);
+    assert.equal(cards[0].clickTarget, bsTrigger);
+    assert.equal(cards[1].title, 'schedule hp');
+    assert.equal(cards[1].needsConfirmation, false);
+    assert.equal(cards[1].clickTarget, hpTrigger);
+    assert.equal(cards[2].title, 'schedule cg');
+    assert.equal(cards[2].needsConfirmation, true);
+    assert.equal(cards[2].clickTarget, cgLink); // closest clickable <a> inside card row
+    assert.equal(cards[3].title, 'part a - p & l');
+    assert.equal(cards[3].needsConfirmation, false);
+    assert.equal(cards[3].clickTarget, plTrigger);
+
+    // Verify queue state persists to chrome.storage.local and rehydrates cleanly
+    api.writeQueueState({
+      isRunning: true,
+      attemptedCardKeys: [cards[0].cardKey],
+      confirmedEmptySchedules: 2,
+      verifiedCount: 7,
+    });
+    assert.deepEqual(chromeStore['TAX_CALC_AUTOPILOT_QUEUE_V5'], {
+      isRunning: true,
+      attemptedCardKeys: [cards[0].cardKey],
+      confirmedEmptySchedules: 2,
+      verifiedCount: 7,
+    });
+    delete sessionStore['TAX_CALC_AUTOPILOT_QUEUE_V5'];
+    const rehydrated = await api.hydrateQueueStateFromStorage();
+    assert.equal(rehydrated.isRunning, true);
+    assert.deepEqual(rehydrated.attemptedCardKeys, [cards[0].cardKey]);
+    assert.equal(rehydrated.confirmedEmptySchedules, 2);
+    assert.equal(rehydrated.verifiedCount, 7);
+  });
 });
 
 describe('Filing Accuracy & ITD Portal Reliability Upgrades', () => {

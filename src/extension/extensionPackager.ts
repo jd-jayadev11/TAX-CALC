@@ -967,6 +967,45 @@ const CONTENT_SCRIPT_JS = `(() => {
     }
   }
 
+  function persistQueueToChromeStorage(clean) {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local && typeof chrome.storage.local.set === 'function') {
+        const obj = {};
+        obj[QUEUE_KEY] = clean;
+        const p = chrome.storage.local.set(obj);
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+    } catch (e) {
+      // ignore storage errors
+    }
+  }
+
+  async function hydrateQueueStateFromStorage() {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local && typeof chrome.storage.local.get === 'function') {
+        const stored = await chrome.storage.local.get(QUEUE_KEY);
+        const parsed = stored && stored[QUEUE_KEY];
+        if (parsed && typeof parsed === 'object') {
+          const clean = {
+            isRunning: Boolean(parsed.isRunning),
+            attemptedCardKeys: Array.isArray(parsed.attemptedCardKeys) ? parsed.attemptedCardKeys : [],
+            confirmedEmptySchedules: Number(parsed.confirmedEmptySchedules || 0),
+            verifiedCount: Number(parsed.verifiedCount || 0),
+          };
+          try {
+            sessionStorage.setItem(QUEUE_KEY, JSON.stringify(clean));
+          } catch (e) {
+            // ignore
+          }
+          return clean;
+        }
+      }
+    } catch (e) {
+      // ignore storage errors
+    }
+    return readQueueState();
+  }
+
   function writeQueueState(next) {
     const clean = {
       isRunning: Boolean(next.isRunning),
@@ -979,6 +1018,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     } catch (e) {
       // ignore
     }
+    persistQueueToChromeStorage(clean);
     updateHud();
     return clean;
   }
@@ -1233,13 +1273,43 @@ const CONTENT_SCRIPT_JS = `(() => {
   }
 
   function detectCurrentPage() {
-    const urlText = String(window.location.pathname || '') + ' ' + String(window.location.hash || '');
+    const hashRaw = String(window.location.hash || '');
+    const pathRaw = String(window.location.pathname || '');
+    const hashLower = hashRaw.toLowerCase();
+    const pathLower = pathRaw.toLowerCase();
+    const urlText = pathRaw + ' ' + hashRaw;
     const summaryEl = document.querySelector('fo-schedules-summary');
     const visibleSummaryCards = findReturnSummaryCards();
 
+    let hasReturnSummaryHeading = false;
+    const headingCandidates = document.querySelectorAll('h1, h2, h3, [role="heading"]');
+    for (let i = 0; i < headingCandidates.length; i++) {
+      const h = headingCandidates[i];
+      if (!isVisible(h)) continue;
+      if (normalizeText(h.innerText || h.textContent || '') === 'return summary') {
+        hasReturnSummaryHeading = true;
+        break;
+      }
+    }
+
     const isSummary =
+      hashLower.includes('fo-schedules-summary') ||
+      pathLower.includes('fo-schedules-summary') ||
+      hasReturnSummaryHeading ||
       (summaryEl !== null && isVisible(summaryEl)) ||
       (visibleSummaryCards.length > 0 && !detectSubformRoute());
+
+    if (isSummary) {
+      return {
+        isReturnSummary: true,
+        isSubform: false,
+        subformId: null,
+        activeScheduleKey: null,
+        summaryCardCount: visibleSummaryCards.length,
+        url: String(window.location.href || ''),
+        hash: hashRaw,
+      };
+    }
 
     const subformId = detectSubformRoute();
 
@@ -1404,59 +1474,205 @@ const CONTENT_SCRIPT_JS = `(() => {
     return k;
   }
 
+  function normalizeActionText(value) {
+    return String(value === null || value === undefined ? '' : value)
+      .replace(/\\b(chevron_right|keyboard_arrow_right|navigate_next)\\b/gi, '')
+      .replace(/[>›]+/g, '')
+      .replace(/\\s+/g, ' ')
+      .trim();
+  }
+
   function extractCardTitle(cardEl) {
     if (!cardEl) return '';
     const titleNode = cardEl.querySelector('h2, h3, h4, .card-title, .schedule-name, .schedule-title, strong');
     const raw = titleNode ? (titleNode.innerText || titleNode.textContent || '') : (cardEl.innerText || cardEl.textContent || '');
-    const cleaned = normalizeText(raw)
-      .replace('provide your confirmation', '')
-      .replace('modify if required', '')
-      .replace('pending', '')
+    const cleaned = normalizeText(normalizeActionText(raw))
+      .replace(/provide your confirmation/gi, '')
+      .replace(/modify if required/gi, '')
+      .replace(/pending/gi, '')
+      .replace(/\\s+/g, ' ')
       .trim();
     return cleaned.slice(0, 80);
   }
 
-  // 1. Live Return Summary Card Discovery (zero hardcoded step lists)
+  function inferScheduleKeyFromTitle(title) {
+    const norm = normalizeText(title);
+    if (!norm) return '';
+    const map = [
+      ['manufacturing account', 'ManufacturingAccount'],
+      ['trading account', 'TradingAccount'],
+      ['other information', 'PARTA_OI'],
+      ['balance sheet', 'PARTA_BS'],
+      ['part a - p & l', 'PARTA_PL'],
+      ['part a-p&l', 'PARTA_PL'],
+      ['p & l', 'PARTA_PL'],
+      ['profit and loss', 'PARTA_PL'],
+      ['part a - pl', 'PARTA_PL'],
+      ['part a-pl', 'PARTA_PL'],
+      ['schedule cyla', 'ScheduleCYLA'],
+      ['schedule bfla', 'ScheduleBFLA'],
+      ['schedule cfl', 'ScheduleCFL'],
+      ['schedule si', 'ScheduleSI'],
+      ['part b - ti', 'PartB_TI'],
+      ['part b-ti', 'PartB_TI'],
+      ['part b - tti', 'PartB_TTI'],
+      ['part b-tti', 'PartB_TTI'],
+      ['schedule os', 'ScheduleOS'],
+      ['other sources', 'ScheduleOS'],
+      ['schedule 112a', 'Schedule112A'],
+      ['schedule vda', 'ScheduleVDA'],
+      ['schedule cg', 'ScheduleCGFor23'],
+      ['capital gain', 'ScheduleCGFor23'],
+      ['schedule hp', 'ScheduleHP'],
+      ['house property', 'ScheduleHP'],
+      ['schedule bp', 'ITR3ScheduleBP'],
+      ['business', 'ITR3ScheduleBP'],
+      ['schedule s', 'ScheduleS'],
+      ['income from salary', 'ScheduleS'],
+      ['salary', 'ScheduleS'],
+      ['schedule vi-a', 'ScheduleVIA'],
+      ['schedule via', 'ScheduleVIA'],
+      ['chapter vi-a', 'ScheduleVIA'],
+      ['schedule tds', 'ScheduleTDS1'],
+      ['taxes paid', 'ScheduleIT'],
+      ['schedule it', 'ScheduleIT'],
+      ['schedule al', 'ScheduleAL'],
+    ];
+    for (let i = 0; i < map.length; i++) {
+      if (norm.includes(map[i][0])) return map[i][1];
+    }
+    return '';
+  }
+
+  function isCardActiveInPayload(card, payload) {
+    if (!card || !payload) return false;
+    const inferred = inferScheduleKeyFromTitle(card.title);
+    const inferredAlias = inferred ? compactToken(mapScheduleAlias(inferred)) : '';
+    const titleToken = compactToken(card.title);
+
+    if (Array.isArray(payload.scheduleDirectives)) {
+      for (let i = 0; i < payload.scheduleDirectives.length; i++) {
+        const dir = payload.scheduleDirectives[i];
+        if (!dir || dir.mode !== 'populated') continue;
+        const dirNameToken = compactToken(dir.itdScheduleName || '');
+        const dirKeyToken = compactToken(dir.scheduleKey || '');
+        const dirAlias = compactToken(mapScheduleAlias(dir.itdScheduleName || dir.scheduleKey || ''));
+        if (inferredAlias && (dirAlias === inferredAlias || dirNameToken === inferredAlias)) return true;
+        if (titleToken && ((dirNameToken && titleToken.includes(dirNameToken)) || (dirKeyToken && titleToken.includes(dirKeyToken)))) return true;
+      }
+    }
+
+    if (inferredAlias) {
+      const entries = getUnifiedEntries(payload);
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        if (!e) continue;
+        if (e.value === null || e.value === undefined || e.value === '') continue;
+        if ((e.fieldType === 'currency' || e.fieldType === 'number') && Number(e.value) === 0) continue;
+        if (compactToken(mapScheduleAlias(e.scheduleKey || '')) === inferredAlias) return true;
+      }
+    }
+
+    return false;
+  }
+
+  // 1. Live Return Summary Card Discovery (handles non-button Angular triggers)
   function findReturnSummaryCards() {
     const scopeRoot = document.querySelector('fo-schedules-summary') || document.body;
     if (!scopeRoot) return [];
 
-    const candidates = scopeRoot.querySelectorAll(
-      'mat-card, .schedule-card, .summary-card, [role="button"], button, a, div[tabindex="0"], section > div'
-    );
+    const ACTION_RE = /^(provide your confirmation|modify if required)$/i;
+    const CONFIRM_RE = /provide your confirmation/i;
+    const nodes = scopeRoot.querySelectorAll('a, button, span, div, p, label');
 
-    const results = [];
-    const seenKeys = [];
-    for (let i = 0; i < candidates.length; i++) {
-      const el = candidates[i];
+    // Pass 1: find visible, innermost nodes whose normalized text matches the card action trigger.
+    const matchedTriggers = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
       if (!isVisible(el)) continue;
-      // Avoid large outer container divs wrapping many cards.
-      if (el.children && el.children.length > 14) continue;
-      const text = normalizeText(el.innerText || el.textContent || '');
-      if (!text || text.length < 4 || text.length > 260) continue;
+      const actionText = normalizeActionText(el.innerText || el.textContent || '');
+      if (!ACTION_RE.test(actionText)) continue;
+      if (isForbiddenButtonText(actionText)) continue;
 
-      if (isForbiddenButtonText(text)) continue;
+      let hasMatchingDescendant = false;
+      const descendants = el.querySelectorAll('a, button, span, div, p, label');
+      for (let d = 0; d < descendants.length; d++) {
+        const child = descendants[d];
+        if (child === el) continue;
+        const childText = normalizeActionText(child.innerText || child.textContent || '');
+        if (ACTION_RE.test(childText)) {
+          hasMatchingDescendant = true;
+          break;
+        }
+      }
+      if (hasMatchingDescendant) continue;
 
-      const hasPendingStatus =
-        text.includes('provide your confirmation') ||
-        text.includes('modify if required');
-
-      if (!hasPendingStatus) continue;
-
-      const alreadyDone =
-        (text.includes('confirmed') && !text.includes('provide your confirmation')) ||
-        text.includes('completed');
-      if (alreadyDone) continue;
-
-      const title = extractCardTitle(el);
-      if (!title || isForbiddenButtonText(title)) continue;
-
-      const cardKey = compactToken(title);
-      if (!cardKey || seenKeys.indexOf(cardKey) !== -1) continue;
-      seenKeys.push(cardKey);
-
-      results.push({ el: el, title: title, cardKey: cardKey, statusText: text });
+      matchedTriggers.push({ el: el, actionText: actionText });
     }
+
+    // Pass 2: walk up up to 6 ancestors to find the row containing both title text and exactly 1 trigger.
+    const results = [];
+    const seenAncestors = [];
+    const seenKeys = {};
+
+    for (let i = 0; i < matchedTriggers.length; i++) {
+      const trig = matchedTriggers[i];
+      let chosenCard = null;
+      let chosenTitle = '';
+      let chosenStatusText = '';
+      let anc = trig.el.parentElement;
+      let depth = 0;
+
+      while (anc && anc !== document.body && anc !== document.documentElement && depth < 6) {
+        let triggerCount = 0;
+        for (let t = 0; t < matchedTriggers.length; t++) {
+          if (anc.contains(matchedTriggers[t].el)) triggerCount++;
+        }
+        if (triggerCount > 1) break;
+
+        const ancText = normalizeActionText(anc.innerText || anc.textContent || '');
+        if (isForbiddenButtonText(ancText)) break;
+
+        const title = extractCardTitle(anc);
+        if (title && title.length >= 2 && !isForbiddenButtonText(title)) {
+          chosenCard = anc;
+          chosenTitle = title;
+          chosenStatusText = ancText;
+          break;
+        }
+        anc = anc.parentElement;
+        depth++;
+      }
+
+      if (!chosenCard) continue;
+      if (seenAncestors.indexOf(chosenCard) !== -1) continue;
+      seenAncestors.push(chosenCard);
+
+      const closestClickable =
+        typeof trig.el.closest === 'function' ? trig.el.closest('a, button, [role="button"]') : null;
+      const clickTarget =
+        closestClickable && chosenCard.contains(closestClickable) ? closestClickable : trig.el;
+
+      const clickLabel = normalizeActionText(clickTarget.innerText || clickTarget.textContent || '');
+      if (isForbiddenButtonText(clickLabel)) continue;
+
+      const baseKey = compactToken(chosenTitle);
+      if (!baseKey) continue;
+      const count = (seenKeys[baseKey] || 0) + 1;
+      seenKeys[baseKey] = count;
+      const cardKey = count > 1 ? baseKey + '_' + count : baseKey;
+
+      results.push({
+        el: chosenCard,
+        clickTarget: clickTarget,
+        title: chosenTitle,
+        cardKey: cardKey,
+        statusText: chosenStatusText,
+        actionText: trig.actionText,
+        needsConfirmation: CONFIRM_RE.test(trig.actionText),
+      });
+    }
+
     return results;
   }
 
@@ -2186,13 +2402,15 @@ const CONTENT_SCRIPT_JS = `(() => {
       const page = detectCurrentPage();
       logEvent('autopilot_step', { page: page, queueState: q });
 
-      // Branch A: Return Summary — discover next unattempted pending card directly from DOM.
+      // Branch A: Return Summary — discover next unattempted pending/active card directly from DOM.
       if (page.isReturnSummary) {
         const cards = findReturnSummaryCards();
         let nextCard = null;
         for (let i = 0; i < cards.length; i++) {
-          if (q.attemptedCardKeys.indexOf(cards[i].cardKey) === -1) {
-            nextCard = cards[i];
+          const card = cards[i];
+          if (q.attemptedCardKeys.indexOf(card.cardKey) !== -1) continue;
+          if (card.needsConfirmation || isCardActiveInPayload(card, payload)) {
+            nextCard = card;
             break;
           }
         }
@@ -2207,9 +2425,20 @@ const CONTENT_SCRIPT_JS = `(() => {
         q.attemptedCardKeys.push(nextCard.cardKey);
         writeQueueState(q);
         currentStatusText = 'Opening schedule: ' + nextCard.title;
-        logEvent('summary_card_clicked', { title: nextCard.title, cardKey: nextCard.cardKey });
-        nextCard.el.scrollIntoView({ block: 'center' });
-        nextCard.el.click();
+        const clickEl = nextCard.clickTarget || nextCard.el;
+        logEvent('summary_card_clicked', {
+          title: nextCard.title,
+          cardKey: nextCard.cardKey,
+          needsConfirmation: Boolean(nextCard.needsConfirmation),
+          actionText: nextCard.actionText || '',
+          clickTag: clickEl && clickEl.tagName ? String(clickEl.tagName) : '',
+        });
+        if (clickEl && typeof clickEl.scrollIntoView === 'function') {
+          clickEl.scrollIntoView({ block: 'center' });
+        }
+        if (clickEl && typeof clickEl.click === 'function') {
+          clickEl.click();
+        }
         await waitForDomMutation(1500);
         scheduleAutoResume();
         return { ok: true, message: currentStatusText, queueState: q };
@@ -2649,10 +2878,10 @@ const CONTENT_SCRIPT_JS = `(() => {
   }
 
   loadTrace();
-  ensurePayloadLoaded().then(() => {
+  Promise.all([ensurePayloadLoaded(), hydrateQueueStateFromStorage()]).then((results) => {
     createHud();
     attachSpaObservers();
-    const q = readQueueState();
+    const q = results[1] || readQueueState();
     if (q.isRunning) {
       scheduleAutoResume();
     }
