@@ -724,13 +724,15 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       'const NBSP_CHAR = String.fromCharCode(160);',
       'let activePayload = null;',
       'function updateHud() {}',
+      'function logEvent() {}',
       'function getUnifiedEntries() { return []; }',
       'function detectSubformRoute() { return null; }',
+      sliceBetween(contentJs, 'const SCHEMA_REGISTRY =', '// Read-only calculated ITD portal fields'),
       sliceBetween(contentJs, 'const FORBIDDEN_BUTTON_TERMS =', 'const ACTIVE_EMPTY_ALLOWLIST ='),
       sliceBetween(contentJs, 'function normalizeText(value)', 'function stripNonNumericText(value)'),
       sliceBetween(contentJs, 'function defaultQueueState()', 'function canonicalJsonForChecksum(value)'),
       sliceBetween(contentJs, 'function isInExcludedChrome(el)', 'function getButtonLabel(el)'),
-      sliceBetween(contentJs, 'function detectCurrentPage()', '// 2. Accordion Expander'),
+      sliceBetween(contentJs, 'const SHORT_SCHEDULE_TOKENS =', '// 2. Accordion Expander'),
       'return { detectCurrentPage, findReturnSummaryCards, normalizeActionText, isCardActiveInPayload, writeQueueState, hydrateQueueStateFromStorage, readQueueState };',
     ].join('\n');
 
@@ -806,6 +808,8 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       attemptedCardKeys: [cards[0].cardKey],
       confirmedEmptySchedules: 2,
       verifiedCount: 7,
+      pendingSubformFill: null,
+      lastPayloadChecksum: null,
     });
     delete sessionStore['TAX_CALC_AUTOPILOT_QUEUE_V5'];
     const rehydrated = await api.hydrateQueueStateFromStorage();
@@ -813,6 +817,391 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.deepEqual(rehydrated.attemptedCardKeys, [cards[0].cardKey]);
     assert.equal(rehydrated.confirmedEmptySchedules, 2);
     assert.equal(rehydrated.verifiedCount, 7);
+  });
+
+  it('dynamically routes, guards collisions, fill-first writes optional schedules (ScheduleAL / Schedule80G), and resets on checksum change', async () => {
+    const files = buildExtensionPackageFiles();
+    const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
+
+    // Static checks: registry embedded + strict gate score + fill-first trace events
+    assert.equal(contentJs.includes('SCHEMA_REGISTRY'), true);
+    assert.equal(contentJs.includes('READONLY_PATHS_BY_FORM'), true);
+    assert.equal(contentJs.includes('field_verified'), true);
+    assert.equal(contentJs.includes('field_unmatched'), true);
+    assert.equal(contentJs.includes('pendingSubformFill'), true);
+    assert.equal(contentJs.includes('queue_reset_checksum_changed'), true);
+
+    const sliceBetween = (src: string, startMarker: string, endMarker: string) => {
+      const s = src.indexOf(startMarker);
+      const e = src.indexOf(endMarker, s);
+      assert.ok(s >= 0 && e > s, `Failed slicing contentScript.js from ${startMarker} to ${endMarker}`);
+      return src.slice(s, e);
+    };
+
+    const basePersona = DEMO_PERSONAS[0];
+    const baseResult = calculateTaxes(basePersona.state);
+    const basePayload = buildSignedAutofillPayload(basePersona.state, baseResult, basePersona.label);
+
+    // Inject optional schedules outside the default test profile: ScheduleAL & Schedule80G
+    const syntheticUnsigned = structuredClone(basePayload) as unknown as Record<string, unknown>;
+    delete syntheticUnsigned.checksum;
+    const syntheticEntries = [
+      ...((syntheticUnsigned.entries as Array<Record<string, unknown>>) || []),
+      {
+        schedule: 'ScheduleAL',
+        scheduleKey: 'ScheduleAL',
+        fieldId: 'ScheduleAL.MovableAsset.DepositsInBank',
+        label: 'Deposits in Bank',
+        value: 450000,
+        fieldType: 'currency',
+        sectionHint: 'ScheduleAL',
+      },
+      {
+        schedule: 'ScheduleAL',
+        scheduleKey: 'ScheduleAL',
+        fieldId: 'ScheduleAL.TotalAssets',
+        label: 'Total Assets',
+        value: 999999,
+        fieldType: 'currency',
+        sectionHint: 'ScheduleAL',
+      },
+      {
+        schedule: 'Schedule80G',
+        scheduleKey: 'Schedule80G',
+        fieldId: 'Schedule80G.Don100Percent.TotalEligibleDonations',
+        label: 'Eligible Donation 80G',
+        value: 25000,
+        fieldType: 'currency',
+        sectionHint: 'Schedule80G',
+      },
+    ];
+    syntheticUnsigned.entries = syntheticEntries;
+    const syntheticPayload = {
+      ...syntheticUnsigned,
+      checksum: computePayloadChecksum(syntheticUnsigned as never),
+    };
+    assert.equal(verifySignedPayload(syntheticPayload).ok, true);
+
+    type DynEl = {
+      tagName: string;
+      id: string;
+      name: string;
+      type: string;
+      value: string;
+      readOnly: boolean;
+      disabled: boolean;
+      role: string;
+      className: string;
+      attrs: Record<string, string>;
+      parentElement: DynEl | null;
+      children: DynEl[];
+      ownText: string;
+      style: Record<string, string>;
+      readonly innerText: string;
+      readonly textContent: string;
+      getAttribute(n: string): string | null;
+      getBoundingClientRect(): { width: number; height: number };
+      contains(o: DynEl | null): boolean;
+      matches(sel: string): boolean;
+      closest(sel: string): DynEl | null;
+      querySelectorAll(sel: string): DynEl[];
+      querySelector(sel: string): DynEl | null;
+      appendChild(c: DynEl): DynEl;
+      focus(): void;
+      blur(): void;
+      dispatchEvent(): boolean;
+      click(): void;
+      scrollIntoView(): void;
+    };
+
+    const makeEl = (
+      tag: string,
+      opts: {
+        id?: string;
+        name?: string;
+        type?: string;
+        value?: string;
+        readOnly?: boolean;
+        disabled?: boolean;
+        role?: string;
+        className?: string;
+        text?: string;
+        attrs?: Record<string, string>;
+      } = {},
+    ): DynEl => {
+      const el: DynEl = {
+        tagName: tag.toUpperCase(),
+        id: opts.id || '',
+        name: opts.name || '',
+        type: opts.type || 'text',
+        value: opts.value || '',
+        readOnly: Boolean(opts.readOnly),
+        disabled: Boolean(opts.disabled),
+        role: opts.role || '',
+        className: opts.className || '',
+        attrs: opts.attrs || {},
+        parentElement: null,
+        children: [],
+        ownText: opts.text || '',
+        style: {},
+        get innerText(): string {
+          return this.children.length === 0
+            ? this.ownText
+            : [this.ownText, ...this.children.map((c) => c.innerText)].filter(Boolean).join(' ');
+        },
+        get textContent(): string {
+          return this.innerText;
+        },
+        getAttribute(n: string) {
+          if (n === 'id') return this.id || null;
+          if (n === 'name') return this.name || null;
+          if (n === 'role') return this.role || null;
+          if (n === 'class') return this.className || null;
+          return this.attrs[n] ?? null;
+        },
+        getBoundingClientRect: () => ({ width: 140, height: 32 }),
+        contains(o) {
+          if (!o) return false;
+          return o === this || this.children.some((c) => c.contains(o));
+        },
+        matches(sel) {
+          return sel.split(',').map((s) => s.trim()).filter(Boolean).some((p) => {
+            if (p.startsWith('#')) return this.id === p.slice(1);
+            if (p.startsWith('.')) return this.className.split(/\s+/).includes(p.slice(1));
+            const am = p.match(/^\[([a-z-]+)="([^"]+)"\]$/i);
+            if (am) return this.getAttribute(am[1]) === am[2];
+            const aeq = p.match(/^\[([a-z-]+)\*="([^"]+)"\]$/i);
+            if (aeq) return String(this.getAttribute(aeq[1]) || '').includes(aeq[2]);
+            const ap = p.match(/^\[([a-z-]+)\]$/i);
+            if (ap) return this.getAttribute(ap[1]) !== null;
+            return this.tagName === p.toUpperCase();
+          });
+        },
+        closest(sel) {
+          let cur: DynEl | null = this;
+          while (cur) {
+            if (cur.matches(sel)) return cur;
+            cur = cur.parentElement;
+          }
+          return null;
+        },
+        querySelectorAll(sel) {
+          const out: DynEl[] = [];
+          const walk = (n: DynEl) => {
+            for (const c of n.children) {
+              if (c.matches(sel)) out.push(c);
+              walk(c);
+            }
+          };
+          walk(this);
+          return out;
+        },
+        querySelector(sel) {
+          return this.querySelectorAll(sel)[0] || null;
+        },
+        appendChild(c) {
+          c.parentElement = this;
+          this.children.push(c);
+          return c;
+        },
+        focus() {},
+        blur() {},
+        dispatchEvent: () => true,
+        click() {},
+        scrollIntoView() {},
+      };
+      return el;
+    };
+
+    const body = makeEl('body');
+    const summaryWrap = makeEl('fo-schedules-summary');
+    body.appendChild(summaryWrap);
+
+    // Optional ScheduleAL card reading "Modify if required" (no "Provide your confirmation")
+    const alCard = makeEl('div', { className: 'card-row' });
+    alCard.appendChild(makeEl('span', { className: 'schedule-badge', text: 'AL' }));
+    alCard.appendChild(makeEl('div', { text: 'Assets and Liabilities' }));
+    alCard.appendChild(makeEl('span', { text: 'Modify if required >' }));
+    summaryWrap.appendChild(alCard);
+
+    // Collision decoy card: "Fast Equity" with "Modify if required" MUST NOT match "fa" or "if"!
+    const decoyCard = makeEl('div', { className: 'card-row' });
+    decoyCard.appendChild(makeEl('div', { text: 'Fast Equity Note' }));
+    decoyCard.appendChild(makeEl('span', { text: 'Modify if required' }));
+    summaryWrap.appendChild(decoyCard);
+
+    // Dedicated Schedule 80G card + parent VI-A card
+    const gCard = makeEl('div', { className: 'card-row' });
+    gCard.appendChild(makeEl('div', { text: 'Schedule 80G' }));
+    gCard.appendChild(makeEl('span', { text: 'Modify if required' }));
+    summaryWrap.appendChild(gCard);
+
+    const viaCard = makeEl('div', { className: 'card-row' });
+    viaCard.appendChild(makeEl('div', { text: 'Chapter VI-A' }));
+    viaCard.appendChild(makeEl('span', { text: 'Modify if required' }));
+    summaryWrap.appendChild(viaCard);
+
+    const chromeStore: Record<string, unknown> = {};
+    const sessionStore: Record<string, string> = {};
+    const traceEvents: Array<{ event: string; detail: Record<string, unknown> | null }> = [];
+
+    const fakeWindow = {
+      location: {
+        href: 'https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr3-ay2026/fo-schedules-summary',
+        hash: '#/foreturns-ay26/fo-itr3-ay2026/fo-schedules-summary',
+        pathname: '/iec/foservices/',
+      },
+      HTMLInputElement: { prototype: {} },
+      getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }),
+    };
+    const fakeDocument = {
+      body,
+      documentElement: body,
+      querySelector: (sel: string) => body.querySelector(sel),
+      querySelectorAll: (sel: string) => body.querySelectorAll(sel),
+    };
+    const fakeChrome = {
+      storage: {
+        local: {
+          set: async (obj: Record<string, unknown>) => Object.assign(chromeStore, obj),
+          get: async (key: string) => ({ [key]: chromeStore[key] }),
+        },
+      },
+    };
+    const fakeSessionStorage = {
+      getItem: (k: string) => sessionStore[k] ?? null,
+      setItem: (k: string, v: string) => {
+        sessionStore[k] = v;
+      },
+    };
+
+    const runtimeCode = [
+      'const QUEUE_KEY = "TAX_CALC_AUTOPILOT_QUEUE_V5";',
+      'const EXCLUDED_HUD_IDS = ["taxcalc-autopilot-hud"];',
+      'const CR_CHAR = String.fromCharCode(13);',
+      'const NBSP_CHAR = String.fromCharCode(160);',
+      'let activePayload = injectedPayload;',
+      'let lastUndoSnapshot = [];',
+      'let currentStatusText = "";',
+      'function updateHud() {}',
+      'function logEvent(evt, detail) { traceEvents.push({ event: evt, detail: detail || null }); }',
+      'function sleep() { return Promise.resolve(); }',
+      'function detectSubformRoute() { return null; }',
+      'function isSessionEnded() { return false; }',
+      'function ensurePayloadLoaded() { return Promise.resolve(activePayload); }',
+      'async function expandAllAccordions() { return 0; }',
+      'function nearestSectionText() { return ""; }',
+      sliceBetween(contentJs, 'const SCHEMA_REGISTRY =', 'const FORBIDDEN_BUTTON_TERMS ='),
+      sliceBetween(contentJs, 'const FORBIDDEN_BUTTON_TERMS =', 'const ACTIVE_EMPTY_ALLOWLIST ='),
+      sliceBetween(contentJs, 'const NESTED_ONE_ROW_ADD_GATES =', 'const CR_CHAR ='),
+      sliceBetween(contentJs, 'function normalizeText(value)', 'function sleep(ms)'),
+      sliceBetween(contentJs, 'function defaultQueueState()', 'function canonicalJsonForChecksum(value)'),
+      sliceBetween(contentJs, 'function isInExcludedChrome(el)', 'function isPortalWebsiteHost()'),
+      sliceBetween(contentJs, 'const SHORT_SCHEDULE_TOKENS =', '// 2. Accordion Expander'),
+      sliceBetween(contentJs, 'function isRowZeroMountedForGate(', 'function snapshotVisibleInputs()'),
+      sliceBetween(contentJs, 'async function fillActivePage(', 'function isActiveEmptyScheduleKey('),
+      'return { toCanonicalScheduleToken, buildDynamicScheduleMap, resolveCardScheduleToken, detectCurrentPage, findReturnSummaryCards, filterEntriesForSchedule, getUnifiedEntries, fillActivePage, readQueueState, writeQueueState, resetQueueForNewRun, syncQueueChecksumIfChanged, isCardActiveInPayload };',
+    ].join('\n');
+
+    const api = new Function(
+      'window',
+      'document',
+      'chrome',
+      'sessionStorage',
+      'injectedPayload',
+      'traceEvents',
+      'Event',
+      runtimeCode,
+    )(fakeWindow, fakeDocument, fakeChrome, fakeSessionStorage, syntheticPayload, traceEvents, class { constructor(_t: string) {} }) as {
+      toCanonicalScheduleToken: (s: string) => string;
+      buildDynamicScheduleMap: (p: unknown) => { activeTokens: Record<string, boolean>; routeToKey: Record<string, string> };
+      resolveCardScheduleToken: (badge: string, title: string, map: unknown) => string;
+      detectCurrentPage: () => { isReturnSummary: boolean; activeScheduleKey: string | null };
+      findReturnSummaryCards: () => Array<{ title: string; badgeCode: string; scheduleToken: string; needsConfirmation: boolean }>;
+      filterEntriesForSchedule: (entries: Array<Record<string, unknown>>, key: string) => Array<Record<string, unknown>>;
+      getUnifiedEntries: (p: unknown) => Array<Record<string, unknown>>;
+      fillActivePage: (dryRun: boolean, p: unknown) => Promise<{ wroteCount: number; matchedCount: number; queueState: { verifiedCount: number } }>;
+      readQueueState: () => { isRunning: boolean; attemptedCardKeys: string[]; confirmedEmptySchedules: number; verifiedCount: number; pendingSubformFill: unknown; lastPayloadChecksum: string | null };
+      writeQueueState: (next: Record<string, unknown>) => unknown;
+      syncQueueChecksumIfChanged: (checksum: string) => void;
+      isCardActiveInPayload: (card: unknown, p: unknown) => boolean;
+    };
+
+    // 1. Canonical token normalization across ALL schedule forms
+    assert.equal(api.toCanonicalScheduleToken('Schedule80D'), '80d');
+    assert.equal(api.toCanonicalScheduleToken('Schedule80G'), '80g');
+    assert.equal(api.toCanonicalScheduleToken('ScheduleAL'), 'al');
+    assert.equal(api.toCanonicalScheduleToken('ScheduleFA'), 'fa');
+    assert.equal(api.toCanonicalScheduleToken('ScheduleIF'), 'if');
+    assert.equal(api.toCanonicalScheduleToken('Schedule5A'), '5a');
+    assert.equal(api.toCanonicalScheduleToken('ITR3ScheduleBP'), 'bp');
+    assert.equal(api.toCanonicalScheduleToken('PARTA_PL'), 'partapl');
+    assert.equal(api.toCanonicalScheduleToken('ScheduleCGFor23'), 'cg');
+    assert.equal(api.toCanonicalScheduleToken('ScheduleTDS1'), 'taxpaid');
+    assert.equal(api.toCanonicalScheduleToken('ScheduleTCS'), 'taxpaid');
+    assert.equal(api.toCanonicalScheduleToken('ScheduleIT'), 'taxpaid');
+
+    // 2. Collision safety + dynamic Chapter VI-A parent/child linking
+    const dynMap = api.buildDynamicScheduleMap(syntheticPayload);
+    assert.equal(dynMap.activeTokens['al'], true);
+    assert.equal(dynMap.activeTokens['80g'], true);
+    assert.equal(dynMap.activeTokens['via'], true);
+    assert.equal(api.resolveCardScheduleToken('', 'Fast Equity Note Modify if required', dynMap), '');
+    assert.equal(api.resolveCardScheduleToken('AL', 'Assets and Liabilities', dynMap), 'al');
+    assert.equal(api.resolveCardScheduleToken('', 'Schedule IF', dynMap), 'if');
+
+    const summaryCards = api.findReturnSummaryCards();
+    assert.equal(summaryCards[0].scheduleToken, 'al');
+    assert.equal(api.isCardActiveInPayload(summaryCards[0], syntheticPayload), true);
+    assert.equal(summaryCards[1].scheduleToken, ''); // decoy "Fast Equity Note" never matches fa/if
+    assert.equal(api.isCardActiveInPayload(summaryCards[1], syntheticPayload), false);
+    assert.equal(summaryCards[2].scheduleToken, '80g');
+    assert.equal(api.isCardActiveInPayload(summaryCards[2], syntheticPayload), true);
+    assert.equal(summaryCards[3].scheduleToken, 'via');
+    assert.equal(api.isCardActiveInPayload(summaryCards[3], syntheticPayload), true);
+
+    const viaEntries = api.filterEntriesForSchedule(api.getUnifiedEntries(syntheticPayload), 'ScheduleVIA');
+    assert.ok(viaEntries.some((e) => e.fieldId === 'Schedule80G.Don100Percent.TotalEligibleDonations'));
+
+    // 3. Dynamic hash route resolution (known optional schedule + unknown future schedule, never blindly ScheduleS)
+    body.children = [];
+    fakeWindow.location.hash = '#/foreturns-ay26/fo-itr3-ay2026/schedule-custom-new';
+    assert.equal(api.detectCurrentPage().activeScheduleKey, 'schedule-custom-new');
+
+    fakeWindow.location.hash = '#/foreturns-ay26/fo-itr3-ay2026/scheduleal';
+    assert.equal(api.detectCurrentPage().activeScheduleKey, 'ScheduleAL');
+
+    // 4. Fill-first execution on ScheduleAL: writes editable field, SKIPS readonly TotalAssets, increments verifiedCount, logs trace
+    const editableDeposit = makeEl('input', { id: 'ScheduleAL.MovableAsset.DepositsInBank', name: 'ScheduleAL.MovableAsset.DepositsInBank' });
+    const readonlyTotal = makeEl('input', { id: 'ScheduleAL.TotalAssets', name: 'ScheduleAL.TotalAssets', value: '0' });
+    body.appendChild(editableDeposit);
+    body.appendChild(readonlyTotal);
+
+    const fillRes = await api.fillActivePage(false, syntheticPayload);
+    assert.equal(editableDeposit.value, '450000');
+    assert.equal(readonlyTotal.value, '0'); // readonly formula key MUST NEVER be overwritten
+    assert.equal(fillRes.wroteCount, 1);
+    assert.equal(api.readQueueState().verifiedCount, 1);
+    assert.ok(traceEvents.some((t) => t.event === 'field_verified' && t.detail?.fieldId === 'ScheduleAL.MovableAsset.DepositsInBank'));
+    assert.ok(traceEvents.some((t) => t.event === 'field_unmatched' && t.detail?.fieldId === 'ScheduleAL.TotalAssets'));
+
+    // 5. Checksum-change reset guardrail clears stale queue counters
+    api.writeQueueState({
+      isRunning: true,
+      attemptedCardKeys: ['scheduleal'],
+      confirmedEmptySchedules: 3,
+      verifiedCount: 5,
+      pendingSubformFill: { parentScheduleKey: 'ScheduleAL' },
+      lastPayloadChecksum: 'aaaaaaaaaaaaaaaa',
+    });
+    api.syncQueueChecksumIfChanged('bbbbbbbbbbbbbbbb');
+    const resetState = api.readQueueState();
+    assert.equal(resetState.isRunning, false);
+    assert.deepEqual(resetState.attemptedCardKeys, []);
+    assert.equal(resetState.confirmedEmptySchedules, 0);
+    assert.equal(resetState.verifiedCount, 0);
+    assert.equal(resetState.pendingSubformFill, null);
+    assert.equal(resetState.lastPayloadChecksum, 'bbbbbbbbbbbbbbbb');
   });
 });
 

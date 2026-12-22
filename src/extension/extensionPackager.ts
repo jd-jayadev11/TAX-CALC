@@ -1,5 +1,36 @@
 import { CANONICAL_CHECKSUM_FN_SOURCE, type SignedAutofillPayload } from './autofillEngine';
+import { getSchemaForForm, type ItrFormCode } from './itdSchemaRegistry';
 import { downloadZipArchive, type ZipFileEntry } from '../utils/zipBuilder';
+
+const ALL_FORM_CODES: readonly ItrFormCode[] = ['ITR-1', 'ITR-2', 'ITR-3', 'ITR-4'];
+
+const SERIALIZED_SCHEMA_REGISTRY = JSON.stringify(
+  ALL_FORM_CODES.flatMap((form) =>
+    getSchemaForForm(form).map((entry) => ({
+      form,
+      scheduleKey: entry.scheduleKey,
+      itdScheduleName: entry.itdScheduleName,
+      angularRoute: entry.angularRoute,
+      addGateDomIds: [...entry.addGateDomIds],
+      readonlyFormulaKeys: [...entry.readonlyFormulaKeys],
+    })),
+  ),
+);
+
+const SERIALIZED_READONLY_PATHS_BY_FORM = JSON.stringify(
+  Object.fromEntries(
+    ALL_FORM_CODES.map((form) => {
+      const set = new Set<string>();
+      for (const entry of getSchemaForForm(form)) {
+        for (const k of entry.readonlyFormulaKeys) {
+          set.add(k);
+          set.add(k.toLowerCase());
+        }
+      }
+      return [form, Array.from(set)];
+    }),
+  ),
+);
 
 /**
  * TAX CALC. ITD Auto-Pilot (MV3) — V5.0.4 Live DOM Introspection Engine.
@@ -766,6 +797,10 @@ const CONTENT_SCRIPT_JS = `(() => {
     'tax-calc-mv3-shadow-dock-host',
   ];
 
+  // Dynamic schema registry embedded directly from src/extension/itdSchemaRegistry.ts (all 4 ITR forms).
+  const SCHEMA_REGISTRY = ${SERIALIZED_SCHEMA_REGISTRY};
+  const READONLY_PATHS_BY_FORM = ${SERIALIZED_READONLY_PATHS_BY_FORM};
+
   // Read-only calculated ITD portal fields — NEVER write to these.
   const READONLY_FORMULA_KEYS = [
     'NetSalary',
@@ -948,6 +983,23 @@ const CONTENT_SCRIPT_JS = `(() => {
       attemptedCardKeys: [],
       confirmedEmptySchedules: 0,
       verifiedCount: 0,
+      pendingSubformFill: null,
+      lastPayloadChecksum: null,
+    };
+  }
+
+  function normalizeQueueState(parsed) {
+    return {
+      isRunning: Boolean(parsed && parsed.isRunning),
+      attemptedCardKeys: Array.isArray(parsed && parsed.attemptedCardKeys) ? parsed.attemptedCardKeys : [],
+      confirmedEmptySchedules: Number((parsed && parsed.confirmedEmptySchedules) || 0),
+      verifiedCount: Number((parsed && parsed.verifiedCount) || 0),
+      pendingSubformFill: parsed && parsed.pendingSubformFill && typeof parsed.pendingSubformFill === 'object'
+        ? parsed.pendingSubformFill
+        : null,
+      lastPayloadChecksum: parsed && typeof parsed.lastPayloadChecksum === 'string' && parsed.lastPayloadChecksum
+        ? parsed.lastPayloadChecksum
+        : null,
     };
   }
 
@@ -955,13 +1007,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     try {
       const raw = sessionStorage.getItem(QUEUE_KEY);
       if (!raw) return defaultQueueState();
-      const parsed = JSON.parse(raw);
-      return {
-        isRunning: Boolean(parsed && parsed.isRunning),
-        attemptedCardKeys: Array.isArray(parsed && parsed.attemptedCardKeys) ? parsed.attemptedCardKeys : [],
-        confirmedEmptySchedules: Number((parsed && parsed.confirmedEmptySchedules) || 0),
-        verifiedCount: Number((parsed && parsed.verifiedCount) || 0),
-      };
+      return normalizeQueueState(JSON.parse(raw));
     } catch (e) {
       return defaultQueueState();
     }
@@ -986,12 +1032,7 @@ const CONTENT_SCRIPT_JS = `(() => {
         const stored = await chrome.storage.local.get(QUEUE_KEY);
         const parsed = stored && stored[QUEUE_KEY];
         if (parsed && typeof parsed === 'object') {
-          const clean = {
-            isRunning: Boolean(parsed.isRunning),
-            attemptedCardKeys: Array.isArray(parsed.attemptedCardKeys) ? parsed.attemptedCardKeys : [],
-            confirmedEmptySchedules: Number(parsed.confirmedEmptySchedules || 0),
-            verifiedCount: Number(parsed.verifiedCount || 0),
-          };
+          const clean = normalizeQueueState(parsed);
           try {
             sessionStorage.setItem(QUEUE_KEY, JSON.stringify(clean));
           } catch (e) {
@@ -1007,12 +1048,7 @@ const CONTENT_SCRIPT_JS = `(() => {
   }
 
   function writeQueueState(next) {
-    const clean = {
-      isRunning: Boolean(next.isRunning),
-      attemptedCardKeys: Array.isArray(next.attemptedCardKeys) ? next.attemptedCardKeys : [],
-      confirmedEmptySchedules: Number(next.confirmedEmptySchedules || 0),
-      verifiedCount: Number(next.verifiedCount || 0),
-    };
+    const clean = normalizeQueueState(next);
     try {
       sessionStorage.setItem(QUEUE_KEY, JSON.stringify(clean));
     } catch (e) {
@@ -1021,6 +1057,32 @@ const CONTENT_SCRIPT_JS = `(() => {
     persistQueueToChromeStorage(clean);
     updateHud();
     return clean;
+  }
+
+  function resetQueueForNewRun(checksum, isRunning) {
+    return writeQueueState({
+      isRunning: Boolean(isRunning),
+      attemptedCardKeys: [],
+      confirmedEmptySchedules: 0,
+      verifiedCount: 0,
+      pendingSubformFill: null,
+      lastPayloadChecksum: checksum || null,
+    });
+  }
+
+  function syncQueueChecksumIfChanged(newChecksum) {
+    if (!newChecksum || typeof newChecksum !== 'string') return;
+    const q = readQueueState();
+    if (q.lastPayloadChecksum && q.lastPayloadChecksum !== newChecksum) {
+      logEvent('queue_reset_checksum_changed', {
+        prev: q.lastPayloadChecksum.slice(0, 8),
+        next: newChecksum.slice(0, 8),
+      });
+      resetQueueForNewRun(newChecksum, false);
+    } else if (!q.lastPayloadChecksum) {
+      q.lastPayloadChecksum = newChecksum;
+      writeQueueState(q);
+    }
   }
 
   ${CANONICAL_CHECKSUM_FN_SOURCE}
@@ -1095,6 +1157,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       const v = verifyPayload(overrideCandidate);
       if (v.ok) {
         activePayload = v.payload;
+        syncQueueChecksumIfChanged(v.payload.checksum);
         await saveVerifiedWrapper(v.rawJson, 'override');
         return v.payload;
       }
@@ -1117,6 +1180,7 @@ const CONTENT_SCRIPT_JS = `(() => {
         const v = verifyPayload(stored[STORAGE_KEY]);
         if (v.ok) {
           activePayload = v.payload;
+          syncQueueChecksumIfChanged(v.payload.checksum);
           return v.payload;
         }
         logEvent('storage_payload_rejected', v.error);
@@ -1136,6 +1200,7 @@ const CONTENT_SCRIPT_JS = `(() => {
           const v = verifyPayload(rawJson);
           if (v.ok) {
             activePayload = v.payload;
+            syncQueueChecksumIfChanged(v.payload.checksum);
             await saveVerifiedWrapper(v.rawJson, 'bundled');
             logEvent('bundled_payload_loaded', { profile: v.payload.profileName, itrForm: v.payload.itrForm });
             return v.payload;
@@ -1223,10 +1288,18 @@ const CONTENT_SCRIPT_JS = `(() => {
       String(el.getAttribute('formcontrolname') || ''),
       String(el.getAttribute('data-itd-field') || ''),
     ];
+    const activeForm = activePayload && activePayload.itrForm ? String(activePayload.itrForm) : '';
+    const formPaths = activeForm && Array.isArray(READONLY_PATHS_BY_FORM[activeForm])
+      ? READONLY_PATHS_BY_FORM[activeForm]
+      : [];
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i];
       if (!t) continue;
+      const tLower = t.toLowerCase();
       const tCompact = compactToken(t);
+      if (formPaths.length > 0 && (formPaths.indexOf(t) !== -1 || formPaths.indexOf(tLower) !== -1)) {
+        return true;
+      }
       for (let j = 0; j < READONLY_FORMULA_KEYS.length; j++) {
         const key = READONLY_FORMULA_KEYS[j];
         if (t === key || t.includes('.' + key) || t.endsWith('_' + key) || tCompact === compactToken(key)) {
@@ -1272,6 +1345,283 @@ const CONTENT_SCRIPT_JS = `(() => {
     return null;
   }
 
+  // Dynamic schedule tokens & collision-safe matching across ALL ITR-1/2/3/4 schedules.
+  const SHORT_SCHEDULE_TOKENS = ['s', 'hp', 'bp', 'cg', 'os', 'if', 'si', 'tr', 'al', 'fa', 'ei', '5a'];
+  const CHAPTER_VIA_CHILDREN = [
+    '80c', '80d', '80g', '80gga', '80ggc',
+    '80ccc', '80ccd', '80dd', '80ddb', '80e',
+    '80ee', '80eea', '80eeb', '80gg', '80tta', '80ttb', '80u',
+  ];
+
+  function toCanonicalScheduleToken(raw) {
+    let s = String(raw || '').trim();
+    if (!s) return '';
+    if (s.includes('.')) s = s.split('.')[0];
+    const c = compactToken(s);
+    if (!c) return '';
+
+    // Exact semantic aliases
+    if (c === 'salary' || c === 'schedules') return 's';
+    if (c === 'houseproperty' || c === 'schedulehp') return 'hp';
+    if (c === 'business' || c === 'businessbp' || c === 'itr3schedulebp' || c === 'schedulebp' || c === 'grosstotalincomeincomefrombp') return 'bp';
+    if (c === 'profitloss' || c === 'partapl' || c === 'schedulepartapl') return 'partapl';
+    if (c === 'balancesheet' || c === 'partabs' || c === 'schedulepartabs') return 'partabs';
+    if (c === 'otherinfo43b' || c === 'partaoi' || c === 'schedulepartaoi') return 'partaoi';
+    if (c === 'regime' || c === 'partagen1') return 'partagen1';
+    if (c === 'manufacturing' || c === 'manufacturingaccount') return 'manufacturingaccount';
+    if (c === 'trading' || c === 'tradingaccount') return 'tradingaccount';
+    if (c === 'capitalgains' || c === 'schedulecg' || c === 'schedulecgfor23') return 'cg';
+    if (c === 'schedule112a' || c === '112a') return '112a';
+    if (c === 'schedulevda' || c === 'vda') return 'vda';
+    if (c === 'othersources' || c === 'scheduleos') return 'os';
+    if (c === 'deductionsvia' || c === 'schedulevia' || c === 'via' || c === 'chaptervia') return 'via';
+    if (
+      c === 'taxpaid' ||
+      c === 'taxespaid' ||
+      c === 'scheduletcs' ||
+      c === 'scheduleit' ||
+      c.startsWith('scheduletds') ||
+      c.startsWith('tds')
+    ) return 'taxpaid';
+    if (c === 'scheduleal' || c === 'al') return 'al';
+    if (c === 'schedulefa' || c === 'fa') return 'fa';
+    if (c === 'schedulefsi' || c === 'fsi') return 'fsi';
+    if (c === 'scheduletr' || c === 'tr') return 'tr';
+    if (c === 'scheduleesop' || c === 'esop') return 'esop';
+    if (c === 'schedulespi' || c === 'spi') return 'spi';
+    if (c === 'schedulesi' || c === 'si') return 'si';
+    if (c === 'scheduleei' || c === 'ei') return 'ei';
+    if (c === 'schedulepti' || c === 'pti') return 'pti';
+    if (c === 'scheduleif' || c === 'if') return 'if';
+    if (c === 'schedule5a' || c === '5a') return '5a';
+
+    // Strip leading ITR form prefix + "schedule" prefix dynamically for any future/optional schedule.
+    let stripped = c.replace(/^itr\\d+/, '').replace(/^schedule/, '').replace(/^sch/, '');
+    if (stripped.startsWith('cgfor')) stripped = 'cg';
+    return stripped || c;
+  }
+
+  function isShortScheduleToken(token) {
+    return SHORT_SCHEDULE_TOKENS.indexOf(token) !== -1 || token.length <= 2;
+  }
+
+  function escapeRegExp(str) {
+    return String(str || '').replace(/[.*+?^$|()[\\]{}\\\\]/g, '\\\\$&');
+  }
+
+  function buildDynamicScheduleMap(payload) {
+    const routeToKey = {};
+    const tokenToKey = {};
+    const knownTokens = {};
+    const activeTokens = {};
+    const addGatesByToken = {};
+    const directivesByToken = {};
+
+    const registerItem = (itdName, logicalKey, route, gates, preferOverride) => {
+      const displayKey = String(itdName || logicalKey || '').trim();
+      if (!displayKey) return;
+      const tok = toCanonicalScheduleToken(itdName || logicalKey);
+      if (tok) {
+        knownTokens[tok] = true;
+        if (!tokenToKey[tok] || preferOverride) tokenToKey[tok] = displayKey;
+        if (Array.isArray(gates) && gates.length > 0) {
+          if (!addGatesByToken[tok]) addGatesByToken[tok] = [];
+          for (let g = 0; g < gates.length; g++) {
+            if (addGatesByToken[tok].indexOf(gates[g]) === -1) addGatesByToken[tok].push(gates[g]);
+          }
+        }
+      }
+      const routeCandidates = [route, itdName, logicalKey];
+      for (let i = 0; i < routeCandidates.length; i++) {
+        const rawR = String(routeCandidates[i] || '').trim().toLowerCase();
+        if (!rawR) continue;
+        // Skip shared aggregate routes like gross_total_income so they don't overwrite specific schedules.
+        if (rawR === 'gross_total_income' || rawR === 'total_deductions') continue;
+        if (!routeToKey[rawR] || preferOverride) routeToKey[rawR] = displayKey;
+        const rc = compactToken(rawR);
+        if (rc && (!routeToKey[rc] || preferOverride)) routeToKey[rc] = displayKey;
+      }
+    };
+
+    const activeForm = payload && payload.itrForm ? String(payload.itrForm) : '';
+    const registry = Array.isArray(SCHEMA_REGISTRY) ? SCHEMA_REGISTRY : [];
+
+    // Register all other forms first, then active form last so active form wins on route/key conflicts.
+    for (let i = 0; i < registry.length; i++) {
+      const item = registry[i];
+      if (!item || (activeForm && item.form === activeForm)) continue;
+      registerItem(item.itdScheduleName, item.scheduleKey, item.angularRoute, item.addGateDomIds, false);
+    }
+    if (activeForm) {
+      for (let i = 0; i < registry.length; i++) {
+        const item = registry[i];
+        if (!item || item.form !== activeForm) continue;
+        registerItem(item.itdScheduleName, item.scheduleKey, item.angularRoute, item.addGateDomIds, true);
+      }
+    }
+
+    // Seed well-known optional ITD schedules not yet enumerated in the form's base registry.
+    const optionalExtras = [
+      ['Schedule80G', 'schedule80g', 'schedule80g'],
+      ['Schedule80GGA', 'schedule80gga', 'schedule80gga'],
+      ['Schedule80GGC', 'schedule80ggc', 'schedule80ggc'],
+      ['ScheduleFSI', 'schedulefsi', 'schedulefsi'],
+      ['ScheduleTR', 'scheduletr', 'scheduletr'],
+      ['ScheduleESOP', 'scheduleesop', 'scheduleesop'],
+      ['ScheduleSPI', 'schedulespi', 'schedulespi'],
+      ['ScheduleSI', 'schedulesi', 'schedulesi'],
+      ['ScheduleEI', 'scheduleei', 'scheduleei'],
+      ['SchedulePTI', 'schedulepti', 'schedulepti'],
+      ['ScheduleIF', 'scheduleif', 'scheduleif'],
+      ['Schedule5A', 'schedule5a', 'schedule5a'],
+      ['ScheduleCYLA', 'schedulecyla', 'schedulecyla'],
+      ['ScheduleBFLA', 'schedulebfla', 'schedulebfla'],
+      ['ScheduleCFL', 'schedulecfl', 'schedulecfl'],
+      ['PartB_TI', 'partb_ti', 'partb_ti'],
+      ['PartB_TTI', 'partb_tti', 'partb_tti'],
+    ];
+    for (let i = 0; i < optionalExtras.length; i++) {
+      registerItem(optionalExtras[i][0], optionalExtras[i][1], optionalExtras[i][2], [], false);
+    }
+
+    // Merge payload.scheduleDirectives dynamically.
+    if (payload && Array.isArray(payload.scheduleDirectives)) {
+      for (let i = 0; i < payload.scheduleDirectives.length; i++) {
+        const dir = payload.scheduleDirectives[i];
+        if (!dir) continue;
+        registerItem(dir.itdScheduleName, dir.scheduleKey, dir.angularRoute, dir.addGateDomIds, true);
+        const dTok = toCanonicalScheduleToken(dir.itdScheduleName || dir.scheduleKey);
+        if (dTok) {
+          directivesByToken[dTok] = dir;
+          if (dir.mode === 'populated') {
+            activeTokens[dTok] = true;
+            if (CHAPTER_VIA_CHILDREN.indexOf(dTok) !== -1) activeTokens['via'] = true;
+          }
+        }
+      }
+    }
+
+    // Collect active schedule tokens directly from every non-empty entry in getUnifiedEntries(payload).
+    if (payload) {
+      const entries = getUnifiedEntries(payload);
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        if (!e) continue;
+        if (e.value === null || e.value === undefined || e.value === '') continue;
+        if ((e.fieldType === 'currency' || e.fieldType === 'number') && Number(e.value) === 0) continue;
+        const rootFromField = e.fieldId && e.fieldId.includes('.') ? e.fieldId.split('.')[0] : '';
+        const tok = toCanonicalScheduleToken(e.scheduleKey || rootFromField);
+        if (tok) {
+          knownTokens[tok] = true;
+          activeTokens[tok] = true;
+          if (!tokenToKey[tok]) {
+            tokenToKey[tok] = String(e.scheduleKey || rootFromField || tok);
+          }
+          // Link Chapter VI-A child schedules to parent VI-A card as well.
+          if (CHAPTER_VIA_CHILDREN.indexOf(tok) !== -1) {
+            knownTokens['via'] = true;
+            activeTokens['via'] = true;
+          }
+          // Link CG child schedules (112A, VDA) to parent CG card.
+          if (tok === '112a' || tok === 'vda') {
+            knownTokens['cg'] = true;
+            activeTokens['cg'] = true;
+          }
+        }
+      }
+    }
+
+    return {
+      routeToKey: routeToKey,
+      tokenToKey: tokenToKey,
+      knownTokens: knownTokens,
+      activeTokens: activeTokens,
+      addGatesByToken: addGatesByToken,
+      directivesByToken: directivesByToken,
+    };
+  }
+
+  function resolveCardScheduleToken(badgeCode, title, scheduleMap) {
+    const map = scheduleMap || buildDynamicScheduleMap(activePayload);
+    const badgeNorm = normalizeText(badgeCode || '');
+    const titleNorm = normalizeText(title || '');
+
+    // 1. Exact normalized equality against badge code (safe even for short tokens like al, fa, bp, s, hp, if).
+    if (badgeNorm) {
+      const badgeStripped = badgeNorm.replace(/^schedule\\s+/i, '').trim();
+      const badgeTok = toCanonicalScheduleToken(badgeStripped);
+      if (badgeTok && (map.knownTokens[badgeTok] || isShortScheduleToken(badgeTok))) {
+        return badgeTok;
+      }
+    }
+
+    // 2. Explicit multi-word schedule headings (checked longest/most-specific first).
+    const phrases = [
+      ['manufacturing account', 'manufacturingaccount'],
+      ['trading account', 'tradingaccount'],
+      ['other information', 'partaoi'],
+      ['balance sheet', 'partabs'],
+      ['part a - p & l', 'partapl'],
+      ['part a-p&l', 'partapl'],
+      ['p & l', 'partapl'],
+      ['profit and loss', 'partapl'],
+      ['part a - pl', 'partapl'],
+      ['part a-pl', 'partapl'],
+      ['part b - ti', 'partbti'],
+      ['part b-ti', 'partbti'],
+      ['part b - tti', 'partbtti'],
+      ['part b-tti', 'partbtti'],
+      ['income from salary', 's'],
+      ['house property', 'hp'],
+      ['capital gain', 'cg'],
+      ['other sources', 'os'],
+      ['chapter vi-a', 'via'],
+      ['chapter via', 'via'],
+      ['taxes paid', 'taxpaid'],
+      ['assets and liabilities', 'al'],
+      ['foreign assets', 'fa'],
+      ['foreign source income', 'fsi'],
+      ['tax relief', 'tr'],
+      ['exempt income', 'ei'],
+      ['special income', 'si'],
+      ['partnership firm', 'if'],
+      ['carry forward', 'cfl'],
+      ['brought forward', 'bfla'],
+      ['current year loss', 'cyla'],
+    ];
+    for (let i = 0; i < phrases.length; i++) {
+      if (titleNorm.includes(phrases[i][0])) return phrases[i][1];
+    }
+
+    // 3. Explicit "vi-a" standalone token.
+    if (/\\bvi-?a\\b/i.test(titleNorm)) return 'via';
+
+    // 4. Word-boundary "schedule <token>" match across all known + short tokens (never raw substring match!).
+    const allTokens = Object.keys(map.knownTokens);
+    for (let i = 0; i < SHORT_SCHEDULE_TOKENS.length; i++) {
+      if (allTokens.indexOf(SHORT_SCHEDULE_TOKENS[i]) === -1) allTokens.push(SHORT_SCHEDULE_TOKENS[i]);
+    }
+    // Sort longer tokens first so "80gga" matches before "80g", "112a" before "112".
+    allTokens.sort((a, b) => b.length - a.length);
+
+    for (let i = 0; i < allTokens.length; i++) {
+      const tok = allTokens[i];
+      if (!tok) continue;
+      const re = new RegExp('\\\\bschedule\\\\s+' + escapeRegExp(tok) + '\\\\b', 'i');
+      if (re.test(titleNorm)) return tok;
+    }
+
+    // 5. Multi-char (>=4) non-short tokens via strict word boundary on title text.
+    for (let i = 0; i < allTokens.length; i++) {
+      const tok = allTokens[i];
+      if (!tok || tok.length < 4 || isShortScheduleToken(tok)) continue;
+      const re = new RegExp('\\\\b' + escapeRegExp(tok) + '\\\\b', 'i');
+      if (re.test(titleNorm)) return tok;
+    }
+
+    return '';
+  }
+
   function detectCurrentPage() {
     const hashRaw = String(window.location.hash || '');
     const pathRaw = String(window.location.pathname || '');
@@ -1312,8 +1662,9 @@ const CONTENT_SCRIPT_JS = `(() => {
     }
 
     const subformId = detectSubformRoute();
+    const scheduleMap = buildDynamicScheduleMap(activePayload);
 
-    // Detect active schedule key from data-itd-schedule, URL pathname/hash (skipping wizard routes), then headings.
+    // 1. Explicit data-itd-schedule attribute
     let activeScheduleKey = null;
     const explicitSections = document.querySelectorAll('[data-itd-schedule]');
     for (let i = 0; i < explicitSections.length; i++) {
@@ -1329,63 +1680,36 @@ const CONTENT_SCRIPT_JS = `(() => {
 
     const routeLower = urlText.toLowerCase();
     const isWizardExcludedRoute =
-      routeLower.includes('fo-select-schedules') || routeLower.includes('fo-proceed');
+      routeLower.includes('fo-select-schedules') || routeLower.includes('fo-proceed') || routeLower.includes('/login');
 
-    if (!activeScheduleKey && !isWizardExcludedRoute && activePayload && Array.isArray(activePayload.scheduleDirectives)) {
-      for (let i = 0; i < activePayload.scheduleDirectives.length; i++) {
-        const dir = activePayload.scheduleDirectives[i];
-        const names = [dir.angularRoute, dir.itdScheduleName, dir.scheduleKey];
-        for (let j = 0; j < names.length; j++) {
-          const token = String(names[j] || '').toLowerCase();
-          if (token && token.length >= 4 && routeLower.includes(token)) {
-            activeScheduleKey = dir.itdScheduleName || dir.scheduleKey;
-            break;
-          }
-        }
-        if (activeScheduleKey) break;
-      }
-    }
-
+    // 2. Dynamic resolution from the last non-empty segment of location.hash against the registry map.
+    let fallbackRouteSegment = '';
     if (!activeScheduleKey && !isWizardExcludedRoute) {
-      const urlMap = [
-        ['manufacturingaccount', 'ManufacturingAccount'],
-        ['tradingaccount', 'TradingAccount'],
-        ['parta_oi', 'PARTA_OI'],
-        ['parta_pl', 'PARTA_PL'],
-        ['parta_bs', 'PARTA_BS'],
-        ['itr3schedulebp', 'ITR3ScheduleBP'],
-        ['schedulecyla', 'ScheduleCYLA'],
-        ['schedulebfla', 'ScheduleBFLA'],
-        ['schedulecfl', 'ScheduleCFL'],
-        ['schedulesi', 'ScheduleSI'],
-        ['partb_ti', 'PartB_TI'],
-        ['partb_tti', 'PartB_TTI'],
-        ['scheduleos', 'ScheduleOS'],
-        ['schedulecgfor23', 'ScheduleCGFor23'],
-        ['schedule112a', 'Schedule112A'],
-        ['schedulevda', 'ScheduleVDA'],
-        ['schedulehp', 'ScheduleHP'],
-        ['schedules', 'ScheduleS'],
-        ['schedule80c', 'Schedule80C'],
-        ['schedule80d', 'Schedule80D'],
-        ['schedulevia', 'ScheduleVIA'],
-        ['scheduletds1', 'ScheduleTDS1'],
-        ['scheduletds2', 'ScheduleTDS2'],
-        ['scheduleit', 'ScheduleIT'],
-        ['scheduleal', 'ScheduleAL'],
-      ];
-      const segments = routeLower.split('/').join(' ').split('#').join(' ').split('?').join(' ').split(' ').filter(Boolean);
-      for (let i = 0; i < urlMap.length; i++) {
-        for (let s = 0; s < segments.length; s++) {
-          if (segments[s] === urlMap[i][0] || segments[s].includes(urlMap[i][0])) {
-            activeScheduleKey = urlMap[i][1];
-            break;
-          }
+      const hashParts = hashRaw.split('?')[0].split('/').map((s) => s.trim().toLowerCase()).filter(Boolean);
+      const EXCLUDED_SEGMENTS = ['fo-schedules-summary', 'fo-select-schedules', 'fo-proceed', 'login'];
+      for (let i = hashParts.length - 1; i >= 0; i--) {
+        const seg = hashParts[i];
+        if (!seg || seg === '#') continue;
+        if (EXCLUDED_SEGMENTS.indexOf(seg) !== -1) continue;
+        if (/^fo-itr\\d+/i.test(seg) || /^foreturns/i.test(seg)) continue;
+        fallbackRouteSegment = seg;
+        break;
+      }
+
+      if (fallbackRouteSegment) {
+        const segCompact = compactToken(fallbackRouteSegment);
+        const segTok = toCanonicalScheduleToken(fallbackRouteSegment);
+        if (scheduleMap.routeToKey[fallbackRouteSegment]) {
+          activeScheduleKey = scheduleMap.routeToKey[fallbackRouteSegment];
+        } else if (scheduleMap.routeToKey[segCompact]) {
+          activeScheduleKey = scheduleMap.routeToKey[segCompact];
+        } else if (segTok && scheduleMap.tokenToKey[segTok]) {
+          activeScheduleKey = scheduleMap.tokenToKey[segTok];
         }
-        if (activeScheduleKey) break;
       }
     }
 
+    // 3. Heading fallback using collision-safe token matching.
     if (!activeScheduleKey && !isWizardExcludedRoute) {
       const headings = document.querySelectorAll('h1, h2, h3, .page-title, .schedule-header');
       let headingBlob = '';
@@ -1395,56 +1719,28 @@ const CONTENT_SCRIPT_JS = `(() => {
         }
       }
       if (headingBlob) {
-        const map = [
-          ['manufacturing account', 'ManufacturingAccount'],
-          ['trading account', 'TradingAccount'],
-          ['other information', 'PARTA_OI'],
-          ['schedule cyla', 'ScheduleCYLA'],
-          ['schedule bfla', 'ScheduleBFLA'],
-          ['schedule cfl', 'ScheduleCFL'],
-          ['schedule si', 'ScheduleSI'],
-          ['part b-ti', 'PartB_TI'],
-          ['part b - ti', 'PartB_TI'],
-          ['part b-tti', 'PartB_TTI'],
-          ['part b - tti', 'PartB_TTI'],
-          ['schedule os', 'ScheduleOS'],
-          ['other sources', 'ScheduleOS'],
-          ['schedule cg', 'ScheduleCGFor23'],
-          ['capital gain', 'ScheduleCGFor23'],
-          ['schedule 112a', 'Schedule112A'],
-          ['schedule vda', 'ScheduleVDA'],
-          ['schedule hp', 'ScheduleHP'],
-          ['house property', 'ScheduleHP'],
-          ['schedule s', 'ScheduleS'],
-          ['income from salary', 'ScheduleS'],
-          ['profit and loss', 'PARTA_PL'],
-          ['part a-pl', 'PARTA_PL'],
-          ['part a - pl', 'PARTA_PL'],
-          ['balance sheet', 'PARTA_BS'],
-          ['schedule vi-a', 'ScheduleVIA'],
-          ['schedule via', 'ScheduleVIA'],
-          ['deductions under chapter', 'ScheduleVIA'],
-          ['taxes paid', 'ScheduleIT'],
-          ['schedule tds', 'ScheduleTDS1'],
-          ['schedule al', 'ScheduleAL'],
-        ];
-        for (let i = 0; i < map.length; i++) {
-          if (headingBlob.includes(map[i][0])) {
-            activeScheduleKey = map[i][1];
-            break;
-          }
+        const tok = resolveCardScheduleToken('', headingBlob, scheduleMap);
+        if (tok && scheduleMap.tokenToKey[tok]) {
+          activeScheduleKey = scheduleMap.tokenToKey[tok];
+        } else if (tok) {
+          activeScheduleKey = tok;
         }
       }
     }
 
+    // 4. Final fallback: cleaned hash segment itself for brand-new portal schedules (never blindly ScheduleS).
+    if (!activeScheduleKey && !isWizardExcludedRoute && fallbackRouteSegment) {
+      activeScheduleKey = fallbackRouteSegment;
+    }
+
     return {
-      isReturnSummary: isSummary,
+      isReturnSummary: false,
       isSubform: Boolean(subformId),
       subformId: subformId,
       activeScheduleKey: activeScheduleKey,
       summaryCardCount: visibleSummaryCards.length,
       url: String(window.location.href || ''),
-      hash: String(window.location.hash || ''),
+      hash: hashRaw,
     };
   }
 
@@ -1454,13 +1750,20 @@ const CONTENT_SCRIPT_JS = `(() => {
     if (!compact) return '';
     if (compact === 'salary' || compact === 'schedules') return 'ScheduleS';
     if (compact === 'houseproperty' || compact === 'schedulehp') return 'ScheduleHP';
-    if (compact === 'business' || compact === 'partapl' || compact === 'profitloss') return 'PARTA_PL';
+    if (compact === 'business' || compact === 'businessbp' || compact === 'itr3schedulebp' || compact === 'schedulebp') return 'ITR3ScheduleBP';
+    if (compact === 'partapl' || compact === 'profitloss') return 'PARTA_PL';
+    if (compact === 'partabs' || compact === 'balancesheet') return 'PARTA_BS';
     if (compact === 'capitalgains' || compact === 'schedulecg' || compact === 'schedulecgfor23') return 'ScheduleCGFor23';
     if (compact === 'schedule112a') return 'Schedule112A';
     if (compact === 'schedulevda') return 'ScheduleVDA';
     if (compact === 'othersources' || compact === 'scheduleos') return 'ScheduleOS';
-    if (compact === 'deductionsvia' || compact === 'schedulevia' || compact === 'schedule80c' || compact === 'schedule80d') return 'ScheduleVIA';
-    if (compact === 'taxespaid' || compact === 'scheduleit' || compact === 'scheduletds1' || compact === 'scheduletds2' || compact === 'scheduletcs') return 'ScheduleIT';
+    if (compact === 'deductionsvia' || compact === 'schedulevia') return 'ScheduleVIA';
+    if (compact === 'schedule80c') return 'Schedule80C';
+    if (compact === 'schedule80d') return 'Schedule80D';
+    if (compact === 'schedule80g') return 'Schedule80G';
+    if (compact === 'schedule80gga') return 'Schedule80GGA';
+    if (compact === 'schedule80ggc') return 'Schedule80GGC';
+    if (compact === 'taxespaid' || compact === 'taxpaid' || compact === 'scheduleit' || compact === 'scheduletds1' || compact === 'scheduletds2' || compact === 'scheduletcs') return 'TaxPaid';
     if (compact === 'manufacturingaccount') return 'ManufacturingAccount';
     if (compact === 'tradingaccount') return 'TradingAccount';
     if (compact === 'partaoi') return 'PARTA_OI';
@@ -1471,6 +1774,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     if (compact === 'partbti') return 'PartB_TI';
     if (compact === 'partbtti') return 'PartB_TTI';
     if (compact === 'scheduleal') return 'ScheduleAL';
+    if (compact === 'schedulefa') return 'ScheduleFA';
     return k;
   }
 
@@ -1495,88 +1799,24 @@ const CONTENT_SCRIPT_JS = `(() => {
     return cleaned.slice(0, 80);
   }
 
-  function inferScheduleKeyFromTitle(title) {
-    const norm = normalizeText(title);
-    if (!norm) return '';
-    const map = [
-      ['manufacturing account', 'ManufacturingAccount'],
-      ['trading account', 'TradingAccount'],
-      ['other information', 'PARTA_OI'],
-      ['balance sheet', 'PARTA_BS'],
-      ['part a - p & l', 'PARTA_PL'],
-      ['part a-p&l', 'PARTA_PL'],
-      ['p & l', 'PARTA_PL'],
-      ['profit and loss', 'PARTA_PL'],
-      ['part a - pl', 'PARTA_PL'],
-      ['part a-pl', 'PARTA_PL'],
-      ['schedule cyla', 'ScheduleCYLA'],
-      ['schedule bfla', 'ScheduleBFLA'],
-      ['schedule cfl', 'ScheduleCFL'],
-      ['schedule si', 'ScheduleSI'],
-      ['part b - ti', 'PartB_TI'],
-      ['part b-ti', 'PartB_TI'],
-      ['part b - tti', 'PartB_TTI'],
-      ['part b-tti', 'PartB_TTI'],
-      ['schedule os', 'ScheduleOS'],
-      ['other sources', 'ScheduleOS'],
-      ['schedule 112a', 'Schedule112A'],
-      ['schedule vda', 'ScheduleVDA'],
-      ['schedule cg', 'ScheduleCGFor23'],
-      ['capital gain', 'ScheduleCGFor23'],
-      ['schedule hp', 'ScheduleHP'],
-      ['house property', 'ScheduleHP'],
-      ['schedule bp', 'ITR3ScheduleBP'],
-      ['business', 'ITR3ScheduleBP'],
-      ['schedule s', 'ScheduleS'],
-      ['income from salary', 'ScheduleS'],
-      ['salary', 'ScheduleS'],
-      ['schedule vi-a', 'ScheduleVIA'],
-      ['schedule via', 'ScheduleVIA'],
-      ['chapter vi-a', 'ScheduleVIA'],
-      ['schedule tds', 'ScheduleTDS1'],
-      ['taxes paid', 'ScheduleIT'],
-      ['schedule it', 'ScheduleIT'],
-      ['schedule al', 'ScheduleAL'],
-    ];
-    for (let i = 0; i < map.length; i++) {
-      if (norm.includes(map[i][0])) return map[i][1];
+  function extractCardBadge(cardEl, triggerEl) {
+    if (!cardEl) return '';
+    const badgeEl = cardEl.querySelector('.badge, .schedule-badge, .schedule-code, mat-chip, .code, [class*="badge"]');
+    if (badgeEl && (!triggerEl || !triggerEl.contains(badgeEl))) {
+      return normalizeText(badgeEl.innerText || badgeEl.textContent || '');
     }
     return '';
   }
 
   function isCardActiveInPayload(card, payload) {
     if (!card || !payload) return false;
-    const inferred = inferScheduleKeyFromTitle(card.title);
-    const inferredAlias = inferred ? compactToken(mapScheduleAlias(inferred)) : '';
-    const titleToken = compactToken(card.title);
-
-    if (Array.isArray(payload.scheduleDirectives)) {
-      for (let i = 0; i < payload.scheduleDirectives.length; i++) {
-        const dir = payload.scheduleDirectives[i];
-        if (!dir || dir.mode !== 'populated') continue;
-        const dirNameToken = compactToken(dir.itdScheduleName || '');
-        const dirKeyToken = compactToken(dir.scheduleKey || '');
-        const dirAlias = compactToken(mapScheduleAlias(dir.itdScheduleName || dir.scheduleKey || ''));
-        if (inferredAlias && (dirAlias === inferredAlias || dirNameToken === inferredAlias)) return true;
-        if (titleToken && ((dirNameToken && titleToken.includes(dirNameToken)) || (dirKeyToken && titleToken.includes(dirKeyToken)))) return true;
-      }
-    }
-
-    if (inferredAlias) {
-      const entries = getUnifiedEntries(payload);
-      for (let i = 0; i < entries.length; i++) {
-        const e = entries[i];
-        if (!e) continue;
-        if (e.value === null || e.value === undefined || e.value === '') continue;
-        if ((e.fieldType === 'currency' || e.fieldType === 'number') && Number(e.value) === 0) continue;
-        if (compactToken(mapScheduleAlias(e.scheduleKey || '')) === inferredAlias) return true;
-      }
-    }
-
-    return false;
+    const scheduleMap = buildDynamicScheduleMap(payload);
+    const tok = card.scheduleToken || resolveCardScheduleToken(card.badgeCode || '', card.title || '', scheduleMap);
+    if (!tok) return false;
+    return Boolean(scheduleMap.activeTokens[tok]);
   }
 
-  // 1. Live Return Summary Card Discovery (handles non-button Angular triggers)
+  // 1. Live Return Summary Card Discovery (handles non-button Angular triggers + dynamic badge/token matching)
   function findReturnSummaryCards() {
     const scopeRoot = document.querySelector('fo-schedules-summary') || document.body;
     if (!scopeRoot) return [];
@@ -1584,6 +1824,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     const ACTION_RE = /^(provide your confirmation|modify if required)$/i;
     const CONFIRM_RE = /provide your confirmation/i;
     const nodes = scopeRoot.querySelectorAll('a, button, span, div, p, label');
+    const scheduleMap = buildDynamicScheduleMap(activePayload);
 
     // Pass 1: find visible, innermost nodes whose normalized text matches the card action trigger.
     const matchedTriggers = [];
@@ -1656,6 +1897,10 @@ const CONTENT_SCRIPT_JS = `(() => {
       const clickLabel = normalizeActionText(clickTarget.innerText || clickTarget.textContent || '');
       if (isForbiddenButtonText(clickLabel)) continue;
 
+      const badgeCode = extractCardBadge(chosenCard, trig.el);
+      const scheduleToken = resolveCardScheduleToken(badgeCode, chosenTitle, scheduleMap);
+      const resolvedScheduleKey = scheduleToken ? (scheduleMap.tokenToKey[scheduleToken] || scheduleToken) : '';
+
       const baseKey = compactToken(chosenTitle);
       if (!baseKey) continue;
       const count = (seenKeys[baseKey] || 0) + 1;
@@ -1666,6 +1911,9 @@ const CONTENT_SCRIPT_JS = `(() => {
         el: chosenCard,
         clickTarget: clickTarget,
         title: chosenTitle,
+        badgeCode: badgeCode,
+        scheduleToken: scheduleToken,
+        resolvedScheduleKey: resolvedScheduleKey,
         cardKey: cardKey,
         statusText: chosenStatusText,
         actionText: trig.actionText,
@@ -1779,9 +2027,22 @@ const CONTENT_SCRIPT_JS = `(() => {
     return false;
   }
 
-  // 3. Section-Targeted Gate Clicker
-  async function clickGateAndWait(sectionHint, addGateDomId, rowCountHint) {
+  async function waitForChildInputs(timeoutMs, prevCount, prevHash) {
+    const deadline = Date.now() + (timeoutMs || 4000);
+    while (Date.now() < deadline) {
+      await sleep(150);
+      if (String(window.location.hash || '') !== prevHash) return true;
+      const curCount = document.querySelectorAll('input, mat-select, select').length;
+      if (curCount > prevCount) return true;
+    }
+    return false;
+  }
+
+  // 3. Section-Targeted Gate Clicker (strict high-confidence threshold: exact id or score >= 50)
+  async function clickGateAndWait(sectionHint, addGateDomId, rowCountHint, minScoreOverride, waitTimeoutMs) {
     const targetDomId = String(addGateDomId || '').trim();
+    const minScore = typeof minScoreOverride === 'number' ? minScoreOverride : 50;
+    const waitMs = typeof waitTimeoutMs === 'number' ? waitTimeoutMs : 4000;
     const hintNorm = normalizeText(sectionHint || '');
     const hintTokens = hintNorm.split(' ').filter((t) => t.length >= 3);
 
@@ -1802,6 +2063,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     );
     let bestBtn = null;
     let bestScore = 0;
+    let exactIdMatch = false;
 
     for (let i = 0; i < buttons.length; i++) {
       const btn = buttons[i];
@@ -1837,8 +2099,11 @@ const CONTENT_SCRIPT_JS = `(() => {
       if (skipNested) continue;
 
       let score = 0;
-      if (targetDomId && (id === targetDomId || id.includes(targetDomId))) {
+      const isExact = Boolean(targetDomId && id === targetDomId);
+      if (isExact) {
         score += 100;
+      } else if (targetDomId && id.includes(targetDomId)) {
+        score += 80;
       }
 
       const secTxt = nearestSectionText(btn);
@@ -1849,15 +2114,19 @@ const CONTENT_SCRIPT_JS = `(() => {
         if (secTxt.includes(tok)) score += 6;
       }
 
-      if (score > bestScore) {
+      if (score > bestScore || (isExact && !exactIdMatch)) {
         bestScore = score;
         bestBtn = btn;
+        exactIdMatch = isExact;
       }
     }
 
-    if (!bestBtn || bestScore < 6) {
+    if (!bestBtn || (!exactIdMatch && bestScore < minScore)) {
       return false;
     }
+
+    const prevCount = document.querySelectorAll('input, mat-select, select').length;
+    const prevHash = String(window.location.hash || '');
 
     logEvent('gate_clicked', {
       id: bestBtn.id || '',
@@ -1865,10 +2134,11 @@ const CONTENT_SCRIPT_JS = `(() => {
       sectionHint: sectionHint || '',
       targetDomId: targetDomId,
       score: bestScore,
+      exactIdMatch: exactIdMatch,
     });
-    bestBtn.scrollIntoView({ block: 'center' });
+    if (typeof bestBtn.scrollIntoView === 'function') bestBtn.scrollIntoView({ block: 'center' });
     bestBtn.click();
-    await waitForDomMutation(1500);
+    await waitForChildInputs(waitMs, prevCount, prevHash);
     await sleep(250);
     return true;
   }
@@ -1922,23 +2192,33 @@ const CONTENT_SCRIPT_JS = `(() => {
   }
 
   function filterEntriesForSchedule(entries, activeScheduleKey) {
-    const target = mapScheduleAlias(activeScheduleKey);
-    if (!target) return [];
+    const targetToken = toCanonicalScheduleToken(activeScheduleKey);
+    const targetAlias = mapScheduleAlias(activeScheduleKey);
+    if (!targetToken && !targetAlias) return [];
     const matched = [];
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
-      const eKey = mapScheduleAlias(e.scheduleKey);
-      if (eKey === target) {
+      if (!e) continue;
+      const eRoot = e.fieldId && e.fieldId.includes('.') ? e.fieldId.split('.')[0] : '';
+      const eToken = toCanonicalScheduleToken(e.scheduleKey || eRoot);
+      const eAlias = mapScheduleAlias(e.scheduleKey || eRoot);
+
+      if ((targetToken && eToken === targetToken) || (targetAlias && eAlias === targetAlias)) {
         matched.push(e);
         continue;
       }
       // Allow CG sub-schedules when on parent ScheduleCGFor23 view.
-      if (target === 'ScheduleCGFor23' && (eKey === 'Schedule112A' || eKey === 'ScheduleVDA')) {
+      if (targetToken === 'cg' && (eToken === '112a' || eToken === 'vda')) {
         matched.push(e);
         continue;
       }
-      // Allow TDS/TCS entries when on Taxes Paid view.
-      if (target === 'ScheduleIT' && (eKey === 'ScheduleTDS1' || eKey === 'ScheduleTDS2' || eKey === 'ScheduleTCS')) {
+      // Allow Chapter VI-A child schedules (80C, 80D, 80G, 80GGA, 80GGC, etc.) on parent VI-A view.
+      if (targetToken === 'via' && CHAPTER_VIA_CHILDREN.indexOf(eToken) !== -1) {
+        matched.push(e);
+        continue;
+      }
+      // Allow TDS/TCS/IT entries when on Taxes Paid view.
+      if (targetToken === 'taxpaid' && eToken === 'taxpaid') {
         matched.push(e);
       }
     }
@@ -2164,11 +2444,12 @@ const CONTENT_SCRIPT_JS = `(() => {
       wrote: writeVal,
       readback: readback,
     });
-    return { matched: true, wrote: true, readback: readback };
+    return { matched: true, wrote: true, readback: readback, wroteValue: writeVal, domId: el.id || '' };
   }
 
   function findActionButtonByLabel(exactLabel, idSuffix) {
     const buttons = document.querySelectorAll('button, input[type="button"], input[type="submit"]');
+    const suffixLower = idSuffix ? String(idSuffix).toLowerCase() : '';
     let fallback = null;
     for (let i = 0; i < buttons.length; i++) {
       const btn = buttons[i];
@@ -2176,13 +2457,25 @@ const CONTENT_SCRIPT_JS = `(() => {
       if (btn.disabled) continue;
       const lbl = getButtonLabel(btn);
       const id = String(btn.id || '');
+      const idLower = id.toLowerCase();
       if (isForbiddenButtonText(lbl)) continue;
-      if (lbl === exactLabel) {
-        if (idSuffix && id.endsWith(idSuffix)) return btn;
-        fallback = btn;
+      if (lbl === exactLabel || (suffixLower && idLower.endsWith(suffixLower))) {
+        if (suffixLower && idLower.endsWith(suffixLower)) return btn;
+        if (!fallback) fallback = btn;
       }
     }
     return fallback;
+  }
+
+  function findSaveButtonForSchedule(scheduleKey) {
+    const raw = String(scheduleKey || '').trim();
+    if (raw) {
+      const exact = findActionButtonByLabel('save', raw + '_save');
+      if (exact && String(exact.id || '').toLowerCase().endsWith((raw + '_save').toLowerCase())) {
+        return exact;
+      }
+    }
+    return findActionButtonByLabel('save', '_save');
   }
 
   async function zeroFillBlankNumericInputs() {
@@ -2308,47 +2601,132 @@ const CONTENT_SCRIPT_JS = `(() => {
     }
 
     const allEntries = getUnifiedEntries(payload);
+    const scheduleMap = buildDynamicScheduleMap(payload);
     const scopedEntries = page.activeScheduleKey
       ? filterEntriesForSchedule(allEntries, page.activeScheduleKey)
       : [];
 
-    // Trigger section-targeted edit/add gates for unmounted controls on populated schedules.
-    if (!dryRun && scopedEntries.length > 0) {
-      const triedGates = [];
-      for (let i = 0; i < scopedEntries.length; i++) {
-        const entry = scopedEntries[i];
-        const hint = entry.sectionHint || '';
-        const gateKey = hint + '|' + entry.scheduleKey;
-        if (!hint || triedGates.indexOf(gateKey) !== -1) continue;
-        if (!findBestInputForEntry(entry, []) && entry.fieldType !== 'select') {
-          triedGates.push(gateKey);
-          const matchingDir = Array.isArray(payload.scheduleDirectives)
-            ? payload.scheduleDirectives.find((d) => mapScheduleAlias(d.itdScheduleName) === mapScheduleAlias(entry.scheduleKey))
-            : null;
-          const gateId = matchingDir && Array.isArray(matchingDir.addGateDomIds) && matchingDir.addGateDomIds.length > 0
-            ? matchingDir.addGateDomIds[0]
-            : '';
-          await clickGateAndWait(hint, gateId, 1);
-        }
-      }
-    }
-
+    // Pass 1 (FILL-FIRST): fill all currently visible matching entries BEFORE clicking any gate.
     const usedElements = [];
+    const filledEntryIndices = {};
     let matchedCount = 0;
     let wroteCount = 0;
 
     for (let i = 0; i < scopedEntries.length; i++) {
-      const res = await writeEntry(scopedEntries[i], dryRun, usedElements);
-      if (res.matched) matchedCount++;
-      if (res.wrote) wroteCount++;
+      const entry = scopedEntries[i];
+      const res = await writeEntry(entry, dryRun, usedElements);
+      if (res.matched) {
+        matchedCount++;
+        filledEntryIndices[i] = true;
+      }
+      if (res.wrote) {
+        wroteCount++;
+        if (!dryRun) {
+          logEvent('field_verified', {
+            schedule: page.activeScheduleKey,
+            fieldId: entry.fieldId,
+            domId: res.domId || '',
+            wrote: res.wroteValue !== undefined ? res.wroteValue : String(entry.value),
+            readback: res.readback,
+          });
+          const qLive = readQueueState();
+          qLive.verifiedCount = Number(qLive.verifiedCount || 0) + 1;
+          writeQueueState(qLive);
+        }
+      }
+    }
+
+    // Pass 2: click only high-confidence gates (exact id or score >= 50) for unmatched entries,
+    // wait up to 4000ms for child sub-route/panel inputs, then fill newly visible matches.
+    let navigatedToChild = false;
+    if (!dryRun && scopedEntries.length > 0) {
+      const initialHash = String(window.location.hash || '');
+      const unmatched = [];
+      for (let i = 0; i < scopedEntries.length; i++) {
+        if (!filledEntryIndices[i]) unmatched.push({ idx: i, entry: scopedEntries[i] });
+      }
+      if (unmatched.length > 0) {
+        const triedGates = [];
+        for (let u = 0; u < unmatched.length; u++) {
+          const entry = unmatched[u].entry;
+          const hint = entry.sectionHint || page.activeScheduleKey || '';
+          const entryTok = toCanonicalScheduleToken(entry.scheduleKey || page.activeScheduleKey);
+          const gateCandidates = [];
+          const dir = scheduleMap.directivesByToken[entryTok];
+          if (dir && Array.isArray(dir.addGateDomIds)) {
+            for (let g = 0; g < dir.addGateDomIds.length; g++) gateCandidates.push(dir.addGateDomIds[g]);
+          }
+          const regGates = scheduleMap.addGatesByToken[entryTok];
+          if (Array.isArray(regGates)) {
+            for (let g = 0; g < regGates.length; g++) {
+              if (gateCandidates.indexOf(regGates[g]) === -1) gateCandidates.push(regGates[g]);
+            }
+          }
+          const gateId = gateCandidates.length > 0 ? gateCandidates[0] : '';
+          const gateKey = hint + '|' + entryTok + '|' + gateId;
+          if (triedGates.indexOf(gateKey) !== -1) continue;
+          triedGates.push(gateKey);
+
+          const clicked = await clickGateAndWait(hint, gateId, 1, 50, 4000);
+          if (!clicked) continue;
+
+          const nowHash = String(window.location.hash || '');
+          const nowSubform = detectSubformRoute();
+          if (nowHash !== initialHash || (nowSubform && nowSubform !== page.subformId)) {
+            navigatedToChild = true;
+            const qPend = readQueueState();
+            qPend.pendingSubformFill = {
+              parentScheduleKey: page.activeScheduleKey,
+              parentHash: initialHash,
+              entryFieldIds: unmatched.map((item) => item.entry.fieldId),
+              gateId: gateId,
+            };
+            writeQueueState(qPend);
+          }
+
+          for (let r = 0; r < unmatched.length; r++) {
+            const origIdx = unmatched[r].idx;
+            if (filledEntryIndices[origIdx]) continue;
+            const retryEntry = unmatched[r].entry;
+            const retryRes = await writeEntry(retryEntry, false, usedElements);
+            if (retryRes.matched) {
+              matchedCount++;
+              filledEntryIndices[origIdx] = true;
+            }
+            if (retryRes.wrote) {
+              wroteCount++;
+              logEvent('field_verified', {
+                schedule: page.activeScheduleKey,
+                fieldId: retryEntry.fieldId,
+                domId: retryRes.domId || '',
+                wrote: retryRes.wroteValue !== undefined ? retryRes.wroteValue : String(retryEntry.value),
+                readback: retryRes.readback,
+                afterGate: gateId || hint,
+              });
+              const qLive = readQueueState();
+              qLive.verifiedCount = Number(qLive.verifiedCount || 0) + 1;
+              writeQueueState(qLive);
+            }
+          }
+
+          if (navigatedToChild) break;
+        }
+      }
+    }
+
+    // Log unmatched entries for transparent diagnostics.
+    for (let i = 0; i < scopedEntries.length; i++) {
+      if (!filledEntryIndices[i]) {
+        logEvent('field_unmatched', {
+          schedule: page.activeScheduleKey,
+          fieldId: scopedEntries[i].fieldId,
+          label: scopedEntries[i].label,
+          fieldType: scopedEntries[i].fieldType,
+        });
+      }
     }
 
     const q = readQueueState();
-    if (!dryRun && wroteCount > 0) {
-      q.verifiedCount = Number(q.verifiedCount || 0) + wroteCount;
-      writeQueueState(q);
-    }
-
     currentStatusText = dryRun
       ? 'Dry-Run matched ' + matchedCount + ' field(s) on ' + (page.activeScheduleKey || 'current view') + '.'
       : 'Wrote ' + wroteCount + '/' + scopedEntries.length + ' field(s) on ' + (page.activeScheduleKey || 'current view') + '.';
@@ -2359,6 +2737,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       matchedCount: matchedCount,
       wroteCount: wroteCount,
       scopedCount: scopedEntries.length,
+      navigatedToChild: navigatedToChild,
       queueState: q,
       message: currentStatusText,
     };
@@ -2372,7 +2751,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     return false;
   }
 
-  // Main Auto-Pilot V5.0.0 Step Runner (SPA-safe, loop-protected)
+  // Main Auto-Pilot V5.0.0 Step Runner (SPA-safe, loop-protected, 100% dynamic across all schedules)
   async function runAutoPilotStep(overridePayload) {
     if (stepInFlight) return { ok: true, message: 'Step already running.' };
     if (isSessionEnded()) {
@@ -2402,20 +2781,24 @@ const CONTENT_SCRIPT_JS = `(() => {
       const page = detectCurrentPage();
       logEvent('autopilot_step', { page: page, queueState: q });
 
-      // Branch A: Return Summary — discover next unattempted pending/active card directly from DOM.
+      // Branch A: Return Summary — dynamically click next unattempted pending or active card.
       if (page.isReturnSummary) {
         const cards = findReturnSummaryCards();
+        const scheduleMap = buildDynamicScheduleMap(payload);
         let nextCard = null;
         for (let i = 0; i < cards.length; i++) {
           const card = cards[i];
           if (q.attemptedCardKeys.indexOf(card.cardKey) !== -1) continue;
-          if (card.needsConfirmation || isCardActiveInPayload(card, payload)) {
+          const tok = card.scheduleToken || resolveCardScheduleToken(card.badgeCode || '', card.title || '', scheduleMap);
+          const isActive = Boolean(tok && scheduleMap.activeTokens[tok]);
+          if (card.needsConfirmation || isActive) {
             nextCard = card;
             break;
           }
         }
         if (!nextCard) {
           q.isRunning = false;
+          q.pendingSubformFill = null;
           writeQueueState(q);
           currentStatusText = 'Auto-Pilot complete. Empty confirmed: ' + q.confirmedEmptySchedules + ', writes: ' + q.verifiedCount + '.';
           logEvent('autopilot_complete', q);
@@ -2429,6 +2812,7 @@ const CONTENT_SCRIPT_JS = `(() => {
         logEvent('summary_card_clicked', {
           title: nextCard.title,
           cardKey: nextCard.cardKey,
+          scheduleToken: nextCard.scheduleToken || '',
           needsConfirmation: Boolean(nextCard.needsConfirmation),
           actionText: nextCard.actionText || '',
           clickTag: clickEl && clickEl.tagName ? String(clickEl.tagName) : '',
@@ -2444,26 +2828,32 @@ const CONTENT_SCRIPT_JS = `(() => {
         return { ok: true, message: currentStatusText, queueState: q };
       }
 
-      // Branch B: Sub-form view — fill scoped entries, click bottom Save, wait 600ms, then Confirm parent.
-      if (page.isSubform) {
+      // Branch B: Sub-form view (or pending child sub-form) — fill, save child, clear pending flag, return to parent.
+      const pending = readQueueState().pendingSubformFill;
+      if (page.isSubform || (pending && String(window.location.hash || '') !== String(pending.parentHash || ''))) {
         await fillActivePage(false, payload);
-        const saveBtn = findActionButtonByLabel('save', '_save');
-        if (saveBtn) {
-          logEvent('subform_save_clicked', { id: saveBtn.id || '', subform: page.subformId });
-          saveBtn.click();
+        const childSaveBtn = findActionButtonByLabel('save', '_save');
+        if (childSaveBtn) {
+          logEvent('subform_save_clicked', { id: childSaveBtn.id || '', subform: page.subformId || page.activeScheduleKey });
+          childSaveBtn.click();
           await sleep(600);
-          const confirmBtn = findActionButtonByLabel('confirm', '_save');
-          if (confirmBtn) {
-            logEvent('parent_confirm_after_save', { id: confirmBtn.id || '' });
-            confirmBtn.click();
-            await waitForDomMutation(1200);
-          }
+        }
+        const qAfterChild = readQueueState();
+        if (qAfterChild.pendingSubformFill) {
+          qAfterChild.pendingSubformFill = null;
+          writeQueueState(qAfterChild);
+        }
+        const confirmBtn = findActionButtonByLabel('confirm', '_save');
+        if (confirmBtn) {
+          logEvent('parent_confirm_after_save', { id: confirmBtn.id || '' });
+          confirmBtn.click();
+          await waitForDomMutation(1200);
         }
         scheduleAutoResume();
         return { ok: true, message: currentStatusText, queueState: readQueueState() };
       }
 
-      // Branch C: Open schedule view — populated vs active-empty.
+      // Branch C: Open schedule view — uniform fill-first for populated vs zero-confirm for empty.
       const allEntries = getUnifiedEntries(payload);
       const scopedEntries = page.activeScheduleKey
         ? filterEntriesForSchedule(allEntries, page.activeScheduleKey)
@@ -2479,7 +2869,6 @@ const CONTENT_SCRIPT_JS = `(() => {
         (page.activeScheduleKey && nonZeroEntries.length === 0);
 
       if (forceEmpty) {
-        // Active-empty schedule: NEVER click Edit or + Add Another.
         await zeroFillBlankNumericInputs();
         await sleep(300);
         const confirmBtn = findActionButtonByLabel('confirm', '_save');
@@ -2499,9 +2888,14 @@ const CONTENT_SCRIPT_JS = `(() => {
         return { ok: true, message: currentStatusText, queueState: readQueueState() };
       }
 
-      // Populated schedule: expand accordions, target gates, write strictly scoped entries.
-      await fillActivePage(false, payload);
-      const saveBtn = findActionButtonByLabel('save', '_save');
+      // Populated schedule: expand accordions -> fill-first -> gate -> child save/return -> parent <Schedule>_save.
+      const fillResult = await fillActivePage(false, payload);
+      if (fillResult && fillResult.navigatedToChild) {
+        // Defer parent <Schedule>_save until child sub-form finishes and returns to parent route.
+        scheduleAutoResume();
+        return { ok: true, message: currentStatusText, queueState: readQueueState() };
+      }
+      const saveBtn = findSaveButtonForSchedule(page.activeScheduleKey);
       if (saveBtn) {
         logEvent('schedule_save_clicked', { id: saveBtn.id || '', schedule: page.activeScheduleKey });
         saveBtn.click();
@@ -2644,8 +3038,7 @@ const CONTENT_SCRIPT_JS = `(() => {
         updateHud();
         return;
       }
-      q.isRunning = true;
-      writeQueueState(q);
+      resetQueueForNewRun(loaded.checksum, true);
       currentStatusText = 'Running Auto-Pilot v${EXTENSION_VERSION}...';
       updateHud();
       await runAutoPilotStep(loaded);
@@ -2732,6 +3125,7 @@ const CONTENT_SCRIPT_JS = `(() => {
         return;
       }
       activePayload = v.payload;
+      syncQueueChecksumIfChanged(v.payload.checksum);
       await saveVerifiedWrapper(v.rawJson, 'postmessage');
       currentStatusText = 'Synced ' + v.payload.profileName + ' (' + v.payload.itrForm + ').';
       updateHud();
@@ -2775,6 +3169,7 @@ const CONTENT_SCRIPT_JS = `(() => {
           return false;
         }
         activePayload = v.payload;
+        syncQueueChecksumIfChanged(v.payload.checksum);
         saveVerifiedWrapper(v.rawJson, 'sync-tab');
         currentStatusText = 'Synced ' + v.payload.profileName + ' (' + v.payload.itrForm + ').';
         updateHud();
@@ -2785,13 +3180,16 @@ const CONTENT_SCRIPT_JS = `(() => {
 
       if (message.type === 'TAX_CALC_V5_START_AUTOPILOT') {
         const incoming = message.rawJson || message.payload;
-        const q = readQueueState();
-        q.isRunning = true;
-        q.attemptedCardKeys = [];
-        writeQueueState(q);
         createHud();
         ensurePayloadLoaded(incoming)
-          .then((loaded) => runAutoPilotStep(loaded || incoming))
+          .then((loaded) => {
+            const p = loaded || null;
+            const q = readQueueState();
+            if (!q.isRunning || (p && p.checksum && q.lastPayloadChecksum !== p.checksum)) {
+              resetQueueForNewRun(p && p.checksum ? p.checksum : null, true);
+            }
+            return runAutoPilotStep(loaded || incoming);
+          })
           .then((res) => sendResponse(res));
         return true;
       }
@@ -2856,6 +3254,7 @@ const CONTENT_SCRIPT_JS = `(() => {
         return;
       }
       activePayload = v.payload;
+      syncQueueChecksumIfChanged(v.payload.checksum);
       currentStatusText = 'Synced ' + v.payload.profileName + ' (' + v.payload.itrForm + ').';
       logEvent('storage_change_synced', { profile: v.payload.profileName, itrForm: v.payload.itrForm });
       updateHud();
@@ -2878,14 +3277,16 @@ const CONTENT_SCRIPT_JS = `(() => {
   }
 
   loadTrace();
-  Promise.all([ensurePayloadLoaded(), hydrateQueueStateFromStorage()]).then((results) => {
-    createHud();
-    attachSpaObservers();
-    const q = results[1] || readQueueState();
-    if (q.isRunning) {
-      scheduleAutoResume();
-    }
-  });
+  hydrateQueueStateFromStorage()
+    .then(() => ensurePayloadLoaded())
+    .then(() => {
+      createHud();
+      attachSpaObservers();
+      const q = readQueueState();
+      if (q.isRunning) {
+        scheduleAutoResume();
+      }
+    });
 })();`;
 
 const README_INSTALL_TXT = `TAX CALC. ITD AUTO-PILOT (MV3) — VERSION ${EXTENSION_VERSION}
