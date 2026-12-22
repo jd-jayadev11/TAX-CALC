@@ -24,7 +24,7 @@ import {
   buildExtensionPackageFiles,
   EXTENSION_VERSION,
 } from '../extension/extensionPackager';
-import { getScheduleEntry, getSchemaForForm } from '../extension/itdSchemaRegistry';
+import { getScheduleEntry, getSchemaForForm, isReadonlyFormulaKey } from '../extension/itdSchemaRegistry';
 
 describe('Stage 5: Official ITD Prefill-JSON Merger & 25-Rule Pre-Validator', () => {
   it('preserves PersonalInfo, BankAccountDtls, Employer TANs, and Challan 280 while surgically merging schedules', () => {
@@ -1522,7 +1522,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     // 1. Populated schedule with ZERO matched fields MUST NOT be saved.
     {
       const pl = makeSignedPayload('ITR-3', [
-        { scheduleKey: 'PARTA_PL', fieldId: 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt', label: '44ADA Gross Receipts', value: 2400000, fieldType: 'currency', sectionHint: 'PARTA_PL' },
+        { scheduleKey: 'PARTA_PL', fieldId: 'PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA', label: '44ADA Gross Receipts (Bank / Digital)', value: 2400000, fieldType: 'currency', sectionHint: 'PARTA_PL' },
       ]);
       const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/parta_pl');
       const unrelatedInput = makeEl('input', { id: 'unrelated_box', name: 'unrelated_box', placeholder: 'Enter note' });
@@ -1554,11 +1554,11 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     // 2. Partially matched populated schedule MUST NOT be saved or reported successful.
     {
       const pl = makeSignedPayload('ITR-3', [
-        { scheduleKey: 'PARTA_PL', fieldId: 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt', label: '44ADA Gross Receipts', value: 2400000, fieldType: 'currency' },
-        { scheduleKey: 'PARTA_PL', fieldId: 'PARTA_PL.PersumptiveInc44ADA.PersumptiveInc44ADA', label: '44ADA Presumptive Income', value: 1200000, fieldType: 'currency' },
+        { scheduleKey: 'PARTA_PL', fieldId: 'PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA', label: '44ADA Gross Receipts (Bank / Digital)', value: 2400000, fieldType: 'currency' },
+        { scheduleKey: 'PARTA_PL', fieldId: 'PARTA_PL.PersumptiveInc44ADA.TotPersumptiveInc44ADA', label: '44ADA Presumptive Income', value: 1200000, fieldType: 'currency' },
       ]);
       const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/parta_pl');
-      h.body.appendChild(makeEl('input', { id: 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt' }));
+      h.body.appendChild(makeEl('input', { id: 'PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA' }));
       const saveBtn = makeEl('button', { id: 'PARTA_PL_save', text: 'Save' });
       h.body.appendChild(saveBtn);
       h.api.resetQueueForNewRun(String(pl.checksum), true);
@@ -2597,7 +2597,28 @@ describe('Stage 5: Auto-Pilot V5.1.0 Multi-Stage Gates, Optional Schedules & Dat
     }
   });
 
-  it('emits parentGateDomId/addGateDomId, avoids duplicate ITR-4 GrsTrnOverBank44ADA, and signs all 4 DEMO_PERSONAS cleanly', () => {
+  it('enforces AY 2026-27 44ADA/44AD read-only vs editable rules and emits exact ITR-3/ITR-4 paths across all DEMO_PERSONAS', () => {
+    // Registry read-only vs editable checks
+    assert.equal(isReadonlyFormulaKey('ITR-3', 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt'), true);
+    assert.equal(isReadonlyFormulaKey('ITR-3', 'PARTA_PL.PersumptiveInc44ADA.TotPersumptiveInc44ADA'), false);
+    assert.equal(isReadonlyFormulaKey('ITR-3', 'PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA'), false);
+    assert.equal(isReadonlyFormulaKey('ITR-3', 'PARTA_PL.PersumptiveInc44AD.GrsTotalTrnOver'), true);
+    assert.equal(isReadonlyFormulaKey('ITR-3', 'PARTA_PL.PersumptiveInc44AD.TotPersumptiveInc44AD'), true);
+    assert.equal(isReadonlyFormulaKey('ITR-3', 'PARTA_PL.PersumptiveInc44AD.PersumptiveInc44AD6Per'), false);
+    assert.equal(isReadonlyFormulaKey('ITR-3', 'PARTA_PL.PersumptiveInc44AD.PersumptiveInc44AD8Per'), false);
+    assert.equal(isReadonlyFormulaKey('ITR-4', 'PersumptiveInc44ADA.GrsReceipt'), true);
+    assert.equal(isReadonlyFormulaKey('ITR-4', 'PersumptiveInc44ADA.TotPersumptiveInc44ADA'), false);
+    assert.equal(isReadonlyFormulaKey('ITR-4', 'PersumptiveInc44AD.GrsTotalTrnOver'), true);
+    assert.equal(isReadonlyFormulaKey('ITR-4', 'PersumptiveInc44AD.TotPersumptiveInc44AD'), true);
+    assert.equal(isReadonlyFormulaKey('ITR-4', 'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsReceipt'), true);
+    assert.equal(isReadonlyFormulaKey('ITR-4', 'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.TotPersumptiveInc44ADA'), false);
+
+    const itr3Pl = getScheduleEntry('ITR-3', 'profitLoss')!;
+    assert.ok(itr3Pl.readonlyFormulaKeys.includes('PARTA_PL.PersumptiveInc44ADA.GrsReceipt'));
+    assert.ok(!itr3Pl.readonlyFormulaKeys.includes('PARTA_PL.PersumptiveInc44ADA.TotPersumptiveInc44ADA'));
+    assert.ok(itr3Pl.editableKeys.includes('PARTA_PL.PersumptiveInc44AD.PersumptiveInc44AD6Per'));
+    assert.ok(itr3Pl.editableKeys.includes('PARTA_PL.PersumptiveInc44AD.PersumptiveInc44AD8Per'));
+
     for (const persona of DEMO_PERSONAS) {
       const result = calculateTaxes(persona.state);
       const payload = buildSignedAutofillPayload(persona.state, result, persona.label);
@@ -2606,23 +2627,47 @@ describe('Stage 5: Auto-Pilot V5.1.0 Multi-Stage Gates, Optional Schedules & Dat
 
       if (persona.id === 'consultant-44ada-24') {
         const ids = (payload.entries ?? []).map((e) => e.fieldId);
-        assert.ok(ids.includes('Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsReceipt'));
-        assert.ok(ids.includes('Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.PersumptiveInc44ADA'));
-        assert.equal(ids.some((id) => id.includes('GrsTrnOverBank44ADA')), false);
+        const bankIdx = ids.indexOf('Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTrnOverBank44ADA');
+        const totIdx = ids.indexOf('Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.TotPersumptiveInc44ADA');
+        assert.ok(bankIdx >= 0, 'ITR-4 missing GrsTrnOverBank44ADA');
+        assert.ok(totIdx > bankIdx, 'ITR-4 must emit TotPersumptiveInc44ADA after GrsTrnOverBank44ADA');
+        assert.equal(ids.some((id) => id.endsWith('PersumptiveInc44ADA.GrsReceipt')), false);
       }
 
       if (persona.id === 'freelancer-fno-45') {
-        const adaEntry = (payload.entries ?? []).find((e) => e.fieldId === 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt');
-        assert.ok(adaEntry);
-        assert.equal(adaEntry.parentGateDomId, 'PARTA_PL.PARTA_PL_Gr293_edit');
-        assert.equal(adaEntry.addGateDomId, 'PARTA_PL.NatOfBus44ADA_add_lbl');
+        const entries = payload.entries ?? [];
+        const ids = entries.map((e) => e.fieldId);
+        const bankIdx = ids.indexOf('PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA');
+        const totIdx = ids.indexOf('PARTA_PL.PersumptiveInc44ADA.TotPersumptiveInc44ADA');
+        assert.ok(bankIdx >= 0, 'ITR-3 missing PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA');
+        assert.ok(totIdx > bankIdx, 'ITR-3 must emit TotPersumptiveInc44ADA after GrsTrnOverBank44ADA');
+        assert.equal(entries[bankIdx].parentGateDomId, 'PARTA_PL.PARTA_PL_Gr293_edit');
+        assert.equal(entries[bankIdx].addGateDomId, undefined);
+        assert.equal(entries[totIdx].parentGateDomId, 'PARTA_PL.PARTA_PL_Gr293_edit');
+        assert.equal(entries[totIdx].addGateDomId, undefined);
+        assert.equal(ids.includes('PARTA_PL.PersumptiveInc44ADA.GrsReceipt'), false);
+        assert.equal(ids.includes('PARTA_PL.PersumptiveInc44ADA.PersumptiveInc44ADA'), false);
       }
     }
 
-    // Old-regime ITR-3 with 80C/80D/80G/FA/AL/TCS
+    // ITR-4 44AD 6%/8% split emission check
+    const itr4AdState = createEmptyTaxState();
+    itr4AdState.business.digitalReceipts44AD = 10_00_000;
+    itr4AdState.business.cashReceipts44AD = 5_00_000;
+    const itr4AdPayload = buildSignedAutofillPayload(itr4AdState, calculateTaxes(itr4AdState), 'ITR4_44AD');
+    const itr4AdMap = new Map((itr4AdPayload.entries ?? []).map((e) => [e.fieldId, e]));
+    assert.equal(itr4AdMap.get('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverBank')?.value, 10_00_000);
+    assert.equal(itr4AdMap.get('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.PersumptiveInc44AD6Per')?.value, 60_000);
+    assert.equal(itr4AdMap.get('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTotalTrnOverInCash')?.value, 5_00_000);
+    assert.equal(itr4AdMap.get('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.PersumptiveInc44AD8Per')?.value, 40_000);
+    assert.equal(itr4AdMap.has('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.TotPersumptiveInc44AD'), false);
+
+    // Old-regime ITR-3 with 44AD + 44ADA + 80C/80D/80G/FA/AL/TCS
     const full = createEmptyTaxState();
     full.business.grossReceipts44ADA = 45_00_000;
     full.business.profitPercent44ADA = 50;
+    full.business.digitalReceipts44AD = 10_00_000;
+    full.business.cashReceipts44AD = 5_00_000;
     full.business.fnoNetPnl = -50_000;
     full.deductions.sec123_80C = 1_50_000;
     full.deductions.healthSelfFamily = 25_000;
@@ -2670,6 +2715,12 @@ describe('Stage 5: Auto-Pilot V5.1.0 Multi-Stage Gates, Optional Schedules & Dat
     const fullPayload = buildSignedAutofillPayload(full, fullResForcedOld, 'FULL_ITR3');
     assert.equal(verifySignedPayload(fullPayload).ok, true);
     const entryMap = new Map((fullPayload.entries ?? []).map((e) => [e.fieldId, e]));
+    assert.equal(entryMap.get('PARTA_PL.PersumptiveInc44AD.GrsTrnOverBank')?.value, 10_00_000);
+    assert.equal(entryMap.get('PARTA_PL.PersumptiveInc44AD.GrsTrnOverBank')?.parentGateDomId, 'PARTA_PL.PARTA_PL_Gr269_edit');
+    assert.equal(entryMap.get('PARTA_PL.PersumptiveInc44AD.PersumptiveInc44AD6Per')?.value, 60_000);
+    assert.equal(entryMap.get('PARTA_PL.PersumptiveInc44AD.GrsTotalTrnOverInCash')?.value, 5_00_000);
+    assert.equal(entryMap.get('PARTA_PL.PersumptiveInc44AD.PersumptiveInc44AD8Per')?.value, 40_000);
+    assert.equal(entryMap.has('PARTA_PL.PersumptiveInc44AD.TotPersumptiveInc44AD'), false);
     assert.equal(entryMap.get('Schedule80C.Schedule80CDtls.0.Amount')?.addGateDomId, 'Schedule80C.Schedule80CDtls_add_lbl');
     assert.equal(
       entryMap.get('Schedule80D.Sec80DSelfFamSrCtznHealth.Sec80DSelfFamHIDtls.PrevHlthChckUpSlfFam')?.value,
@@ -2860,20 +2911,27 @@ describe('Stage 5: Auto-Pilot V5.1.0 Multi-Stage Gates, Optional Schedules & Dat
         if (stage === 0) {
           stage = 1;
           body.appendChild(
-            makeEl('label', {
-              id: 'PARTA_PL.NatOfBus44ADA_add_lbl',
-              text: 'Add',
-              onClick: () => {
-                if (stage === 1) {
-                  stage = 2;
-                  body.appendChild(
-                    makeEl('input', {
-                      id: 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt',
-                      name: 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt',
-                    }),
-                  );
-                }
-              },
+            makeEl('input', {
+              id: 'PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA',
+              name: 'PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA',
+            }),
+          );
+          body.appendChild(
+            makeEl('input', {
+              id: 'PARTA_PL.PersumptiveInc44ADA.TotPersumptiveInc44ADA',
+              name: 'PARTA_PL.PersumptiveInc44ADA.TotPersumptiveInc44ADA',
+            }),
+          );
+          body.appendChild(
+            makeEl('input', {
+              id: 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt',
+              name: 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt',
+            }),
+          );
+          body.appendChild(
+            makeEl('input', {
+              id: 'PARTA_PL.PersumptiveInc44AD.TotPersumptiveInc44AD',
+              name: 'PARTA_PL.PersumptiveInc44AD.TotPersumptiveInc44AD',
             }),
           );
         }
@@ -2893,14 +2951,22 @@ describe('Stage 5: Auto-Pilot V5.1.0 Multi-Stage Gates, Optional Schedules & Dat
       activeScheduleCount: 1,
       entries: [
         {
-          fieldId: 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt',
-          label: 'PARTA_PL 44ADA Gross Receipts',
+          fieldId: 'PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA',
+          label: 'PARTA_PL 44ADA Gross Receipts (Bank / Digital)',
           value: 4500000,
           fieldType: 'currency' as const,
           sectionHint: 'PARTA_PL',
           scheduleKey: 'profitLoss' as const,
           parentGateDomId: 'PARTA_PL.PARTA_PL_Gr293_edit',
-          addGateDomId: 'PARTA_PL.NatOfBus44ADA_add_lbl',
+        },
+        {
+          fieldId: 'PARTA_PL.PersumptiveInc44ADA.TotPersumptiveInc44ADA',
+          label: 'PARTA_PL 44ADA Presumptive Income',
+          value: 2250000,
+          fieldType: 'currency' as const,
+          sectionHint: 'PARTA_PL',
+          scheduleKey: 'profitLoss' as const,
+          parentGateDomId: 'PARTA_PL.PARTA_PL_Gr293_edit',
         },
       ],
       scheduleDirectives: [
@@ -2910,7 +2976,7 @@ describe('Stage 5: Auto-Pilot V5.1.0 Multi-Stage Gates, Optional Schedules & Dat
           angularRoute: 'parta_pl',
           mode: 'populated' as const,
           confirmRequired: true,
-          addGateDomIds: ['PARTA_PL.PARTA_PL_Gr293_edit', 'PARTA_PL.NatOfBus44ADA_add_lbl'],
+          addGateDomIds: ['PARTA_PL.PARTA_PL_Gr293_edit'],
         },
       ],
       schedules: buildSignedAutofillPayload(createEmptyTaxState(), calculateTaxes(createEmptyTaxState()), 'T').schedules,
@@ -2951,10 +3017,10 @@ describe('Stage 5: Auto-Pilot V5.1.0 Multi-Stage Gates, Optional Schedules & Dat
 
     const instrumentedContentJs = contentJs.replace(
       /\n\s*loadTrace\(\);[\s\S]*\}\)\(\);?\s*$/,
-      '\n  return { fillActivePage, isActiveEmptyScheduleKey, findSaveButtonResolution };\n})();',
+      '\n  return { fillActivePage, isReadonlyFormulaField, isActiveEmptyScheduleKey, findSaveButtonResolution };\n})();',
     );
     assert.ok(
-      instrumentedContentJs.includes('return { fillActivePage, isActiveEmptyScheduleKey, findSaveButtonResolution };'),
+      instrumentedContentJs.includes('return { fillActivePage, isReadonlyFormulaField, isActiveEmptyScheduleKey, findSaveButtonResolution };'),
       'Failed instrumenting contentScript.js startup block',
     );
 
@@ -2979,16 +3045,22 @@ describe('Stage 5: Auto-Pilot V5.1.0 Multi-Stage Gates, Optional Schedules & Dat
       class { observe() {} disconnect() {} },
     ) as {
       fillActivePage: (dryRun: boolean, overridePayload: unknown) => Promise<{ readbackVerifiedCount: number; wroteCount: number; status: string }>;
+      isReadonlyFormulaField: (el: unknown) => boolean;
       isActiveEmptyScheduleKey: (k: string) => boolean;
       findSaveButtonResolution: (k: string | null) => { btn: unknown };
     };
 
     const fillRes = await api.fillActivePage(false, signed);
-    assert.deepEqual(clickedIds, ['PARTA_PL.PARTA_PL_Gr293_edit', 'PARTA_PL.NatOfBus44ADA_add_lbl']);
-    assert.equal(fillRes.wroteCount, 1);
-    assert.equal(fillRes.readbackVerifiedCount, 1);
+    assert.deepEqual(clickedIds, ['PARTA_PL.PARTA_PL_Gr293_edit']);
+    assert.equal(fillRes.wroteCount, 2);
+    assert.equal(fillRes.readbackVerifiedCount, 2);
     assert.equal(fillRes.status, 'verified');
-    assert.equal(body.querySelector('#PARTA_PL.PersumptiveInc44ADA.GrsReceipt')?.value, '4500000');
+    assert.equal(body.querySelector('#PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA')?.value, '4500000');
+    assert.equal(body.querySelector('#PARTA_PL.PersumptiveInc44ADA.TotPersumptiveInc44ADA')?.value, '2250000');
+    assert.equal(api.isReadonlyFormulaField(body.querySelector('#PARTA_PL.PersumptiveInc44ADA.GrsReceipt')), true);
+    assert.equal(api.isReadonlyFormulaField(body.querySelector('#PARTA_PL.PersumptiveInc44AD.TotPersumptiveInc44AD')), true);
+    assert.equal(api.isReadonlyFormulaField(body.querySelector('#PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA')), false);
+    assert.equal(api.isReadonlyFormulaField(body.querySelector('#PARTA_PL.PersumptiveInc44ADA.TotPersumptiveInc44ADA')), false);
     assert.equal(api.isActiveEmptyScheduleKey('ScheduleEI'), true);
     assert.equal(api.isActiveEmptyScheduleKey('ScheduleFSI'), true);
     assert.equal(api.isActiveEmptyScheduleKey('ScheduleTR'), true);

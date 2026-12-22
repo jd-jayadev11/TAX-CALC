@@ -1010,8 +1010,8 @@ export function buildSignedAutofillPayload(
       const itr4Gate44AD = 'Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD_add_lbl';
       if (grossReceipts44ADA > 0) {
         pushEntry(
-          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsReceipt',
-          '44ADA Gross Receipts',
+          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTrnOverBank44ADA',
+          '44ADA Gross Receipts (Bank / Digital)',
           grossReceipts44ADA,
           'currency',
           'P44ADAObject',
@@ -1021,7 +1021,7 @@ export function buildSignedAutofillPayload(
       }
       if (deemedProfit44ADA > 0) {
         pushEntry(
-          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.PersumptiveInc44ADA',
+          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.TotPersumptiveInc44ADA',
           '44ADA Presumptive Income',
           deemedProfit44ADA,
           'currency',
@@ -1040,12 +1040,30 @@ export function buildSignedAutofillPayload(
           'businessBP',
           itr4Gate44AD,
         );
+        pushEntry(
+          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.PersumptiveInc44AD6Per',
+          '44AD Presumptive Income (6% Digital)',
+          Math.round(digitalTurnover44AD * 0.06),
+          'currency',
+          'P44ADObject',
+          'businessBP',
+          itr4Gate44AD,
+        );
       }
       if (cashTurnover44AD > 0) {
         pushEntry(
-          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverAnyOthMode',
-          '44AD Cash / Other Turnover',
+          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTotalTrnOverInCash',
+          '44AD Cash Turnover',
           cashTurnover44AD,
+          'currency',
+          'P44ADObject',
+          'businessBP',
+          itr4Gate44AD,
+        );
+        pushEntry(
+          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.PersumptiveInc44AD8Per',
+          '44AD Presumptive Income (8% Cash)',
+          Math.round(cashTurnover44AD * 0.08),
           'currency',
           'P44ADObject',
           'businessBP',
@@ -1120,25 +1138,25 @@ export function buildSignedAutofillPayload(
     if (formCode === 'ITR-3' && businessActive) {
       if (grossReceipts44ADA > 0) {
         pushEntry(
-          'PARTA_PL.PersumptiveInc44ADA.GrsReceipt',
-          'PARTA_PL 44ADA Gross Receipts',
+          'PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA',
+          'PARTA_PL 44ADA Gross Receipts (Bank / Digital)',
           grossReceipts44ADA,
           'currency',
           'PARTA_PL',
           'profitLoss',
-          'PARTA_PL.NatOfBus44ADA_add_lbl',
+          undefined,
           'PARTA_PL.PARTA_PL_Gr293_edit',
         );
       }
       if (deemedProfit44ADA > 0) {
         pushEntry(
-          'PARTA_PL.PersumptiveInc44ADA.PersumptiveInc44ADA',
+          'PARTA_PL.PersumptiveInc44ADA.TotPersumptiveInc44ADA',
           'PARTA_PL 44ADA Presumptive Income',
           deemedProfit44ADA,
           'currency',
           'PARTA_PL',
           'profitLoss',
-          'PARTA_PL.NatOfBus44ADA_add_lbl',
+          undefined,
           'PARTA_PL.PARTA_PL_Gr293_edit',
         );
       }
@@ -1150,19 +1168,39 @@ export function buildSignedAutofillPayload(
           'currency',
           'PARTA_PL',
           'profitLoss',
-          'PARTA_PL.NatOfBus44AD_add_lbl',
+          undefined,
+          'PARTA_PL.PARTA_PL_Gr269_edit',
+        );
+        pushEntry(
+          'PARTA_PL.PersumptiveInc44AD.PersumptiveInc44AD6Per',
+          'PARTA_PL 44AD Presumptive Income (6% Digital)',
+          Math.round(digitalTurnover44AD * 0.06),
+          'currency',
+          'PARTA_PL',
+          'profitLoss',
+          undefined,
           'PARTA_PL.PARTA_PL_Gr269_edit',
         );
       }
       if (cashTurnover44AD > 0) {
         pushEntry(
-          'PARTA_PL.PersumptiveInc44AD.GrsTrnOverAnyOthMode',
-          'PARTA_PL 44AD Cash / Other Turnover',
+          'PARTA_PL.PersumptiveInc44AD.GrsTotalTrnOverInCash',
+          'PARTA_PL 44AD Cash Turnover',
           cashTurnover44AD,
           'currency',
           'PARTA_PL',
           'profitLoss',
-          'PARTA_PL.NatOfBus44AD_add_lbl',
+          undefined,
+          'PARTA_PL.PARTA_PL_Gr269_edit',
+        );
+        pushEntry(
+          'PARTA_PL.PersumptiveInc44AD.PersumptiveInc44AD8Per',
+          'PARTA_PL 44AD Presumptive Income (8% Cash)',
+          Math.round(cashTurnover44AD * 0.08),
+          'currency',
+          'PARTA_PL',
+          'profitLoss',
+          undefined,
           'PARTA_PL.PARTA_PL_Gr269_edit',
         );
       }
