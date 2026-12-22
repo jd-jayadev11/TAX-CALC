@@ -282,6 +282,18 @@ export interface SourceComparisonSnapshot {
   stcg111A: number;
   ltcg112A: number;
   tdsTotal: number;
+  deductorTan?: string;
+  assessmentYear?: string;
+  otherLtcg112?: number;
+  debtAndOtherStcg?: number;
+  stcl?: number;
+  ltcl?: number;
+  fnoNetPnl?: number;
+  intradayNetPnl?: number;
+  sec10Exempt?: number;
+  parsedTradeCount?: number;
+  skippedRowsCount?: number;
+  caNotes?: string[];
 }
 
 export interface ReconciliationSources {

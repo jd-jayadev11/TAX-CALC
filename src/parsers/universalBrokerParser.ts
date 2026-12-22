@@ -147,6 +147,11 @@ export type UniversalBrokerParseOutcome =
       unrecognized: UnrecognizedSheetData;
     }
   | {
+      status: 'needs-password';
+      incorrectPassword: boolean;
+      fileName: string;
+    }
+  | {
       status: 'error';
       message: string;
     };
@@ -360,11 +365,12 @@ export function detectBrokerSignature(
   }
   const corpus = textCorpus.toLowerCase();
 
-  // 1. CAMS / KFintech Consolidated MF Capital Gains
+  // 1. CAMS / KFintech / Kuvera Consolidated MF Capital Gains
   if (
     corpus.includes('cams') ||
     corpus.includes('kfintech') ||
     corpus.includes('karvy') ||
+    corpus.includes('kuvera') ||
     (corpus.includes('folio') && corpus.includes('scheme') && (corpus.includes('redemption') || corpus.includes('capital gain') || corpus.includes('grandfather') || corpus.includes('31-jan-2018') || corpus.includes('fmv')))
   ) {
     return 'cams-kfintech';
@@ -381,29 +387,58 @@ export function detectBrokerSignature(
     return 'groww';
   }
 
-  // 3. Upstox / AngelOne / ICICI Direct
+  // 3. Explicit Zerodha Console / Coin by Zerodha (check before generic 'scrip name' fallback)
+  if (
+    corpus.includes('zerodha') ||
+    corpus.includes('coin by zerodha') ||
+    corpus.includes('console')
+  ) {
+    return 'zerodha';
+  }
+
+  // 4. Upstox / AngelOne / ICICI Direct / Dhan / HDFC Sky / Kotak / Motilal Oswal / 5paisa / INDmoney
   if (
     corpus.includes('upstox') ||
     corpus.includes('angelone') ||
     corpus.includes('angel one') ||
     corpus.includes('icici direct') ||
     corpus.includes('icicidirect') ||
+    corpus.includes('dhan') ||
+    corpus.includes('indmoney') ||
+    corpus.includes('hdfc sky') ||
+    corpus.includes('hdfc securities') ||
+    corpus.includes('kotak securities') ||
+    corpus.includes('kotak neo') ||
+    corpus.includes('motilal oswal') ||
+    corpus.includes('5paisa') ||
     (corpus.includes('scrip name') && (corpus.includes('short term') || corpus.includes('long term') || corpus.includes('speculative') || corpus.includes('realized')))
   ) {
     return 'upstox-angel-icici';
   }
 
-  // 4. Zerodha Console
+  // 5. Generic Zerodha sheet-name heuristic
   if (
-    corpus.includes('zerodha') ||
-    corpus.includes('console') ||
-    (sheetNamesLower.some((n) => n === 'equity' || n === 'f&o' || n === 'dividends') &&
-      (corpus.includes('entry date') || corpus.includes('exit date') || corpus.includes('taxable profit') || corpus.includes('realized p&l')))
+    sheetNamesLower.some((n) => n === 'equity' || n === 'f&o' || n === 'dividends' || n === 'mutual funds') &&
+    (corpus.includes('entry date') || corpus.includes('exit date') || corpus.includes('taxable profit') || corpus.includes('realized p&l'))
   ) {
     return 'zerodha';
   }
 
   return 'unknown';
+}
+
+function resolveMultiBrokerDisplayName(workbook: XLSXTypes.WorkBook, fileName: string): string {
+  const sample = `${fileName} ${workbook.SheetNames.join(' ')}`.toLowerCase();
+  if (sample.includes('dhan')) return 'Dhan Tax P&L';
+  if (sample.includes('indmoney')) return 'INDmoney Capital Gains';
+  if (sample.includes('hdfc')) return 'HDFC Securities / Sky Tax P&L';
+  if (sample.includes('kotak')) return 'Kotak Securities / Neo Tax P&L';
+  if (sample.includes('motilal')) return 'Motilal Oswal Tax P&L';
+  if (sample.includes('5paisa')) return '5paisa Tax P&L';
+  if (sample.includes('upstox')) return 'Upstox Tax P&L';
+  if (sample.includes('angel')) return 'AngelOne Tax P&L';
+  if (sample.includes('icici')) return 'ICICI Direct Tax P&L';
+  return 'Upstox / AngelOne / ICICI Direct Tax P&L';
 }
 
 function buildBrokerPreview(params: {
@@ -427,6 +462,9 @@ function buildBrokerPreview(params: {
   qLtcg112A: FivePeriodTuple;
   qOtherCg: FivePeriodTuple;
   qDividends: FivePeriodTuple;
+  parsedTradeCount?: number;
+  skippedRowsCount?: number;
+  caNotes?: string[];
   notes: string[];
 }): ParsedImportPreview {
   const rows: ExtractedFieldRow[] = [];
@@ -592,6 +630,21 @@ function buildBrokerPreview(params: {
       'SEC 44AB SCRUTINY NOTICE: F&O net loss declared. Maintain books & verify if Sec 44AB(e) audit applies.';
   }
 
+  const autoCaNotes: string[] = [...(params.caNotes ?? [])];
+  if (params.parsedTradeCount !== undefined && params.parsedTradeCount > 0) {
+    autoCaNotes.unshift(
+      `${params.detectedBroker}: parsed ${params.parsedTradeCount} trade/redemption row(s)${params.skippedRowsCount ? `, skipped ${params.skippedRowsCount} blank/zero row(s)` : ''}.`,
+    );
+  }
+  if (params.stcl > 0 || params.ltcl > 0) {
+    autoCaNotes.push(
+      `Separated realized capital losses: STCL ₹${Math.round(params.stcl).toLocaleString('en-IN')}, LTCL ₹${Math.round(params.ltcl).toLocaleString('en-IN')}.`,
+    );
+  }
+  if (auditWarning) {
+    autoCaNotes.push(auditWarning);
+  }
+
   return {
     source: 'universal-broker',
     fileName: params.fileName,
@@ -599,6 +652,9 @@ function buildBrokerPreview(params: {
     detectedBroker: params.detectedBroker,
     fileHash: params.fileHash,
     containsMutualFunds: params.containsMutualFunds,
+    parsedTradeCount: params.parsedTradeCount,
+    skippedRowsCount: params.skippedRowsCount,
+    caNotes: autoCaNotes.length > 0 ? autoCaNotes : undefined,
     rows,
     quarterlyMatrixPatch: {
       stcg111A: params.qStcg111A,
@@ -625,18 +681,23 @@ function parseCamsOrKfintechWorkbook(
   let stcl = 0;
   let ltcl = 0;
   let grandfatheredCount = 0;
+  let parsedTradeCount = 0;
+  let skippedRowsCount = 0;
 
   const qStcg111A: FivePeriodTuple = [0, 0, 0, 0, 0];
   const qLtcg112A: FivePeriodTuple = [0, 0, 0, 0, 0];
   const qOtherCg: FivePeriodTuple = [0, 0, 0, 0, 0];
   const qDividends: FivePeriodTuple = [0, 0, 0, 0, 0];
 
+  const isKuvera = fileName.toLowerCase().includes('kuvera');
   const isKfintech =
     fileName.toLowerCase().includes('kfin') ||
     workbook.SheetNames.some((s) => s.toLowerCase().includes('kfin'));
-  const brokerLabel = isKfintech
-    ? 'KFintech Consolidated MF CG'
-    : 'CAMS / KFintech Consolidated MF CG';
+  const brokerLabel = isKuvera
+    ? 'Kuvera MF Capital Gains'
+    : isKfintech
+      ? 'KFintech Consolidated MF CG'
+      : 'CAMS / KFintech Consolidated MF CG';
 
   for (const sheetName of workbook.SheetNames) {
     const sheet = workbook.Sheets[sheetName];
@@ -705,7 +766,11 @@ function parseCamsOrKfintechWorkbook(
         explicitStcg !== 0 || explicitLtcg !== 0
           ? explicitStcg + explicitLtcg
           : genericGain;
-      if (rawGain === 0) continue;
+      if (rawGain === 0) {
+        skippedRowsCount += 1;
+        continue;
+      }
+      parsedTradeCount += 1;
 
       const bucket = classifyMutualFundScheme({
         schemeName,
@@ -790,6 +855,12 @@ function parseCamsOrKfintechWorkbook(
     qLtcg112A,
     qOtherCg,
     qDividends,
+    parsedTradeCount,
+    skippedRowsCount,
+    caNotes:
+      grandfatheredCount > 0
+        ? [`Jan 31, 2018 FMV grandfathering applied to ${grandfatheredCount} pre-2018 equity MF redemption(s).`]
+        : undefined,
     notes,
   });
 }
@@ -813,6 +884,8 @@ function parseGrowwOrMultiBrokerWorkbook(
   let grossDividends = 0;
   let dividendTds = 0;
   let containsMutualFunds = false;
+  let parsedTradeCount = 0;
+  let skippedRowsCount = 0;
 
   const qStcg111A: FivePeriodTuple = [0, 0, 0, 0, 0];
   const qLtcg112A: FivePeriodTuple = [0, 0, 0, 0, 0];
@@ -822,7 +895,9 @@ function parseGrowwOrMultiBrokerWorkbook(
   const brokerLabel =
     brokerId === 'groww'
       ? 'Groww Tax P&L / Capital Gains'
-      : 'Upstox / AngelOne / ICICI Direct Tax P&L';
+      : resolveMultiBrokerDisplayName(workbook, fileName);
+
+  let chargesTableRead = false;
 
   for (const sheetName of workbook.SheetNames) {
     const lowerSheet = sheetName.toLowerCase();
@@ -831,21 +906,29 @@ function parseGrowwOrMultiBrokerWorkbook(
     const matrix = sheetToMatrix(sheet);
     if (matrix.length === 0) continue;
 
-    // Charges rows scan
-    for (const row of matrix) {
-      const lbl = String(row[0] ?? row[1] ?? '').toLowerCase().trim();
-      if (/^(brokerage|stt|exchange\s*txn|stamp\s*duty|sebi|gst|clearing|total\s*charges)/i.test(lbl)) {
-        const val = row.slice(1).map(toNumber).find((n) => n !== 0) ?? 0;
-        if (val !== 0 && !lbl.startsWith('total charges')) {
-          fnoCharges += Math.abs(Math.round(val));
-        }
-      }
-    }
-
     const isFnoSheet = /f&o|fno|future|option|derivative/i.test(lowerSheet);
     const isMfSheet = /mutual|mf|scheme/i.test(lowerSheet);
     const isDivSheet = /dividend/i.test(lowerSheet);
+    const isChargesOnlySheet = /\b(charge|expense|summary|ledger)\b/i.test(lowerSheet) && !isMfSheet && !isDivSheet;
     if (isMfSheet) containsMutualFunds = true;
+
+    // Charges rows scan — restrict to F&O or dedicated charges sheets to avoid cross-sheet double-counting
+    if ((isFnoSheet || isChargesOnlySheet) && !chargesTableRead) {
+      let sheetCharges = 0;
+      for (const row of matrix) {
+        const lbl = String(row[0] ?? row[1] ?? '').toLowerCase().trim();
+        if (/^(brokerage|stt|exchange\s*txn|stamp\s*duty|sebi|gst|clearing|total\s*charges)/i.test(lbl)) {
+          const val = row.slice(1).map(toNumber).find((n) => n !== 0) ?? 0;
+          if (val !== 0 && !lbl.startsWith('total charges')) {
+            sheetCharges += Math.abs(Math.round(val));
+          }
+        }
+      }
+      if (sheetCharges > 0) {
+        fnoCharges += sheetCharges;
+        chargesTableRead = true;
+      }
+    }
 
     const headerIdx = findHeaderRow(matrix, [
       'stock',
@@ -911,8 +994,11 @@ function parseGrowwOrMultiBrokerWorkbook(
         if (pnl !== 0) {
           fnoGrossPnl += pnl;
           fnoAbsoluteTurnover += Math.abs(pnl);
+          parsedTradeCount += 1;
+        } else {
+          skippedRowsCount += 1;
         }
-        if (ch > 0) fnoCharges += ch;
+        if (ch > 0 && !chargesTableRead) fnoCharges += ch;
         continue;
       }
 
@@ -972,7 +1058,11 @@ function parseGrowwOrMultiBrokerWorkbook(
 
       // Single P&L column mode (Groww Stocks / MF sheets)
       const pnl = pnlCol >= 0 ? Math.round(toNumber(row[pnlCol])) : 0;
-      if (pnl === 0) continue;
+      if (pnl === 0) {
+        skippedRowsCount += 1;
+        continue;
+      }
+      parsedTradeCount += 1;
 
       if (segStr.includes('intraday') || segStr.includes('speculative') || (buyIso && sellIso && buyIso === sellIso && !isMfSheet)) {
         intradayNetPnl += pnl;
@@ -1048,8 +1138,10 @@ function parseGrowwOrMultiBrokerWorkbook(
     qLtcg112A,
     qOtherCg,
     qDividends,
+    parsedTradeCount,
+    skippedRowsCount,
     notes: [
-      `Auto-detected ${brokerLabel} format across ${workbook.SheetNames.length} sheet(s).`,
+      `Auto-detected ${brokerLabel} format across ${workbook.SheetNames.length} sheet(s) (${parsedTradeCount} trade row(s)).`,
       'Realized Equity, Mutual Fund, Intraday, F&O P&L, and 5-period Advance Tax dates routed automatically.',
     ],
   });
@@ -1263,10 +1355,11 @@ export function applyCustomColumnMapping(
 }
 
 /**
- * Local PDF text parser for unlocked CAMS / KFintech Consolidated MF Capital Gains PDF statements.
+ * Local PDF text parser for unlocked or password-protected CAMS / KFintech Consolidated MF Capital Gains PDF statements.
  */
 export async function parseCamsKfintechPdfFile(
   file: File,
+  password?: string,
 ): Promise<UniversalBrokerParseOutcome> {
   try {
     const buffer = await file.arrayBuffer();
@@ -1278,7 +1371,10 @@ export async function parseCamsKfintechPdfFile(
     ).toString();
     pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
-    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+    const doc = await pdfjsLib.getDocument({
+      data: new Uint8Array(buffer),
+      password: password || undefined,
+    }).promise;
     const lines: string[] = [];
     for (let p = 1; p <= doc.numPages; p++) {
       const page = await doc.getPage(p);
@@ -1299,19 +1395,19 @@ export async function parseCamsKfintechPdfFile(
     };
 
     const stcg111A = extractByRegex([
-      /equity[^0-9-]{0,40}short\s*term[^0-9-]{0,25}([-0-9,]+(?:\.\d+)?)/i,
-      /short\s*term\s*capital\s*gain\s*\(equity\)[^0-9-]{0,25}([-0-9,]+(?:\.\d+)?)/i,
+      /equity[^0-9(-]{0,40}short\s*term[^0-9(-]{0,25}(\(?[-0-9,]+(?:\.\d+)?\)?)/i,
+      /short\s*term\s*capital\s*gain\s*\(equity\)[^0-9(-]{0,25}(\(?[-0-9,]+(?:\.\d+)?\)?)/i,
     ]);
     const ltcg112A = extractByRegex([
-      /equity[^0-9-]{0,40}long\s*term[^0-9-]{0,25}([-0-9,]+(?:\.\d+)?)/i,
-      /long\s*term\s*capital\s*gain\s*\(equity\)[^0-9-]{0,25}([-0-9,]+(?:\.\d+)?)/i,
+      /equity[^0-9(-]{0,40}long\s*term[^0-9(-]{0,25}(\(?[-0-9,]+(?:\.\d+)?\)?)/i,
+      /long\s*term\s*capital\s*gain\s*\(equity\)[^0-9(-]{0,25}(\(?[-0-9,]+(?:\.\d+)?\)?)/i,
     ]);
     const debtMfStcg = extractByRegex([
-      /debt[^0-9-]{0,40}(?:short\s*term|50aa|gain)[^0-9-]{0,25}([-0-9,]+(?:\.\d+)?)/i,
-      /non[-\s]*equity\s*short\s*term[^0-9-]{0,25}([-0-9,]+(?:\.\d+)?)/i,
+      /debt[^0-9(-]{0,40}(?:short\s*term|50aa|gain)[^0-9(-]{0,25}(\(?[-0-9,]+(?:\.\d+)?\)?)/i,
+      /non[-\s]*equity\s*short\s*term[^0-9(-]{0,25}(\(?[-0-9,]+(?:\.\d+)?\)?)/i,
     ]);
     const otherLtcg112 = extractByRegex([
-      /(?:gold|overseas|non[-\s]*equity)[^0-9-]{0,40}long\s*term[^0-9-]{0,25}([-0-9,]+(?:\.\d+)?)/i,
+      /(?:gold|overseas|non[-\s]*equity)[^0-9(-]{0,40}long\s*term[^0-9(-]{0,25}(\(?[-0-9,]+(?:\.\d+)?\)?)/i,
     ]);
 
     const preview = buildBrokerPreview({
@@ -1336,13 +1432,21 @@ export async function parseCamsKfintechPdfFile(
       qOtherCg: [0, 0, Math.max(0, debtMfStcg + otherLtcg112), 0, 0],
       qDividends: [0, 0, 0, 0, 0],
       notes: [
-        'Extracted summary Equity / Debt / Non-Equity CG blocks from unlocked CAMS/KFintech PDF.',
+        'Extracted summary Equity / Debt / Non-Equity CG blocks from CAMS/KFintech PDF locally.',
         'For exact quarter-wise 234C dates, prefer the CAMS/KFintech Excel (.xlsx) export.',
       ],
     });
 
     return { status: 'ok', brokerId: 'cams-kfintech', preview };
-  } catch {
+  } catch (err: unknown) {
+    const errorObj = err as { name?: string; code?: number };
+    if (errorObj?.name === 'PasswordException') {
+      return {
+        status: 'needs-password',
+        incorrectPassword: errorObj.code === 2,
+        fileName: file.name,
+      };
+    }
     return {
       status: 'error',
       message: 'Unable to parse PDF statement. Ensure the CAMS/KFintech PDF is unlocked, or drop the .xlsx version.',

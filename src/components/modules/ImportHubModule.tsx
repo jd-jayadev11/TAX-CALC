@@ -74,8 +74,9 @@ export function ImportHubModule({
     jumpTab: NavTabId;
   } | null>(null);
 
-  // Encrypted Form 16 PDF unlock state
+  // Encrypted Form 16 or CAMS/KFintech PDF unlock state
   const [lockedPdfFile, setLockedPdfFile] = useState<File | null>(null);
+  const [lockedPdfSource, setLockedPdfSource] = useState<'form16' | 'broker'>('form16');
   const [pdfPassword, setPdfPassword] = useState('');
   const [incorrectPassword, setIncorrectPassword] = useState(false);
 
@@ -131,6 +132,7 @@ export function ImportHubModule({
         loadPreview(outcome.preview);
       } else if (outcome.status === 'needs-password') {
         setLockedPdfFile(file);
+        setLockedPdfSource('form16');
         setIncorrectPassword(outcome.incorrectPassword);
         setPreview(null);
       } else {
@@ -148,25 +150,55 @@ export function ImportHubModule({
     await processForm16File(file);
   };
 
+  const processBrokerPdfFile = async (file: File, password?: string) => {
+    setBusySource('broker');
+    setErrorMsg(null);
+    setAppliedInfo(null);
+    setUnrecognizedSheet(null);
+    try {
+      const outcome = await parseCamsKfintechPdfFile(file, password);
+      if (outcome.status === 'ok') {
+        loadPreview(outcome.preview);
+      } else if (outcome.status === 'needs-password') {
+        setLockedPdfFile(file);
+        setLockedPdfSource('broker');
+        setIncorrectPassword(outcome.incorrectPassword);
+        setPreview(null);
+      } else if (outcome.status === 'error') {
+        setErrorMsg(outcome.message);
+      }
+    } catch {
+      setErrorMsg('Unable to read CAMS/KFintech PDF locally. Verify password or drop the .xlsx version.');
+    } finally {
+      setBusySource(null);
+    }
+  };
+
   const handleUnlockPdfSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lockedPdfFile || !pdfPassword.trim()) return;
-    await processForm16File(lockedPdfFile, pdfPassword.trim());
+    if (lockedPdfSource === 'broker') {
+      await processBrokerPdfFile(lockedPdfFile, pdfPassword.trim());
+    } else {
+      await processForm16File(lockedPdfFile, pdfPassword.trim());
+    }
   };
 
   const handleUniversalBrokerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith('.pdf')) {
+      await processBrokerPdfFile(file);
+      return;
+    }
     setBusySource('broker');
     setErrorMsg(null);
     setAppliedInfo(null);
     setUnrecognizedSheet(null);
     try {
-      const lower = file.name.toLowerCase();
-      const outcome = lower.endsWith('.pdf')
-        ? await parseCamsKfintechPdfFile(file)
-        : await parseUniversalBrokerBuffer(await file.arrayBuffer(), file.name);
+      const outcome = await parseUniversalBrokerBuffer(await file.arrayBuffer(), file.name);
 
       if (outcome.status === 'ok') {
         loadPreview(outcome.preview);
@@ -185,12 +217,17 @@ export function ImportHubModule({
           netGainLossCol: guessGain >= 0 ? guessGain : Math.max(0, hdrs.length - 1),
           quarterCol: guessQuarter,
         });
+      } else if (outcome.status === 'needs-password') {
+        setLockedPdfFile(file);
+        setLockedPdfSource('broker');
+        setIncorrectPassword(outcome.incorrectPassword);
+        setPreview(null);
       } else {
         setErrorMsg(outcome.message);
       }
     } catch {
       setErrorMsg(
-        'Unable to read statement locally. Ensure it is a valid .xlsx, .csv, or unlocked CAMS/KFintech .pdf file.',
+        'Unable to read statement locally. Ensure it is a valid .xlsx, .csv, or CAMS/KFintech .pdf file.',
       );
     } finally {
       setBusySource(null);
@@ -346,7 +383,7 @@ export function ImportHubModule({
               Form 16 / Form 130
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-              Extracts Part A Salary TDS and Part B Sec 17(1), Perquisites, HRA, Professional Tax, 80C, 80CCD(1B)/(2), and 80D. Supports password-locked PDFs.
+              Extracts Part A TDS/TAN and Part B Sec 17(1)–(3), HRA, LTA, PT, 80C, 80CCD(1B)/(2), 80D, 80E, and 80G. Supports encrypted PDFs.
             </p>
             {entityType === 'huf' && (
               <p className="mt-2 text-[11px] font-semibold text-[var(--warning)]">
@@ -397,7 +434,7 @@ export function ImportHubModule({
               Universal Broker &amp; MF CG
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-              Auto-detects Zerodha, Groww, Upstox, AngelOne, ICICI Direct, and CAMS/KFintech MF (Equity 111A/112A + 2018 FMV, Sec 50AA Debt, Gold &gt;24m) with custom column mapper fallback &amp; SHA-256 duplicate guard.
+              Auto-detects Zerodha/Coin, Groww, Upstox, AngelOne, ICICI Direct, Dhan, INDmoney, Kuvera, HDFC Sky, Kotak, Motilal, 5paisa, and CAMS/KFintech MF (incl. locked PDFs) with duplicate guard.
             </p>
           </div>
 
@@ -418,28 +455,28 @@ export function ImportHubModule({
               onChange={handleUniversalBrokerUpload}
               className="hidden"
             />
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={async () => {
                   const { createSampleZerodhaPreview } = await import('../../parsers/zerodhaParser');
                   loadPreview(createSampleZerodhaPreview());
                 }}
-                className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wider leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+                className="inline-flex min-h-[36px] flex-1 min-w-[64px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9px] font-bold tracking-wide leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
               >
                 ZERODHA
               </button>
               <button
                 type="button"
                 onClick={async () => loadPreview(await createSampleGrowwPreview())}
-                className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wider leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+                className="inline-flex min-h-[36px] flex-1 min-w-[60px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9px] font-bold tracking-wide leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
               >
                 GROWW
               </button>
               <button
                 type="button"
                 onClick={async () => loadPreview(await createSampleCamsKfintechPreview())}
-                className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wider leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+                className="inline-flex min-h-[36px] flex-1 min-w-[64px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9px] font-bold tracking-wide leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
               >
                 CAMS MF
               </button>
@@ -674,13 +711,15 @@ export function ImportHubModule({
             <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[var(--warning)]" strokeWidth={1.75} />
             <div className="flex-1">
               <div className="micro-label text-[10px] text-[var(--warning)]">
-                PASSWORD-PROTECTED TRACES PDF
+                {lockedPdfSource === 'broker' ? 'PASSWORD-PROTECTED MF STATEMENT PDF' : 'PASSWORD-PROTECTED TRACES PDF'}
               </div>
               <h3 className="mt-0.5 font-display text-sm font-bold text-[var(--text-primary)]">
                 Unlock {lockedPdfFile.name} Locally
               </h3>
               <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                TRACES Form 16 passwords are typically your first 5 letters of PAN followed by DOB (DDMMYYYY). Password stays strictly in browser RAM.
+                {lockedPdfSource === 'broker'
+                  ? 'Enter the password set when downloading the CAMS/KFintech statement. Password stays strictly in browser RAM.'
+                  : 'TRACES Form 16 passwords are typically your first 5 letters of PAN followed by DOB (DDMMYYYY). Password stays strictly in browser RAM.'}
               </p>
               <form onSubmit={handleUnlockPdfSubmit} className="mt-3 flex flex-wrap items-center gap-2">
                 <input
@@ -770,6 +809,18 @@ export function ImportHubModule({
                   <span key={note}>{note}</span>
                 ))}
               </div>
+              {(preview.deductorTan || preview.assessmentYear || (preview.parsedTradeCount ?? 0) > 0 || (preview.skippedRowsCount ?? 0) > 0) && (
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-[var(--text-secondary)] tabular-nums">
+                  {preview.deductorTan && <span>TAN: <strong className="text-[var(--text-primary)]">{preview.deductorTan}</strong></span>}
+                  {preview.assessmentYear && <span>{preview.assessmentYear}</span>}
+                  {(preview.parsedTradeCount ?? 0) > 0 && (
+                    <span>Trades Parsed: <strong className="text-[var(--text-primary)]">{preview.parsedTradeCount}</strong></span>
+                  )}
+                  {(preview.skippedRowsCount ?? 0) > 0 && (
+                    <span>Blank/Zero Skipped: <strong className="text-[var(--text-primary)]">{preview.skippedRowsCount}</strong></span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Replace vs Add Mode Toggle */}

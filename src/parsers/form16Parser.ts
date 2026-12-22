@@ -46,7 +46,7 @@ export function reconstructLinesFromPdfItems(items: PdfTextItem[]): Reconstructe
 }
 
 function parseIndianNumberToken(raw: string): number | null {
-  const sanitized = raw.replace(/[₹,\s]/g, '');
+  const sanitized = raw.replace(/[₹,\s]/g, '').replace(/^\((.+)\)$/, '-$1');
   if (!/^-?\d+(\.\d{1,2})?$/.test(sanitized)) return null;
   const num = Math.round(Number(sanitized));
   if (!Number.isFinite(num) || Math.abs(num) > 10_00_00_00_000) return null;
@@ -54,14 +54,18 @@ function parseIndianNumberToken(raw: string): number | null {
 }
 
 function extractAmountsFromText(text: string): number[] {
-  // Match monetary numbers like 18,50,000.00 or 1850000 or 1,50,000 (avoid 4-digit years or short section numbers unless formatted with decimals/commas)
-  const matches = text.match(/(?:₹\s*)?\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\b\d{4,10}(?:\.\d{1,2})?\b/g);
+  // Ignore plain Nil/NA placeholders early
+  if (/\b(?:nil|n\/a|na)\b/i.test(text) && !/\d{2,}/.test(text)) return [];
+  // Match monetary numbers including Indian comma formatting, decimals, and optional parenthesized negatives
+  const matches = text.match(
+    /\(\s*(?:₹\s*)?(?:\d{1,3}(?:,\d{2,3})+|\d{4,10})(?:\.\d{1,2})?\s*\)|(?:₹\s*)?\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\b\d{4,10}(?:\.\d{1,2})?\b/g,
+  );
   if (!matches) return [];
   const results: number[] = [];
   for (const m of matches) {
     const val = parseIndianNumberToken(m);
     if (val !== null && val > 0) {
-      // Skip likely calendar years (2024..2028) when isolated without commas/decimals
+      // Skip likely calendar years (2020..2030) when isolated without commas/decimals
       if (!m.includes(',') && !m.includes('.') && val >= 2020 && val <= 2030) continue;
       results.push(val);
     }
@@ -73,14 +77,24 @@ function findAnchorAmount(
   lines: ReconstructedLine[],
   patterns: RegExp[],
   pickStrategy: 'last' | 'max' = 'last',
+  lookaheadLines = 2,
 ): number {
   for (let i = 0; i < lines.length; i++) {
     const lineText = lines[i].text;
     if (patterns.some((p) => p.test(lineText))) {
-      // Check current line first, then peek 1 line below (for wrapped TRACES tables)
+      // Check current line first, then peek up to 2 lines below for wrapped TRACES tables
       let amounts = extractAmountsFromText(lineText);
-      if (amounts.length === 0 && i + 1 < lines.length) {
-        amounts = extractAmountsFromText(lines[i + 1].text);
+      if (amounts.length === 0) {
+        for (let offset = 1; offset <= lookaheadLines && i + offset < lines.length; offset++) {
+          const peekText = lines[i + offset].text;
+          // Stop peeking if we hit a clearly numbered next Form 16 row
+          if (/^\d{1,2}\s*\.\s*\([a-z0-9]+\)/i.test(peekText)) break;
+          const nextAmounts = extractAmountsFromText(peekText);
+          if (nextAmounts.length > 0) {
+            amounts = nextAmounts;
+            break;
+          }
+        }
       }
       if (amounts.length > 0) {
         return pickStrategy === 'max' ? Math.max(...amounts) : amounts[amounts.length - 1];
@@ -95,8 +109,46 @@ function detectEmployerName(lines: ReconstructedLine[]): string | undefined {
     if (/name\s+and\s+address\s+of\s+the\s+employer/i.test(lines[i].text)) {
       const nextLine = lines[i + 1]?.text;
       if (nextLine && nextLine.length > 3 && !/name\s+and\s+address\s+of\s+the\s+employee/i.test(nextLine)) {
-        return nextLine.slice(0, 48).trim();
+        const maybeLine2 = lines[i + 2]?.text;
+        const combined =
+          maybeLine2 &&
+          !/name\s+and\s+address\s+of\s+the\s+employee|pan\s+of|tan\s+of|cit\s*\(tds\)|assessment\s+year/i.test(maybeLine2) &&
+          maybeLine2.length <= 40
+            ? `${nextLine} ${maybeLine2}`
+            : nextLine;
+        return combined.slice(0, 64).trim();
       }
+    }
+  }
+  return undefined;
+}
+
+function detectDeductorTan(lines: ReconstructedLine[]): string | undefined {
+  // Indian TAN format: 4 letters + 5 digits + 1 letter (e.g. BLRM12345A)
+  const tanRe = /\b([A-Z]{4}\d{5}[A-Z])\b/;
+  for (let i = 0; i < lines.length; i++) {
+    if (/\btan\b/i.test(lines[i].text)) {
+      const m = lines[i].text.toUpperCase().match(tanRe);
+      if (m) return m[1];
+      const nextM = lines[i + 1]?.text.toUpperCase().match(tanRe);
+      if (nextM) return nextM[1];
+    }
+  }
+  for (const line of lines) {
+    const m = line.text.toUpperCase().match(tanRe);
+    if (m) return m[1];
+  }
+  return undefined;
+}
+
+function detectAssessmentYear(lines: ReconstructedLine[]): string | undefined {
+  const ayRe = /assessment\s*year[^\d]{0,12}(\d{4}\s*[-–]\s*\d{2,4})/i;
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].text.match(ayRe);
+    if (m) return `AY ${m[1].replace(/\s+/g, '')}`;
+    if (/assessment\s*year/i.test(lines[i].text)) {
+      const nextM = lines[i + 1]?.text.match(/\b(\d{4}\s*[-–]\s*\d{2,4})\b/);
+      if (nextM) return `AY ${nextM[1].replace(/\s+/g, '')}`;
     }
   }
   return undefined;
@@ -111,6 +163,8 @@ export function extractForm16FromTextItems(
 ): ParsedImportPreview {
   const lines = reconstructLinesFromPdfItems(items);
   const employerName = detectEmployerName(lines);
+  const deductorTan = detectDeductorTan(lines);
+  const assessmentYear = detectAssessmentYear(lines);
 
   const salary17_1 = findAnchorAmount(lines, [
     /salary\s+as\s+per\s+provisions\s+contained\s+in\s+section\s*17\s*\(\s*1\s*\)/i,
@@ -121,6 +175,17 @@ export function extractForm16FromTextItems(
   const perquisites17_2 = findAnchorAmount(lines, [
     /value\s+of\s+perquisites\s+under\s+section\s*17\s*\(\s*2\s*\)/i,
     /perquisites.*17\s*\(\s*2\s*\)/i,
+  ]);
+
+  const profitsInLieu17_3 = findAnchorAmount(lines, [
+    /profits\s+in\s+lieu\s+of\s+salary\s+under\s+section\s*17\s*\(\s*3\s*\)/i,
+    /profits?\s+in\s+lieu.*17\s*\(\s*3\s*\)/i,
+  ]);
+
+  const ltaSec10 = findAnchorAmount(lines, [
+    /travel\s+concession\s+or\s+assistance\s+under\s+section\s*10\s*\(\s*5\s*\)/i,
+    /leave\s+travel\s+(?:allowance|concession).*10\s*\(\s*5\s*\)/i,
+    /\blta\b.*10\s*\(\s*5\s*\)/i,
   ]);
 
   const hraSec10 = findAnchorAmount(lines, [
@@ -161,6 +226,26 @@ export function extractForm16FromTextItems(
     /health\s+insurance\s+premia.*80d/i,
   ]);
 
+  const sec80E = findAnchorAmount(lines, [
+    /interest\s+on\s+loan\s+taken\s+for\s+higher\s+education.*80e/i,
+    /section\s*80e\b(?!ea|eb)/i,
+  ]);
+
+  const sec80G = findAnchorAmount(lines, [
+    /donations\s+to\s+certain\s+funds.*80g/i,
+    /section\s*80g\b(?!g|ga|gc)/i,
+  ]);
+
+  const sec80TTA = findAnchorAmount(lines, [
+    /section\s*80tta\b/i,
+    /interest\s+on\s+deposits\s+in\s+savings\s+account.*80tta/i,
+  ]);
+
+  const sec80TTB = findAnchorAmount(lines, [
+    /section\s*80ttb\b/i,
+    /interest\s+on\s+deposits.*senior.*80ttb/i,
+  ]);
+
   const tdsSalary = findAnchorAmount(
     lines,
     [
@@ -172,6 +257,12 @@ export function extractForm16FromTextItems(
     ],
     'max',
   );
+
+  // Avoid double-counting if Form 16 only reported total Sec 10 exemption line
+  const effectiveHraSec10 =
+    ltaSec10 > 0 && hraSec10 > ltaSec10 && !lines.some((l) => /10\s*\(\s*13a\s*\)/i.test(l.text))
+      ? Math.max(0, hraSec10 - ltaSec10)
+      : hraSec10;
 
   const rows: ExtractedFieldRow[] = [];
 
@@ -203,7 +294,21 @@ export function extractForm16FromTextItems(
     });
   }
 
-  if (hraSec10 > 0) {
+  if (profitsInLieu17_3 > 0) {
+    rows.push({
+      id: 'f16-17-3',
+      source: 'form16',
+      category: 'Salary',
+      label: 'Profits in Lieu of Salary u/s 17(3)',
+      sectionTag: 'PART B · SEC 17(3)',
+      targetField: 'salary.profitsInLieu',
+      amount: profitsInLieu17_3,
+      selected: true,
+      meta: 'Severance / joining bonus / compensation',
+    });
+  }
+
+  if (effectiveHraSec10 > 0) {
     rows.push({
       id: 'f16-hra',
       source: 'form16',
@@ -211,7 +316,21 @@ export function extractForm16FromTextItems(
       label: 'HRA / Section 10 Exemption',
       sectionTag: 'PART B · SEC 10(13A)',
       targetField: 'salary.hraExempt',
-      amount: hraSec10,
+      amount: effectiveHraSec10,
+      selected: true,
+      meta: 'Old Regime exemption preserved automatically',
+    });
+  }
+
+  if (ltaSec10 > 0) {
+    rows.push({
+      id: 'f16-lta',
+      source: 'form16',
+      category: 'Salary',
+      label: 'Leave Travel Allowance (LTA) Exemption',
+      sectionTag: 'PART B · SEC 10(5)',
+      targetField: 'salary.ltaExempt',
+      amount: ltaSec10,
       selected: true,
       meta: 'Old Regime exemption preserved automatically',
     });
@@ -298,6 +417,49 @@ export function extractForm16FromTextItems(
     });
   }
 
+  if (sec80E > 0) {
+    rows.push({
+      id: 'f16-80e',
+      source: 'form16',
+      category: 'Deductions',
+      label: 'Education Loan Interest',
+      sectionTag: 'SEC 80E',
+      targetField: 'deductions.educationLoan80E',
+      amount: sec80E,
+      selected: true,
+      meta: 'Old Regime only · no upper cap',
+    });
+  }
+
+  if (sec80G > 0) {
+    rows.push({
+      id: 'f16-80g',
+      source: 'form16',
+      category: 'Deductions',
+      label: 'Eligible Donations u/s 80G',
+      sectionTag: 'SEC 80G',
+      targetField: 'deductions.donations80G_50',
+      amount: sec80G,
+      selected: true,
+      meta: 'Defaulted to 50% bucket; adjust to 100% if notified fund',
+    });
+  }
+
+  if (sec80TTA > 0 || sec80TTB > 0) {
+    rows.push({
+      id: 'f16-80tta-ttb',
+      source: 'form16',
+      category: 'Deductions',
+      label: sec80TTB > 0 ? 'Savings/FD Interest Deduction (Auto-Computed)' : 'Savings Interest Deduction (Auto-Computed)',
+      sectionTag: sec80TTB > 0 ? 'SEC 80TTB' : 'SEC 80TTA',
+      targetField: 'deductions.savings80TTA_TTBInfo',
+      amount: sec80TTB > 0 ? sec80TTB : sec80TTA,
+      selected: true,
+      informationalOnly: true,
+      meta: 'Engine auto-calculates 80TTA/80TTB from Other Sources interest',
+    });
+  }
+
   if (tdsSalary > 0) {
     rows.push({
       id: 'f16-tds',
@@ -308,7 +470,21 @@ export function extractForm16FromTextItems(
       targetField: 'taxesPaid.tdsSalary',
       amount: tdsSalary,
       selected: true,
+      meta: deductorTan ? `Deductor TAN: ${deductorTan}` : undefined,
     });
+  }
+
+  const caNotes: string[] = [];
+  if (employerName || deductorTan) {
+    caNotes.push(
+      `Form 16 Deductor: ${employerName || 'Employer'}${deductorTan ? ` (TAN: ${deductorTan})` : ''}${assessmentYear ? ` · ${assessmentYear}` : ''}.`,
+    );
+  }
+  if (sec80G > 0) {
+    caNotes.push('Verify Form 16 Sec 80G donations split (50% vs 100%) against Form 10BE certificates.');
+  }
+  if (profitsInLieu17_3 > 0) {
+    caNotes.push('Includes Sec 17(3) profits in lieu of salary — check severance/bonus exemptions if applicable.');
   }
 
   return {
@@ -316,11 +492,14 @@ export function extractForm16FromTextItems(
     fileName,
     sourceTitle: 'Form 16 / Form 130 TRACES Certificate',
     entityLabel: employerName || 'Form 16 Employer',
+    deductorTan,
+    assessmentYear,
+    caNotes: caNotes.length > 0 ? caNotes : undefined,
     rows,
     summaryNotes:
       rows.length > 0
         ? [
-            `Extracted ${rows.length} statutory fields locally from ${lines.length} PDF text lines.`,
+            `Extracted ${rows.length} statutory fields locally from ${lines.length} PDF text lines${deductorTan ? ` (TAN ${deductorTan})` : ''}.`,
             'Use "ADD TO EXISTING" if combining multiple employer Form 16s from a job switch.',
           ]
         : [

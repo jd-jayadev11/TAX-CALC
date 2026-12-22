@@ -21,13 +21,19 @@ export type ImportMergeMode = 'replace' | 'add';
 export type ImportTargetField =
   | 'salary.basicDa'
   | 'salary.perquisites'
+  | 'salary.profitsInLieu'
   | 'salary.hraExempt'
+  | 'salary.ltaExempt'
   | 'salary.professionalTax'
   | 'salary.employerNps'
   | 'salary.standardDeductionInfo'
   | 'deductions.sec123_80C'
   | 'deductions.selfNps80CCD1B'
   | 'deductions.healthSelfFamily'
+  | 'deductions.educationLoan80E'
+  | 'deductions.donations80G_100'
+  | 'deductions.donations80G_50'
+  | 'deductions.savings80TTA_TTBInfo'
   | 'capitalGains.stcg111A'
   | 'capitalGains.ltcg112A'
   | 'capitalGains.otherLtcg112'
@@ -79,6 +85,11 @@ export interface ParsedImportPreview {
   fileHash?: string;
   containsMutualFunds?: boolean;
   entityLabel?: string;
+  deductorTan?: string;
+  assessmentYear?: string;
+  parsedTradeCount?: number;
+  skippedRowsCount?: number;
+  caNotes?: string[];
   rows: ExtractedFieldRow[];
   quarterlyMatrixPatch?: Partial<QuarterlyIncomeMatrix>;
   profilePatch?: Partial<{
@@ -128,7 +139,9 @@ export function applyImportPreviewToTaxState(
   const salaryPatch = {
     basicDa: 0,
     perquisites: 0,
+    profitsInLieu: 0,
     hraExempt: 0,
+    ltaExempt: 0,
     professionalTax: 0,
     employerNps: 0,
     hasSalaryData: false,
@@ -145,8 +158,16 @@ export function applyImportPreviewToTaxState(
         salaryPatch.perquisites += val;
         salaryPatch.hasSalaryData = true;
         break;
+      case 'salary.profitsInLieu':
+        salaryPatch.profitsInLieu += val;
+        salaryPatch.hasSalaryData = true;
+        break;
       case 'salary.hraExempt':
         salaryPatch.hraExempt += val;
+        salaryPatch.hasSalaryData = true;
+        break;
+      case 'salary.ltaExempt':
+        salaryPatch.ltaExempt += val;
         salaryPatch.hasSalaryData = true;
         break;
       case 'salary.professionalTax':
@@ -174,6 +195,26 @@ export function applyImportPreviewToTaxState(
           0,
           mergeNumber(next.deductions.healthSelfFamily, val, mode),
         );
+        break;
+      case 'deductions.educationLoan80E':
+        next.deductions.educationLoan80E = Math.max(
+          0,
+          mergeNumber(next.deductions.educationLoan80E, val, mode),
+        );
+        break;
+      case 'deductions.donations80G_100':
+        next.deductions.donations80G_100 = Math.max(
+          0,
+          mergeNumber(next.deductions.donations80G_100, val, mode),
+        );
+        break;
+      case 'deductions.donations80G_50':
+        next.deductions.donations80G_50 = Math.max(
+          0,
+          mergeNumber(next.deductions.donations80G_50, val, mode),
+        );
+        break;
+      case 'deductions.savings80TTA_TTBInfo':
         break;
       case 'capitalGains.stcg111A':
         next.capitalGains.stcg111A = Math.max(
@@ -358,20 +399,23 @@ export function applyImportPreviewToTaxState(
         existingPrimary.specialAllowances > 0 ||
         existingPrimary.hraReceived > 0);
 
-    // Split Gross 17(1) into Basic/DA vs HRA if Form 16 reported Sec 10 HRA exemption
-    const basicNetOfHra = Math.max(0, salaryPatch.basicDa - salaryPatch.hraExempt);
+    // Split Gross 17(1) into Basic/DA vs exempt HRA/LTA allowances if Form 16 reported Sec 10 exemptions
+    const basicNetOfExempt = Math.max(
+      0,
+      salaryPatch.basicDa - salaryPatch.hraExempt - salaryPatch.ltaExempt,
+    );
 
     if (mode === 'add' && primaryHasData) {
       next.employers.push({
         id: `emp-imp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         label: employerLabel,
-        basicDa: basicNetOfHra,
+        basicDa: basicNetOfExempt,
         hraReceived: salaryPatch.hraExempt,
-        ltaReceived: 0,
-        ltaExempt: 0,
+        ltaReceived: salaryPatch.ltaExempt,
+        ltaExempt: salaryPatch.ltaExempt,
         specialAllowances: 0,
         perquisites: salaryPatch.perquisites,
-        profitsInLieu: 0,
+        profitsInLieu: salaryPatch.profitsInLieu,
         employerNps: salaryPatch.employerNps,
         professionalTax: salaryPatch.professionalTax,
       });
@@ -393,13 +437,13 @@ export function applyImportPreviewToTaxState(
         {
           ...targetEmp,
           label: employerLabel,
-          basicDa: basicNetOfHra,
+          basicDa: basicNetOfExempt,
           hraReceived: salaryPatch.hraExempt,
-          ltaReceived: 0,
-          ltaExempt: 0,
+          ltaReceived: salaryPatch.ltaExempt,
+          ltaExempt: salaryPatch.ltaExempt,
           specialAllowances: 0,
           perquisites: salaryPatch.perquisites,
-          profitsInLieu: 0,
+          profitsInLieu: salaryPatch.profitsInLieu,
           employerNps: salaryPatch.employerNps,
           professionalTax: salaryPatch.professionalTax,
         },
@@ -455,7 +499,10 @@ export function applyImportPreviewToTaxState(
     const snapshot = {
       sourceLabel: preview.detectedBroker || preview.sourceTitle,
       capturedAt: new Date().toISOString(),
-      grossSalary: sumByTarget('salary.basicDa') + sumByTarget('salary.perquisites'),
+      grossSalary:
+        sumByTarget('salary.basicDa') +
+        sumByTarget('salary.perquisites') +
+        sumByTarget('salary.profitsInLieu'),
       dividends: sumByTarget('otherSources.dividends'),
       interest: sumByTarget('otherSources.savingsInterest') + sumByTarget('otherSources.fdRdBondInterest'),
       stcg111A: sumByTarget('capitalGains.stcg111A'),
@@ -464,6 +511,18 @@ export function applyImportPreviewToTaxState(
         sumByTarget('taxesPaid.tdsSalary') +
         sumByTarget('taxesPaid.tdsOther') +
         sumByTarget('taxesPaid.tcsCollected'),
+      deductorTan: preview.deductorTan,
+      assessmentYear: preview.assessmentYear,
+      otherLtcg112: sumByTarget('capitalGains.otherLtcg112'),
+      debtAndOtherStcg: sumByTarget('capitalGains.debtAndOtherStcg'),
+      stcl: sumByTarget('capitalGains.stcl'),
+      ltcl: sumByTarget('capitalGains.ltcl'),
+      fnoNetPnl: sumByTarget('business.fnoNetPnl'),
+      intradayNetPnl: sumByTarget('business.intradayNetPnl'),
+      sec10Exempt: sumByTarget('salary.hraExempt') + sumByTarget('salary.ltaExempt'),
+      parsedTradeCount: preview.parsedTradeCount,
+      skippedRowsCount: preview.skippedRowsCount,
+      caNotes: preview.caNotes,
     };
 
     const existingRecon = next.reconciliation ?? {};

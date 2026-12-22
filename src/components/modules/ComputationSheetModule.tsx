@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   ClipboardCheck,
+  ClipboardCopy,
   Download,
   FileJson,
   FileSpreadsheet,
@@ -11,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AdvanceTaxSimulationResult } from '../../engine/advanceTaxEngine';
 import { generateAuditChecklist } from '../../engine/checklistEngine';
+import { computeReconciliationReport } from '../../engine/stage6Engine';
 import { TaxComparisonResult, TaxInputState } from '../../engine/types';
 import {
   buildDraftItrJson,
@@ -43,11 +46,62 @@ export function ComputationSheetModule({
 }: ComputationSheetModuleProps) {
   const { newRegime: n, oldRegime: o, itr } = result;
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [copiedCaNotes, setCopiedCaNotes] = useState(false);
 
   const checklistItems = useMemo(
     () => generateAuditChecklist(state, result),
     [state, result],
   );
+  const reconReport = useMemo(
+    () => computeReconciliationReport(state, result),
+    [state, result],
+  );
+  const sourceNotes = useMemo(() => {
+    const recon = state.reconciliation ?? {};
+    const list: string[] = [];
+    if (recon.form16) {
+      list.push(
+        `Form 16: ${recon.form16.sourceLabel}${recon.form16.deductorTan ? ` (TAN ${recon.form16.deductorTan})` : ''}`,
+      );
+      if (recon.form16.caNotes) list.push(...recon.form16.caNotes);
+    }
+    if (recon.broker) {
+      list.push(
+        `Broker P&L: ${recon.broker.sourceLabel}${recon.broker.parsedTradeCount ? ` · ${recon.broker.parsedTradeCount} trade(s)` : ''}`,
+      );
+      if (recon.broker.caNotes) list.push(...recon.broker.caNotes);
+    }
+    if (recon.ais) {
+      list.push(`AIS / TIS: ${recon.ais.sourceLabel}`);
+      if (recon.ais.caNotes) list.push(...recon.ais.caNotes);
+    }
+    for (const row of reconReport.rows.filter((r) => r.status === 'mismatch')) {
+      list.push(`Variance — ${row.label} (${row.sectionTag}): max diff ${formatINR(row.maxDiff)}`);
+    }
+    return list;
+  }, [reconReport.rows, state.reconciliation]);
+
+  const handleCopyCaPack = async () => {
+    const lines = [
+      `TAX CALC. — CA HANDOFF SUMMARY (${profileName}) · TY 2026–27 / AY 2027–28`,
+      `Recommended Form: ${itr.form} | Best Regime: ${result.recommendedRegime.toUpperCase()}`,
+      `GTI: New ${formatINR(n.grossTotalIncome)} / Old ${formatINR(o.grossTotalIncome)}`,
+      `Total Tax Liability: New ${formatINR(n.totalTaxLiability)} / Old ${formatINR(o.totalTaxLiability)}`,
+      `Net Payable / (Refund): New ${formatINR(n.netTaxPayable)} / Old ${formatINR(o.netTaxPayable)}`,
+      `Reconciliation: ${reconReport.readySourcesCount}/3 sources · ${reconReport.mismatchCount} mismatch(es)`,
+    ];
+    if (sourceNotes.length > 0) {
+      lines.push('', 'Filing & Reconciliation Notes:');
+      for (const note of sourceNotes) lines.push(`- ${note}`);
+    }
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setCopiedCaNotes(true);
+      window.setTimeout(() => setCopiedCaNotes(false), 2500);
+    } catch {
+      // Clipboard blocked in restricted context
+    }
+  };
 
   const checkedCount = useMemo(
     () => checklistItems.filter((item) => Boolean(checklistDone[item.id])).length,
@@ -284,7 +338,20 @@ export function ComputationSheetModule({
               className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 font-display text-[10px] font-bold uppercase tracking-wider leading-none text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors whitespace-nowrap"
             >
               <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              Export 112A &amp; Adv Tax CSV
+              112A CSV
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopyCaPack}
+              className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 font-display text-[10px] font-bold uppercase tracking-wider leading-none text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors whitespace-nowrap"
+            >
+              {copiedCaNotes ? (
+                <Check className="h-3.5 w-3.5 shrink-0 text-[var(--success)]" strokeWidth={2} />
+              ) : (
+                <ClipboardCopy className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              )}
+              {copiedCaNotes ? 'Copied' : 'Copy CA Notes'}
             </button>
           </div>
         </div>
@@ -734,6 +801,27 @@ export function ComputationSheetModule({
           })}
         </div>
       </section>
+
+      {/* Part F: Printable CA Handoff & Reconciliation Notes */}
+      {sourceNotes.length > 0 && (
+        <section className="theme-surface overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)]">
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-3.5">
+            <h2 className="font-display text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
+              Part F — CA Handoff &amp; Reconciliation Notes
+            </h2>
+            <span className="font-display text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+              {reconReport.readySourcesCount}/3 Sources · {reconReport.mismatchCount} Mismatch(es)
+            </span>
+          </div>
+          <ul className="divide-y divide-[var(--border)] px-5 py-2 text-xs text-[var(--text-secondary)]">
+            {sourceNotes.map((note) => (
+              <li key={note} className="py-2 leading-relaxed">
+                • {note}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { ExtractedFieldRow, ParsedImportPreview } from './types';
 function toNumber(val: unknown): number {
   if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
   if (typeof val === 'string') {
-    const cleaned = val.replace(/[₹,\s]/g, '');
+    const cleaned = val.replace(/[₹,\s]/g, '').replace(/^\((.+)\)$/, '-$1');
     const n = Number(cleaned);
     return Number.isFinite(n) ? n : 0;
   }
@@ -87,13 +87,19 @@ export function parseZerodhaWorkbook(
 ): ParsedImportPreview {
   let stcg111A = 0;
   let ltcg112A = 0;
+  let otherLtcg112 = 0;
   let debtMfStcg = 0;
+  let stcl = 0;
+  let ltcl = 0;
   let intradayNetPnl = 0;
   let fnoGrossPnl = 0;
   let fnoCharges = 0;
   let fnoAbsoluteTurnover = 0;
   let grossDividends = 0;
   let dividendTds = 0;
+  let parsedTradeCount = 0;
+  let skippedRowsCount = 0;
+  const distinctIsins = new Set<string>();
 
   const qStcg111A: FivePeriodTuple = [0, 0, 0, 0, 0];
   const qLtcg112A: FivePeriodTuple = [0, 0, 0, 0, 0];
@@ -184,6 +190,9 @@ export function parseZerodhaWorkbook(
             // Sec 44AB Guidance Note: F&O Absolute Turnover = Sum of |Positive P&L| + |Negative P&L| per contract
             const explicitTurnover = turnoverCol >= 0 ? Math.abs(toNumber(row[turnoverCol])) : 0;
             fnoAbsoluteTurnover += Math.round(explicitTurnover > 0 ? explicitTurnover : Math.abs(pnl));
+            parsedTradeCount += 1;
+          } else {
+            skippedRowsCount += 1;
           }
         }
       }
@@ -220,6 +229,7 @@ export function parseZerodhaWorkbook(
 
       if (headerIdx >= 0) {
         const header = matrix[headerIdx];
+        const isinCol = findColumnIndex(header, [/\bisin\b/i]);
         const typeCol = findColumnIndex(header, [/category/i, /type/i, /term/i, /segment/i, /classification/i]);
         const dateCol = findColumnIndex(header, [/exit\s*date/i, /sell\s*date/i, /trade\s*date/i, /date/i]);
         const pnlCol = findColumnIndex(header, [/taxable\s*profit/i, /realized\s*p&?l/i, /profit/i, /gain/i, /p&l/i, /pnl/i]);
@@ -230,8 +240,11 @@ export function parseZerodhaWorkbook(
           const rowText = row.map((c) => String(c ?? '')).join(' ').toLowerCase();
           const pnl = r > headerIdx && pnlCol >= 0 ? Math.round(toNumber(row[pnlCol])) : 0;
 
-          // Detect Zerodha sub-section dividers inside a single Equity sheet (rows without numeric P&L)
-          if (pnl === 0) {
+          // Detect Zerodha sub-section dividers inside a single Equity sheet (header-like rows without ISIN/dates or P&L)
+          const hasIsinOrDate =
+            (isinCol >= 0 && /^[A-Z]{2}[A-Z0-9]{10}$/i.test(String(row[isinCol] ?? '').trim())) ||
+            (dateCol >= 0 && normalizeExcelDate(row[dateCol]) !== null);
+          if (pnl === 0 && !hasIsinOrDate) {
             if (rowText.includes('intraday') && rowText.includes('speculative')) {
               sectionMode = 'intraday';
               continue;
@@ -253,16 +266,40 @@ export function parseZerodhaWorkbook(
           if (r <= headerIdx) continue;
           const firstCell = String(row[0] ?? '').toLowerCase().trim();
           if (!firstCell || firstCell.startsWith('total') || firstCell.startsWith('grand total')) continue;
-          if (pnl === 0) continue;
+          if (pnl === 0) {
+            skippedRowsCount += 1;
+            continue;
+          }
+
+          parsedTradeCount += 1;
+          if (isinCol >= 0) {
+            const isin = String(row[isinCol] ?? '').trim().toUpperCase();
+            if (/^[A-Z]{2}[A-Z0-9]{10}$/.test(isin)) distinctIsins.add(isin);
+          }
 
           const sellIso = dateCol >= 0 ? normalizeExcelDate(row[dateCol]) : null;
           const buyIso = buyDateCol >= 0 ? normalizeExcelDate(row[buyDateCol]) : null;
           const typeStr = typeCol >= 0 ? String(row[typeCol] ?? '').toLowerCase() : '';
+          const combinedDesc = `${firstCell} ${typeStr}`;
+          const isGoldOrOverseas =
+            isMfSheet &&
+            /\b(gold|silver|commodity|overseas|international|global|nasdaq|s&p\s*500|us\s+equity|fof|fund\s+of\s+funds)\b/i.test(
+              combinedDesc,
+            );
+
+          let holdingDays = 0;
+          if (buyIso && sellIso) {
+            holdingDays = Math.round((Date.parse(sellIso) - Date.parse(buyIso)) / (1000 * 60 * 60 * 24));
+          } else if (typeStr.includes('ltcg') || typeStr.includes('long')) {
+            holdingDays = 800;
+          }
 
           // Determine classification priority: explicit column -> section header -> holding period
-          let bucket: 'intraday' | 'stcg' | 'ltcg' | 'debt' = 'stcg';
+          let bucket: 'intraday' | 'stcg' | 'ltcg' | 'other-ltcg' | 'debt' = 'stcg';
           if (typeStr.includes('intraday') || typeStr.includes('speculative')) {
             bucket = 'intraday';
+          } else if (isGoldOrOverseas) {
+            bucket = holdingDays > 730 ? 'other-ltcg' : 'debt';
           } else if (typeStr.includes('debt') || typeStr.includes('50aa') || typeStr.includes('slab')) {
             bucket = 'debt';
           } else if (typeStr.includes('ltcg') || typeStr.includes('long')) {
@@ -275,22 +312,40 @@ export function parseZerodhaWorkbook(
             if (buyIso === sellIso && !isMfSheet) {
               bucket = 'intraday';
             } else {
-              const days = (Date.parse(sellIso) - Date.parse(buyIso)) / (1000 * 60 * 60 * 24);
-              bucket = days > 365 ? 'ltcg' : 'stcg';
+              bucket = holdingDays > 365 ? 'ltcg' : 'stcg';
             }
           }
 
           if (bucket === 'intraday') {
             intradayNetPnl += pnl;
           } else if (bucket === 'debt') {
-            debtMfStcg += pnl;
-            if (pnl > 0) addAmountToDateBucket(qDebtCg, sellIso, pnl);
+            if (pnl > 0) {
+              debtMfStcg += pnl;
+              addAmountToDateBucket(qDebtCg, sellIso, pnl);
+            } else {
+              stcl += Math.abs(pnl);
+            }
+          } else if (bucket === 'other-ltcg') {
+            if (pnl > 0) {
+              otherLtcg112 += pnl;
+              addAmountToDateBucket(qDebtCg, sellIso, pnl);
+            } else {
+              ltcl += Math.abs(pnl);
+            }
           } else if (bucket === 'ltcg') {
-            ltcg112A += pnl;
-            if (pnl > 0) addAmountToDateBucket(qLtcg112A, sellIso, pnl);
+            if (pnl > 0) {
+              ltcg112A += pnl;
+              addAmountToDateBucket(qLtcg112A, sellIso, pnl);
+            } else {
+              ltcl += Math.abs(pnl);
+            }
           } else {
-            stcg111A += pnl;
-            if (pnl > 0) addAmountToDateBucket(qStcg111A, sellIso, pnl);
+            if (pnl > 0) {
+              stcg111A += pnl;
+              addAmountToDateBucket(qStcg111A, sellIso, pnl);
+            } else {
+              stcl += Math.abs(pnl);
+            }
           }
         }
       }
@@ -327,6 +382,19 @@ export function parseZerodhaWorkbook(
     });
   }
 
+  if (otherLtcg112 > 0) {
+    rows.push({
+      id: 'z-other-ltcg-112',
+      source: 'zerodha',
+      category: 'Capital Gains',
+      label: 'Gold / Overseas FoF / Non-Equity LTCG (>24m @ 12.5%)',
+      sectionTag: 'SEC 197 (112)',
+      targetField: 'capitalGains.otherLtcg112',
+      amount: Math.max(0, otherLtcg112),
+      selected: true,
+    });
+  }
+
   if (debtMfStcg > 0) {
     rows.push({
       id: 'z-debt-mf',
@@ -337,6 +405,34 @@ export function parseZerodhaWorkbook(
       targetField: 'capitalGains.debtAndOtherStcg',
       amount: Math.max(0, debtMfStcg),
       selected: true,
+    });
+  }
+
+  if (stcl > 0) {
+    rows.push({
+      id: 'z-stcl',
+      source: 'zerodha',
+      category: 'Capital Gains',
+      label: 'Realized Short-Term Capital Loss (STCL)',
+      sectionTag: 'SEC 110 (70)',
+      targetField: 'capitalGains.stcl',
+      amount: Math.round(stcl),
+      selected: true,
+      meta: 'Offsets STCG first, then LTCG',
+    });
+  }
+
+  if (ltcl > 0) {
+    rows.push({
+      id: 'z-ltcl',
+      source: 'zerodha',
+      category: 'Capital Gains',
+      label: 'Realized Long-Term Capital Loss (LTCL)',
+      sectionTag: 'SEC 110 (70)',
+      targetField: 'capitalGains.ltcl',
+      amount: Math.round(ltcl),
+      selected: true,
+      meta: 'Offsets LTCG only',
     });
   }
 
@@ -435,10 +531,29 @@ export function parseZerodhaWorkbook(
       'SEC 44AB CHECK: F&O profit is below 6% of turnover. Verify 95% digital banking condition for ₹10 Cr audit limit.';
   }
 
+  const caNotes: string[] = [
+    `Zerodha workbook parsed ${parsedTradeCount} trade row(s) across ${sheetsDetected.length} sheet(s)${distinctIsins.size > 0 ? ` (${distinctIsins.size} distinct ISINs for Schedule 112A)` : ''}.`,
+  ];
+  if (stcl > 0 || ltcl > 0) {
+    caNotes.push(
+      `Separated realized capital losses: STCL ₹${stcl.toLocaleString('en-IN')}, LTCL ₹${ltcl.toLocaleString('en-IN')}. Verify Schedule CFL carry-forward.`,
+    );
+  }
+  if (skippedRowsCount > 0) {
+    caNotes.push(`Skipped ${skippedRowsCount} zero/blank row(s).`);
+  }
+  if (auditWarning) {
+    caNotes.push(auditWarning);
+  }
+
   return {
     source: 'zerodha',
     fileName,
     sourceTitle: 'Zerodha Console / Broker Tax P&L (.XLSX)',
+    detectedBroker: 'Zerodha Console',
+    parsedTradeCount,
+    skippedRowsCount,
+    caNotes,
     rows,
     quarterlyMatrixPatch: {
       stcg111A: qStcg111A,
@@ -451,7 +566,7 @@ export function parseZerodhaWorkbook(
     summaryNotes:
       rows.length > 0
         ? [
-            `Parsed ${sheetsDetected.length} workbook sheet(s): ${sheetsDetected.join(', ')}.`,
+            `Parsed ${parsedTradeCount} trade row(s) across ${sheetsDetected.length} workbook sheet(s): ${sheetsDetected.join(', ')}.`,
             'Sell dates & dividend dates were automatically bucketed into the 5 statutory Advance Tax periods.',
           ]
         : [
