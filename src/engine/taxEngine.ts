@@ -563,6 +563,7 @@ function computeRegime(
   const otherSourcesNormalNet =
     clampNonNegative(os.savingsInterest) +
     clampNonNegative(os.fdRdBondInterest) +
+    clampNonNegative(os.itRefundInterest ?? 0) +
     clampNonNegative(os.dividends) +
     familyPensionNet +
     clampNonNegative(os.taxableGifts);
@@ -1120,6 +1121,7 @@ function computeRegime(
     capitalGainsTotalNet +
     (clampNonNegative(os.savingsInterest) +
       clampNonNegative(os.fdRdBondInterest) +
+      clampNonNegative(os.itRefundInterest ?? 0) +
       clampNonNegative(os.dividends) +
       famPensionRaw +
       clampNonNegative(os.taxableGifts) +

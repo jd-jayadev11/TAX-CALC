@@ -53,6 +53,63 @@ export function BusinessModule({ business, result, onUpdate }: BusinessModulePro
         </div>
       </div>
 
+      {/* ITD Portal Business Identity Metadata (PartA_GEN2.NatOfBus) */}
+      <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
+        <div className="border-b border-[var(--border)] pb-3 mb-4">
+          <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
+            ITD Business Identity (Nature of Business)
+          </h2>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Mandatory portal metadata for Save &amp; Confirm in ITR-3 / ITR-4 (PartA_GEN2.NatOfBus).
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="biz-itd-code" className="text-[13px] font-medium text-[var(--text-primary)]">
+              Business Code
+            </label>
+            <input
+              id="biz-itd-code"
+              type="text"
+              placeholder="14001"
+              value={business.businessCode ?? ''}
+              onChange={(e) => onUpdate({ businessCode: e.target.value })}
+              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+            />
+            <span className="text-[11px] text-[var(--text-secondary)]">14001 IT/Consultancy · 13010 Trading</span>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="biz-itd-trade-name" className="text-[13px] font-medium text-[var(--text-primary)]">
+              Trade Name
+            </label>
+            <input
+              id="biz-itd-trade-name"
+              type="text"
+              placeholder="SELF CONSULTANCY"
+              value={business.tradeName ?? ''}
+              onChange={(e) => onUpdate({ tradeName: e.target.value })}
+              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+            />
+            <span className="text-[11px] text-[var(--text-secondary)]">Registered trade or self name</span>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="biz-itd-desc" className="text-[13px] font-medium text-[var(--text-primary)]">
+              Business Description
+            </label>
+            <input
+              id="biz-itd-desc"
+              type="text"
+              placeholder="IT and Financial Consultancy"
+              value={business.businessDescription ?? ''}
+              onChange={(e) => onUpdate({ businessDescription: e.target.value })}
+              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+            />
+            <span className="text-[11px] text-[var(--text-secondary)]">Short nature of activity</span>
+          </div>
+        </div>
+      </section>
+
       {/* 44ADA Presumptive Profession */}
       <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border)] pb-3 mb-4">

@@ -77,6 +77,83 @@ export function CapitalGainsModule({
             onChange={(v) => onUpdate({ ltcg112A: v })}
           />
         </div>
+
+        {/* Schedule 112A Mandatory Portal Metadata */}
+        <div className="mt-5 border-t border-[var(--border)] pt-4">
+          <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
+            Schedule 112A Transaction Metadata (ITD Portal Save &amp; Confirm)
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="cg-112a-isin" className="text-[12px] font-medium text-[var(--text-primary)]">
+                ISIN Code
+              </label>
+              <input
+                id="cg-112a-isin"
+                type="text"
+                placeholder="INE002A01018"
+                value={capitalGains.isinCode ?? ''}
+                onChange={(e) => onUpdate({ isinCode: e.target.value.toUpperCase() })}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <label htmlFor="cg-112a-share-name" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Name of Share / Mutual Fund Unit
+              </label>
+              <input
+                id="cg-112a-share-name"
+                type="text"
+                placeholder="RELIANCE INDUSTRIES LTD"
+                value={capitalGains.shareName ?? ''}
+                onChange={(e) => onUpdate({ shareName: e.target.value })}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+            </div>
+          </div>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="cg-112a-qty" className="text-[13px] font-medium text-[var(--text-primary)]">
+                No. of Shares / Units
+              </label>
+              <input
+                id="cg-112a-qty"
+                type="number"
+                min={0}
+                value={capitalGains.noOfShares ?? 0}
+                onChange={(e) => {
+                  const qty = Math.max(0, Math.round(Number(e.target.value) || 0));
+                  onUpdate({ noOfShares: qty });
+                }}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2.5 text-[15px] font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+              <span className="text-[11px] text-[var(--text-secondary)]">
+                Consideration: {formatINR((capitalGains.noOfShares ?? 0) * (capitalGains.salePricePerUnit ?? 0))}
+              </span>
+            </div>
+            <RupeeInput
+              id="cg-112a-sale-price"
+              label="Sale Price per Share / Unit"
+              sectionTag="112A UNIT"
+              value={capitalGains.salePricePerUnit ?? 0}
+              onChange={(v) => onUpdate({ salePricePerUnit: v })}
+            />
+            <RupeeInput
+              id="cg-112a-cost"
+              label="Cost of Acquisition (112A)"
+              sectionTag="TOTAL COST"
+              value={capitalGains.costOfAcquisition112A ?? 0}
+              onChange={(v) => onUpdate({ costOfAcquisition112A: v })}
+            />
+            <RupeeInput
+              id="cg-112a-fmv"
+              label="FMV as on 31-Jan-2018"
+              sectionTag="GRANDFATHER"
+              value={capitalGains.fmv31Jan2018 ?? 0}
+              onChange={(v) => onUpdate({ fmv31Jan2018: v })}
+            />
+          </div>
+        </div>
       </section>
 
       {/* Real Estate / Land / Building LTCG with Grandfathering */}
@@ -190,6 +267,116 @@ export function CapitalGainsModule({
             </div>
           )}
         </div>
+
+        {/* Real Estate Transfer & Buyer Metadata (SaleofLandBuildDtls / TrnsfImmblPrprtyDtls) */}
+        <div className="mt-5 border-t border-[var(--border)] pt-4">
+          <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
+            Property Transfer &amp; Buyer Metadata (ITD Portal Mandatory)
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="cg-re-purchase-date" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Purchase Date (DD-MMM-YYYY)
+              </label>
+              <input
+                id="cg-re-purchase-date"
+                type="text"
+                placeholder="10-Jun-2019"
+                value={capitalGains.realEstate.propertyPurchaseDate ?? ''}
+                onChange={(e) => onUpdateRealEstate({ propertyPurchaseDate: e.target.value })}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="cg-re-sale-date" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Sale Date (DD-MMM-YYYY)
+              </label>
+              <input
+                id="cg-re-sale-date"
+                type="text"
+                placeholder="18-Nov-2025"
+                value={capitalGains.realEstate.propertySaleDate ?? ''}
+                onChange={(e) => onUpdateRealEstate({ propertySaleDate: e.target.value })}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+            </div>
+            <RupeeInput
+              id="cg-re-stamp-duty"
+              label="Stamp Duty Valuation (Sec 50C)"
+              sectionTag="SDV"
+              value={capitalGains.realEstate.propertyStampDutyValue ?? 0}
+              onChange={(v) => onUpdateRealEstate({ propertyStampDutyValue: v })}
+            />
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="cg-re-buyer-name" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Buyer Name
+              </label>
+              <input
+                id="cg-re-buyer-name"
+                type="text"
+                placeholder="RAHUL SHARMA"
+                value={capitalGains.realEstate.propertyBuyerName ?? ''}
+                onChange={(e) => onUpdateRealEstate({ propertyBuyerName: e.target.value })}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="cg-re-buyer-share" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Buyer Share %
+              </label>
+              <input
+                id="cg-re-buyer-share"
+                type="number"
+                min={0}
+                max={100}
+                value={capitalGains.realEstate.propertyBuyerSharePct ?? 100}
+                onChange={(e) => {
+                  const pct = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                  onUpdateRealEstate({ propertyBuyerSharePct: pct });
+                }}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="cg-re-buyer-state" className="text-[12px] font-medium text-[var(--text-primary)]">
+                State Code &amp; PIN Code
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  id="cg-re-buyer-state"
+                  type="text"
+                  placeholder="29"
+                  aria-label="Property buyer state code"
+                  value={capitalGains.realEstate.propertyBuyerStateCode ?? ''}
+                  onChange={(e) => onUpdateRealEstate({ propertyBuyerStateCode: e.target.value })}
+                  className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                />
+                <input
+                  id="cg-re-buyer-pin"
+                  type="text"
+                  placeholder="600001"
+                  aria-label="Property buyer PIN code"
+                  value={capitalGains.realEstate.propertyBuyerPinCode ?? ''}
+                  onChange={(e) => onUpdateRealEstate({ propertyBuyerPinCode: e.target.value })}
+                  className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                />
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5 sm:col-span-3">
+              <label htmlFor="cg-re-buyer-addr" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Property Address
+              </label>
+              <input
+                id="cg-re-buyer-addr"
+                type="text"
+                placeholder="12 MG ROAD CHENNAI"
+                value={capitalGains.realEstate.propertyBuyerAddress ?? ''}
+                onChange={(e) => onUpdateRealEstate({ propertyBuyerAddress: e.target.value })}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* Gold, Unlisted, Debt MF & Crypto VDA */}
@@ -233,6 +420,59 @@ export function CapitalGainsModule({
             value={capitalGains.cryptoAcquisitionCost}
             onChange={(v) => onUpdate({ cryptoAcquisitionCost: v })}
           />
+        </div>
+
+        {/* Schedule VDA Mandatory Portal Metadata */}
+        <div className="mt-5 border-t border-[var(--border)] pt-4">
+          <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
+            Schedule VDA Transaction Metadata (ITD Portal Mandatory)
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="cg-vda-acq-date" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Date of Acquisition (DD-MMM-YYYY)
+              </label>
+              <input
+                id="cg-vda-acq-date"
+                type="text"
+                placeholder="15-May-2024"
+                value={capitalGains.vdaDateOfAcquisition ?? ''}
+                onChange={(e) => onUpdate({ vdaDateOfAcquisition: e.target.value })}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="cg-vda-transfer-date" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Date of Transfer (DD-MMM-YYYY)
+              </label>
+              <input
+                id="cg-vda-transfer-date"
+                type="text"
+                placeholder="20-Feb-2026"
+                value={capitalGains.vdaDateOfTransfer ?? ''}
+                onChange={(e) => onUpdate({ vdaDateOfTransfer: e.target.value })}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="cg-vda-head" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Head of Income
+              </label>
+              <select
+                id="cg-vda-head"
+                value={capitalGains.vdaIncomeHead ?? 'Capital Gain'}
+                onChange={(e) =>
+                  onUpdate({
+                    vdaIncomeHead: e.target.value === 'Business Income' ? 'Business Income' : 'Capital Gain',
+                  })
+                }
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              >
+                <option value="Capital Gain">Capital Gain</option>
+                <option value="Business Income">Business Income</option>
+              </select>
+            </div>
+          </div>
         </div>
       </section>
 

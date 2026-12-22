@@ -108,6 +108,10 @@ export interface BusinessInput {
   intradayNetPnl: number; // can be negative
   // Regular Business Books
   regularBooksNetProfit: number; // can be negative
+  // ITD Portal Business Identity Metadata (optional for backwards compatibility)
+  businessCode?: string;
+  tradeName?: string;
+  businessDescription?: string;
 }
 
 export interface RealEstateLtcgInput {
@@ -115,6 +119,15 @@ export interface RealEstateLtcgInput {
   purchaseCost: number;
   acquiredBeforeJuly23_2024: boolean;
   indexedCost: number;
+  // ITD Portal Mandatory Immovable Property Transfer Metadata (optional)
+  propertyPurchaseDate?: string; // DD-MMM-YYYY
+  propertySaleDate?: string; // DD-MMM-YYYY
+  propertyStampDutyValue?: number;
+  propertyBuyerName?: string;
+  propertyBuyerSharePct?: number;
+  propertyBuyerAddress?: string;
+  propertyBuyerStateCode?: string;
+  propertyBuyerPinCode?: string;
 }
 
 export interface CapitalGainsExemptionsInput {
@@ -159,6 +172,17 @@ export interface CapitalGainsInput {
   // Stage 3: Exemption Studio (Sec 82/54, 86/54F, 85/54EC) & Harvesting Simulator
   exemptions: CapitalGainsExemptionsInput;
   harvesting: CapitalGainsHarvestingInput;
+  // ITD Portal Schedule 112A Equity LTCG Metadata (optional)
+  isinCode?: string;
+  shareName?: string;
+  noOfShares?: number;
+  salePricePerUnit?: number;
+  costOfAcquisition112A?: number;
+  fmv31Jan2018?: number;
+  // ITD Portal Schedule VDA Crypto Metadata (optional)
+  vdaDateOfAcquisition?: string; // DD-MMM-YYYY
+  vdaDateOfTransfer?: string; // DD-MMM-YYYY
+  vdaIncomeHead?: 'Capital Gain' | 'Business Income';
 }
 
 export interface OtherSourcesInput {
@@ -168,6 +192,15 @@ export interface OtherSourcesInput {
   familyPension: number;
   taxableGifts: number;
   lotteryAndGaming: number; // Flat 30%, no BEL, no 87A
+  // ITD Portal Schedule OS Interest Split & Quarterly Dividend Breakup (optional)
+  itRefundInterest?: number;
+  dividendsQuarterly?: {
+    q1: number;
+    q2: number;
+    q3: number;
+    q4: number;
+    q5: number;
+  };
 }
 
 export interface DeductionsInput {
@@ -196,6 +229,12 @@ export interface TaxesPaidInput {
   tdsOther: number;
   tcsCollected: number;
   advanceAndSelfAssessmentTax: number;
+  // ITD Portal Schedule TDS2 & Schedule IT Metadata (optional)
+  tdsDeductorTan?: string;
+  tdsDeductorName?: string;
+  challanBsrCode?: string;
+  challanDepositDate?: string; // DD-MMM-YYYY
+  challanSerialNo?: string;
 }
 
 export interface TaxInputState {

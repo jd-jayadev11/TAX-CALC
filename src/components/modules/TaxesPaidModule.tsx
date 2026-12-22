@@ -60,6 +60,80 @@ export function TaxesPaidModule({
             onChange={(v) => onUpdate({ advanceAndSelfAssessmentTax: v })}
           />
         </div>
+
+        {/* Schedule TDS2 & Schedule IT Mandatory Portal Metadata */}
+        <div className="mt-5 border-t border-[var(--border)] pt-4">
+          <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
+            Schedule TDS2 &amp; Challan 280 Metadata (ITD Portal Save &amp; Confirm)
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="tax-tds-tan" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Deductor TAN (TDS2)
+              </label>
+              <input
+                id="tax-tds-tan"
+                type="text"
+                placeholder="MUMR12345A"
+                value={taxesPaid.tdsDeductorTan ?? ''}
+                onChange={(e) => onUpdate({ tdsDeductorTan: e.target.value.toUpperCase() })}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <label htmlFor="tax-tds-name" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Deductor Name (TDS2)
+              </label>
+              <input
+                id="tax-tds-name"
+                type="text"
+                placeholder="HDFC BANK LTD"
+                value={taxesPaid.tdsDeductorName ?? ''}
+                onChange={(e) => onUpdate({ tdsDeductorName: e.target.value })}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="tax-challan-bsr" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Challan BSR Code (7 digits)
+              </label>
+              <input
+                id="tax-challan-bsr"
+                type="text"
+                placeholder="0510002"
+                value={taxesPaid.challanBsrCode ?? ''}
+                onChange={(e) => onUpdate({ challanBsrCode: e.target.value })}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="tax-challan-date" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Deposit Date (DD-MMM-YYYY)
+              </label>
+              <input
+                id="tax-challan-date"
+                type="text"
+                placeholder="15-Mar-2026"
+                value={taxesPaid.challanDepositDate ?? ''}
+                onChange={(e) => onUpdate({ challanDepositDate: e.target.value })}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="tax-challan-sno" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Challan Serial No. (5 digits)
+              </label>
+              <input
+                id="tax-challan-sno"
+                type="text"
+                placeholder="04821"
+                value={taxesPaid.challanSerialNo ?? ''}
+                onChange={(e) => onUpdate({ challanSerialNo: e.target.value })}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              />
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* Net Payable vs Refund Reconciliation */}

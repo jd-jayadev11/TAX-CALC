@@ -51,6 +51,14 @@ export function OtherSourcesModule({
             onChange={(v) => onUpdate({ fdRdBondInterest: v })}
           />
           <RupeeInput
+            id="os-it-refund-int"
+            label="Interest from Income Tax Refund (Sec 244A)"
+            sectionTag="SCHEDULE OS"
+            hint={`Total Interest: ${formatINR((otherSources.savingsInterest ?? 0) + (otherSources.fdRdBondInterest ?? 0) + (otherSources.itRefundInterest ?? 0))}`}
+            value={otherSources.itRefundInterest ?? 0}
+            onChange={(v) => onUpdate({ itRefundInterest: v })}
+          />
+          <RupeeInput
             id="os-dividends"
             label="Dividends from Shares & Mutual Funds"
             sectionTag="MAX 15% SURCHARGE"
@@ -82,6 +90,56 @@ export function OtherSourcesModule({
             value={otherSources.lotteryAndGaming}
             onChange={(v) => onUpdate({ lotteryAndGaming: v })}
           />
+        </div>
+
+        {/* Quarterly Dividend Breakup (Schedule OS / Advance Tax Q1–Q5) */}
+        <div className="mt-5 border-t border-[var(--border)] pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <span className="micro-label text-[10px] text-[var(--text-secondary)]">
+              Quarterly Dividend Breakup (Q1–Q5 · Schedule OS)
+            </span>
+            <span className="text-[11px] font-semibold tabular-nums text-[var(--text-secondary)]">
+              Sum:{' '}
+              {formatINR(
+                (otherSources.dividendsQuarterly?.q1 ?? 0) +
+                  (otherSources.dividendsQuarterly?.q2 ?? 0) +
+                  (otherSources.dividendsQuarterly?.q3 ?? 0) +
+                  (otherSources.dividendsQuarterly?.q4 ?? 0) +
+                  (otherSources.dividendsQuarterly?.q5 ?? 0),
+              )}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {(
+              [
+                { key: 'q1', label: 'Q1 (Upto 15 Jun)' },
+                { key: 'q2', label: 'Q2 (16 Jun–15 Sep)' },
+                { key: 'q3', label: 'Q3 (16 Sep–15 Dec)' },
+                { key: 'q4', label: 'Q4 (16 Dec–15 Mar)' },
+                { key: 'q5', label: 'Q5 (16–31 Mar)' },
+              ] as const
+            ).map((q) => {
+              const cur = otherSources.dividendsQuarterly ?? { q1: 0, q2: 0, q3: 0, q4: 0, q5: 0 };
+              return (
+                <div key={q.key} className="flex flex-col gap-1">
+                  <label htmlFor={`os-div-${q.key}`} className="text-[11px] font-medium text-[var(--text-secondary)]">
+                    {q.label}
+                  </label>
+                  <input
+                    id={`os-div-${q.key}`}
+                    type="number"
+                    min={0}
+                    value={cur[q.key]}
+                    onChange={(e) => {
+                      const val = Math.max(0, Math.round(Number(e.target.value) || 0));
+                      onUpdate({ dividendsQuarterly: { ...cur, [q.key]: val } });
+                    }}
+                    className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                  />
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
 

@@ -57,8 +57,20 @@ export function normalizeItrFormCode(rawForm: string): ItrFormCode {
   return 'ITR-1';
 }
 
+export type SignedAutofillFieldType = 'currency' | 'date' | 'text' | 'select';
+
+export interface SignedAutofillEntry {
+  fieldId: string;
+  label: string;
+  value: string | number;
+  fieldType: SignedAutofillFieldType;
+  sectionHint: string;
+  scheduleKey: ItdScheduleKey;
+}
+
 export interface SignedAutofillPayload {
   magic: typeof BRIDGE_MAGIC;
+  bridgeVersion?: typeof BRIDGE_MAGIC;
   version: 1;
   timestamp: string;
   profileName: string;
@@ -68,6 +80,7 @@ export interface SignedAutofillPayload {
   optingOutNewRegime: 'Yes' | 'No';
   checksum: string;
   activeScheduleCount: number;
+  entries?: SignedAutofillEntry[];
   scheduleDirectives?: ScheduleDirective[];
   oracleAssertions?: Record<string, number>;
   employerRows?: MultiEmployerRow[];
@@ -250,6 +263,7 @@ export function computePayloadChecksum(
     regime: payload.regime,
     optingOutNewRegime: payload.optingOutNewRegime,
     activeScheduleCount: payload.activeScheduleCount,
+    ...(payload.entries ? { entries: payload.entries } : {}),
     ...(payload.scheduleDirectives ? { scheduleDirectives: payload.scheduleDirectives } : {}),
     ...(payload.oracleAssertions ? { oracleAssertions: payload.oracleAssertions } : {}),
     ...(payload.employerRows ? { employerRows: payload.employerRows } : {}),
@@ -552,8 +566,221 @@ export function buildSignedAutofillPayload(
     oracleAssertions['TradingAccount.GrossProfitFrmBusProf'] = 0;
   }
 
+  const entries: SignedAutofillEntry[] = [];
+  const pushEntry = (
+    fieldId: string,
+    label: string,
+    value: string | number,
+    fieldType: SignedAutofillFieldType,
+    sectionHint: string,
+    scheduleKey: ItdScheduleKey,
+  ) => {
+    if (isReadonlyFormulaKey(formCode, fieldId)) return;
+    entries.push({ fieldId, label, value, fieldType, sectionHint, scheduleKey });
+  };
+
+  // Business Identity (PartA_GEN2.NatOfBus)
+  const bizCode = (state.business.businessCode ?? '').trim();
+  const bizTradeName = (state.business.tradeName ?? '').trim();
+  const bizDesc = (state.business.businessDescription ?? '').trim();
+  if (bizCode) {
+    pushEntry(
+      'PartA_GEN2.NatOfBus.NatureOfBusiness.1.Code',
+      'Nature of Business Code',
+      bizCode,
+      'select',
+      'PartA_GEN2.NatOfBus',
+      'businessBP',
+    );
+  }
+  if (bizTradeName) {
+    pushEntry(
+      'PartA_GEN2.NatOfBus.NatureOfBusiness.1.TradeName1',
+      'Business Trade Name',
+      bizTradeName,
+      'text',
+      'PartA_GEN2.NatOfBus',
+      'businessBP',
+    );
+  }
+  if (bizDesc) {
+    pushEntry(
+      'PartA_GEN2.NatOfBus.NatureOfBusiness.1.Description',
+      'Nature of Business Description',
+      bizDesc,
+      'text',
+      'PartA_GEN2.NatOfBus',
+      'businessBP',
+    );
+  }
+
+  // Schedule CG — Listed Equity STCG 111A
+  if (sp.stcg111ATaxable > 0) {
+    pushEntry(
+      'ScheduleCGFor23.ShortTermCapGainFor23.EquityMFonSTT.FullConsideration',
+      'STCG u/s 111A Full Consideration',
+      Math.round(sp.stcg111ATaxable),
+      'currency',
+      'EquityMFonSTT',
+      'capitalGains',
+    );
+  }
+
+  // Schedule 112A Equity LTCG metadata
+  const isinCode = (state.capitalGains.isinCode ?? '').trim();
+  const shareName = (state.capitalGains.shareName ?? '').trim();
+  const noOfShares = Math.round(Number(state.capitalGains.noOfShares ?? 0));
+  const salePricePerUnit = Math.round(Number(state.capitalGains.salePricePerUnit ?? 0));
+  const costOfAcq112A = Math.round(Number(state.capitalGains.costOfAcquisition112A ?? 0));
+  const fmv31Jan2018 = Math.round(Number(state.capitalGains.fmv31Jan2018 ?? 0));
+  if (isinCode) {
+    pushEntry('Schedule112A.Schedule112ADtls.0.ISINCode', '112A ISIN Code', isinCode, 'text', 'Schedule112A.Schedule112ADtls', 'schedule112A');
+  }
+  if (shareName) {
+    pushEntry('Schedule112A.Schedule112ADtls.0.ShareName', '112A Share Name', shareName, 'text', 'Schedule112A.Schedule112ADtls', 'schedule112A');
+  }
+  if (noOfShares > 0) {
+    pushEntry('Schedule112A.Schedule112ADtls.0.NoOfShares', '112A No. of Shares', noOfShares, 'currency', 'Schedule112A.Schedule112ADtls', 'schedule112A');
+  }
+  if (salePricePerUnit > 0) {
+    pushEntry('Schedule112A.Schedule112ADtls.0.SalePricePerUnit', '112A Sale Price Per Unit', salePricePerUnit, 'currency', 'Schedule112A.Schedule112ADtls', 'schedule112A');
+  }
+  if (costOfAcq112A > 0) {
+    pushEntry('Schedule112A.Schedule112ADtls.0.CostOfAcq', '112A Cost of Acquisition', costOfAcq112A, 'currency', 'Schedule112A.Schedule112ADtls', 'schedule112A');
+  }
+  if (fmv31Jan2018 > 0) {
+    pushEntry('Schedule112A.Schedule112ADtls.0.FairMktValue31Jan2018', '112A FMV as on 31-Jan-2018', fmv31Jan2018, 'currency', 'Schedule112A.Schedule112ADtls', 'schedule112A');
+  }
+
+  // Schedule VDA Crypto metadata & amounts
+  const vdaAcqDate = (state.capitalGains.vdaDateOfAcquisition ?? '').trim();
+  const vdaTransferDate = (state.capitalGains.vdaDateOfTransfer ?? '').trim();
+  const vdaHead = state.capitalGains.vdaIncomeHead ?? 'Capital Gain';
+  const vdaCost = Math.round(Number(state.capitalGains.cryptoAcquisitionCost ?? 0));
+  const vdaSale = Math.round(Number(state.capitalGains.cryptoSaleValue ?? 0));
+  if (vdaSale > 0 || vdaCost > 0 || vdaAcqDate || vdaTransferDate) {
+    if (vdaAcqDate) {
+      pushEntry('ScheduleVDA.ScheduleVDADtls.0.DateofAcquisition_input', 'VDA Date of Acquisition', vdaAcqDate, 'date', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
+    }
+    if (vdaTransferDate) {
+      pushEntry('ScheduleVDA.ScheduleVDADtls.0.DateofTransfer_input', 'VDA Date of Transfer', vdaTransferDate, 'date', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
+    }
+    pushEntry('ScheduleVDA.ScheduleVDADtls.0.HeadOfIncome', 'VDA Head of Income', vdaHead, 'select', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
+    pushEntry('ScheduleVDA.ScheduleVDADtls.0.CostofAcquisition', 'VDA Cost of Acquisition', vdaCost, 'currency', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
+    pushEntry('ScheduleVDA.ScheduleVDADtls.0.SaleConsideration', 'VDA Sale Consideration', vdaSale, 'currency', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
+  }
+
+  // Schedule CG Real Estate / Immovable Property metadata
+  const re = state.capitalGains.realEstate;
+  const reSale = Math.round(Number(re.saleConsideration ?? 0));
+  const reCost = Math.round(
+    re.acquiredBeforeJuly23_2024 && sp.realEstateComparison.chosenMethod === '20-indexed'
+      ? re.indexedCost
+      : re.purchaseCost,
+  );
+  const rePurchaseDate = (re.propertyPurchaseDate ?? '').trim();
+  const reSaleDate = (re.propertySaleDate ?? '').trim();
+  const reSdv = Math.round(Number(re.propertyStampDutyValue ?? 0));
+  const reBuyerName = (re.propertyBuyerName ?? '').trim();
+  const reBuyerSharePct = Number(re.propertyBuyerSharePct ?? 100);
+  const reBuyerAddr = (re.propertyBuyerAddress ?? '').trim();
+  const reBuyerState = (re.propertyBuyerStateCode ?? '').trim();
+  const reBuyerPin = (re.propertyBuyerPinCode ?? '').trim();
+  if (reSale > 0 || reSdv > 0 || reBuyerName || rePurchaseDate || reSaleDate) {
+    if (rePurchaseDate) {
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DateofPurchase_input', 'Property Date of Purchase', rePurchaseDate, 'date', 'SaleofLandBuildDtls', 'capitalGains');
+    }
+    if (reSaleDate) {
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DateofSale_input', 'Property Date of Sale', reSaleDate, 'date', 'SaleofLandBuildDtls', 'capitalGains');
+    }
+    if (reSale > 0) {
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.FullConsideration', 'Property Full Consideration', reSale, 'currency', 'SaleofLandBuildDtls', 'capitalGains');
+    }
+    if (reSdv > 0) {
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.PropertyValuation', 'Property Stamp Duty Valuation', reSdv, 'currency', 'SaleofLandBuildDtls', 'capitalGains');
+    }
+    if (reCost > 0) {
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DeductSec48.AquisitCost', 'Property Cost of Acquisition', reCost, 'currency', 'SaleofLandBuildDtls', 'capitalGains');
+    }
+    if (reBuyerName) {
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.NameOfBuyer', 'Property Buyer Name', reBuyerName, 'text', 'SaleofLandBuildDtls', 'capitalGains');
+    }
+    pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.PercentageShare', 'Property Buyer Share %', reBuyerSharePct, 'currency', 'SaleofLandBuildDtls', 'capitalGains');
+    if (reSale > 0 || reSdv > 0) {
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.Amount', 'Property Transfer Amount', reSale > 0 ? reSale : reSdv, 'currency', 'SaleofLandBuildDtls', 'capitalGains');
+    }
+    if (reBuyerAddr) {
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.AddressOfProperty', 'Property Address', reBuyerAddr, 'text', 'SaleofLandBuildDtls', 'capitalGains');
+    }
+    if (reBuyerState) {
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.StateCode', 'Property State Code', reBuyerState, 'select', 'SaleofLandBuildDtls', 'capitalGains');
+    }
+    if (reBuyerPin) {
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.PinCode', 'Property PIN Code', reBuyerPin, 'text', 'SaleofLandBuildDtls', 'capitalGains');
+    }
+  }
+
+  // Schedule OS — Interest split & quarterly dividends
+  const savInt = Math.round(Number(state.otherSources.savingsInterest ?? 0));
+  const fdInt = Math.round(Number(state.otherSources.fdRdBondInterest ?? 0));
+  const itRefundInt = Math.round(Number(state.otherSources.itRefundInterest ?? 0));
+  const divTotal = Math.round(Number(state.otherSources.dividends ?? 0));
+  const divQ = state.otherSources.dividendsQuarterly ?? {
+    q1: state.advanceTax?.quarterlyMatrix?.dividends?.[0] ?? 0,
+    q2: state.advanceTax?.quarterlyMatrix?.dividends?.[1] ?? 0,
+    q3: state.advanceTax?.quarterlyMatrix?.dividends?.[2] ?? 0,
+    q4: state.advanceTax?.quarterlyMatrix?.dividends?.[3] ?? 0,
+    q5: state.advanceTax?.quarterlyMatrix?.dividends?.[4] ?? 0,
+  };
+  if (savInt > 0) {
+    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.SavBank', 'Savings Bank Interest', savInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+  }
+  if (fdInt > 0) {
+    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.TermDeposit', 'FD / Term Deposit Interest', fdInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+  }
+  if (itRefundInt > 0) {
+    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.IntrstFrmIncmTaxRefund', 'IT Refund Interest (Sec 244A)', itRefundInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+  }
+  if (divTotal > 0) {
+    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendGross', 'Gross Dividend Income', divTotal, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Upto15Of6', 'Dividend Q1 (Upto 15 Jun)', Math.round(divQ.q1 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Upto15Of9', 'Dividend Q2 (16 Jun–15 Sep)', Math.round(divQ.q2 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Up16Of9To15Of12', 'Dividend Q3 (16 Sep–15 Dec)', Math.round(divQ.q3 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Up16Of12To15Of3', 'Dividend Q4 (16 Dec–15 Mar)', Math.round(divQ.q4 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+    pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Up16Of3To31Of3', 'Dividend Q5 (16–31 Mar)', Math.round(divQ.q5 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+  }
+
+  // Taxes Paid — Schedule TDS2 & Schedule IT metadata
+  const tdsTan = (state.taxesPaid.tdsDeductorTan ?? '').trim();
+  const tdsName = (state.taxesPaid.tdsDeductorName ?? '').trim();
+  const challanBsr = (state.taxesPaid.challanBsrCode ?? '').trim();
+  const challanDate = (state.taxesPaid.challanDepositDate ?? '').trim();
+  const challanSerial = (state.taxesPaid.challanSerialNo ?? '').trim();
+  if (tdsTan) {
+    pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.TANOfDeductor', 'TDS2 Deductor TAN', tdsTan, 'text', 'ScheduleTDS2', 'taxesPaid');
+  }
+  if (tdsName) {
+    pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.DeductorName', 'TDS2 Deductor Name', tdsName, 'text', 'ScheduleTDS2', 'taxesPaid');
+  }
+  if (tdsOther > 0) {
+    pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.TotTDSOnAmtPaid', 'TDS2 Total TDS Deducted', tdsOther, 'currency', 'ScheduleTDS2', 'taxesPaid');
+  }
+  if (challanBsr) {
+    pushEntry('ScheduleIT.TaxPayment.0.BSRCode', 'Challan 280 BSR Code', challanBsr, 'text', 'ScheduleIT', 'taxesPaid');
+  }
+  if (challanDate) {
+    pushEntry('ScheduleIT.TaxPayment.0.DateDep', 'Challan 280 Deposit Date', challanDate, 'date', 'ScheduleIT', 'taxesPaid');
+  }
+  if (challanSerial) {
+    pushEntry('ScheduleIT.TaxPayment.0.SrlNoOfChaln', 'Challan 280 Serial No.', challanSerial, 'text', 'ScheduleIT', 'taxesPaid');
+  }
+  if (advanceAndSelfAssessment > 0) {
+    pushEntry('ScheduleIT.TaxPayment.0.Amt', 'Challan 280 Amount', advanceAndSelfAssessment, 'currency', 'ScheduleIT', 'taxesPaid');
+  }
+
   const unsigned: Omit<SignedAutofillPayload, 'checksum'> = {
     magic: BRIDGE_MAGIC,
+    bridgeVersion: BRIDGE_MAGIC,
     version: 1,
     timestamp: new Date().toISOString(),
     profileName: profileName.trim() || 'SELF',
@@ -562,6 +789,7 @@ export function buildSignedAutofillPayload(
     regime: winKey,
     optingOutNewRegime: winKey === 'old' ? 'Yes' : 'No',
     activeScheduleCount,
+    entries,
     scheduleDirectives,
     oracleAssertions,
     employerRows,

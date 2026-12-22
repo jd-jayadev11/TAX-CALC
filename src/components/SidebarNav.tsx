@@ -352,7 +352,7 @@ export function DesktopSidebarNav({
           {(
             [
               { id: 'active', label: 'ACTIVE' },
-              { id: 'all', label: `ALL ${NAV_ITEMS.length}` },
+              { id: 'all', label: 'ALL' },
             ] as const
           ).map((opt) => (
             <button
@@ -440,11 +440,6 @@ export function DesktopSidebarNav({
             </div>
           ))}
         </nav>
-      </div>
-
-      {/* Quiet statutory footnote */}
-      <div className="mt-3 px-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-        100% client-side deterministic engine. Family vault saved locally in browser.
       </div>
     </aside>
   );
