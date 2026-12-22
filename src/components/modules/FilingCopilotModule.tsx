@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -106,6 +106,14 @@ export function FilingCopilotModule({
     () => buildSignedAutofillPayload(state, result, profileName),
     [state, result, profileName],
   );
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('TAX_CALC_ITD_PAYLOAD_V5', JSON.stringify(signedPayload));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [signedPayload]);
 
   const liveReadiness = useMemo(
     () => runLiveFilingReadinessCheck(state, result),

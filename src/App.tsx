@@ -27,6 +27,7 @@ import {
   computeReconciliationReport,
   ReconciliationRow,
 } from './engine/stage6Engine';
+import { buildSignedAutofillPayload } from './extension/autofillEngine';
 import { printDocument } from './utils/printDocument';
 import {
   addVaultProfile,
@@ -165,6 +166,18 @@ export default function App() {
 
   // Synchronous <1ms deterministic computation via useMemo
   const result = useMemo(() => calculateTaxes(taxState), [taxState]);
+
+  // Keep live signed payload synced on window and localStorage for MV3 extension MAIN-world SYNC TAB
+  useEffect(() => {
+    try {
+      const payload = buildSignedAutofillPayload(taxState, result, displayProfileName);
+      (window as unknown as { TAX_CALC_LIVE_PAYLOAD?: typeof payload }).TAX_CALC_LIVE_PAYLOAD = payload;
+      window.localStorage.setItem('TAX_CALC_ITD_PAYLOAD_V5', JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota or private-browsing errors
+    }
+  }, [taxState, result, displayProfileName]);
+
   const advanceTaxResult = useMemo(
     () => calculateAdvanceTax(taxState, result),
     [taxState, result],

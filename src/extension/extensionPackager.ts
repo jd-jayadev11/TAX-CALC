@@ -2,7 +2,7 @@ import type { SignedAutofillPayload } from './autofillEngine';
 import { downloadZipArchive, type ZipFileEntry } from '../utils/zipBuilder';
 
 /**
- * TAX CALC. ITD Auto-Pilot (MV3) — V5.0.0 Live DOM Introspection Engine.
+ * TAX CALC. ITD Auto-Pilot (MV3) — V5.0.3 Live DOM Introspection Engine.
  * Packages a zero-dependency Chrome/Edge Manifest V3 extension archive
  * (`TAX_CALC_ITD_Autofill_Extension_MV3.zip`) directly in the browser.
  *
@@ -11,36 +11,32 @@ import { downloadZipArchive, type ZipFileEntry } from '../utils/zipBuilder';
  * with dynamic data, and zero window.location URL mutations.
  */
 
+const VALID_MV3_MATCH_PATTERNS = [
+  'https://incometax.gov.in/*',
+  'https://*.incometax.gov.in/*',
+  'http://localhost/*',
+  'http://127.0.0.1/*',
+  'https://*.run.app/*',
+  'https://*.usercontent.goog/*',
+  'https://*.web.app/*',
+];
+
 const MANIFEST_JSON = JSON.stringify(
   {
     manifest_version: 3,
     name: 'TAX CALC. Portal Autofill Bridge',
-    version: '5.0.0',
+    version: '5.0.3',
     description:
       'Live DOM Introspection Engine for deterministic TAX CALC. ITR-1/2/3/4 autofill on eportal.incometax.gov.in. Zero AI, zero network egress.',
-    permissions: ['activeTab', 'scripting', 'storage', 'clipboardRead'],
-    host_permissions: [
-      'https://*.incometax.gov.in/*',
-      'https://eportal.incometax.gov.in/*',
-      'http://localhost:*/*',
-      'http://127.0.0.1:*/*',
-      'https://*.run.app/*',
-      'https://*.vercel.app/*',
-    ],
+    permissions: ['storage', 'activeTab', 'scripting'],
+    host_permissions: VALID_MV3_MATCH_PATTERNS,
     action: {
       default_popup: 'popup.html',
-      default_title: 'TAX CALC. Auto-Pilot v5.0.0',
+      default_title: 'TAX CALC. Auto-Pilot v5.0.3',
     },
     content_scripts: [
       {
-        matches: [
-          'https://*.incometax.gov.in/*',
-          'https://eportal.incometax.gov.in/*',
-          'http://localhost:*/*',
-          'http://127.0.0.1:*/*',
-          'https://*.run.app/*',
-          'https://*.vercel.app/*',
-        ],
+        matches: VALID_MV3_MATCH_PATTERNS,
         js: ['contentScript.js'],
         run_at: 'document_idle',
       },
@@ -48,14 +44,7 @@ const MANIFEST_JSON = JSON.stringify(
     web_accessible_resources: [
       {
         resources: ['default_payload.json'],
-        matches: [
-          'https://*.incometax.gov.in/*',
-          'https://eportal.incometax.gov.in/*',
-          'http://localhost:*/*',
-          'http://127.0.0.1:*/*',
-          'https://*.run.app/*',
-          'https://*.vercel.app/*',
-        ],
+        matches: VALID_MV3_MATCH_PATTERNS,
       },
     ],
   },
@@ -68,7 +57,7 @@ const POPUP_HTML = `<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>TAX CALC. Auto-Pilot v5.0.0</title>
+  <title>TAX CALC. Auto-Pilot v5.0.3</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -225,7 +214,7 @@ const POPUP_HTML = `<!doctype html>
 <body>
   <div class="header">
     <span class="brand">TAX CALC. AUTO-PILOT</span>
-    <span class="badge">V5.0.0</span>
+    <span class="badge">V5.0.3</span>
   </div>
 
   <div class="card">
@@ -264,7 +253,7 @@ const POPUP_HTML = `<!doctype html>
     <button id="btn-default">Bundled</button>
   </div>
 
-  <button id="btn-autopilot" class="primary full">Start Auto-Pilot v5.0</button>
+  <button id="btn-autopilot" class="primary full">Start Auto-Pilot v5.0.3</button>
 
   <div class="grid-3">
     <button id="btn-dryrun">Dry-Run</button>
@@ -288,7 +277,7 @@ const POPUP_JS = `(() => {
   'use strict';
 
   const BRIDGE_MAGIC = 'TAX_CALC_ITD_BRIDGE_V1';
-  const STORAGE_KEY = 'taxCalcSignedPayload';
+  const STORAGE_KEY = 'TAX_CALC_ITD_PAYLOAD_V5';
   const EMPTY_CONFIRMED_LABEL = 'CONFIRMED EMPTY SCHEDULES';
 
   const profileNameEl = document.getElementById('profile-name');
@@ -471,24 +460,142 @@ const POPUP_JS = `(() => {
     setStatus(resp.message || label + ' completed.');
   }
 
+  function broadcastPayloadToItdTabs(payload) {
+    return new Promise((resolve) => {
+      chrome.tabs.query({ url: 'https://*.incometax.gov.in/*' }, (tabs) => {
+        if (!tabs || tabs.length === 0) {
+          resolve(0);
+          return;
+        }
+        let sent = 0;
+        let remaining = tabs.length;
+        for (let i = 0; i < tabs.length; i++) {
+          const t = tabs[i];
+          if (!t || !t.id) {
+            remaining--;
+            if (remaining === 0) resolve(sent);
+            continue;
+          }
+          chrome.tabs.sendMessage(t.id, { type: 'TAX_CALC_SYNC_PAYLOAD', payload }, () => {
+            if (!chrome.runtime.lastError) {
+              sent++;
+            }
+            remaining--;
+            if (remaining === 0) resolve(sent);
+          });
+        }
+      });
+    });
+  }
+
+  function isItdPortalUrl(urlStr) {
+    const u = String(urlStr || '').toLowerCase();
+    return u.includes('incometax.gov.in');
+  }
+
+  function extractPayloadFromAllFrames(tabId) {
+    return new Promise((resolve) => {
+      if (!chrome.scripting || typeof chrome.scripting.executeScript !== 'function') {
+        resolve({ ok: false, error: 'chrome.scripting permission unavailable.' });
+        return;
+      }
+      chrome.scripting.executeScript(
+        {
+          target: { tabId: tabId, allFrames: true },
+          world: 'MAIN',
+          func: () => {
+            try {
+              if (window.TAX_CALC_LIVE_PAYLOAD) {
+                return JSON.stringify(window.TAX_CALC_LIVE_PAYLOAD);
+              }
+              return window.localStorage.getItem('TAX_CALC_ITD_PAYLOAD_V5');
+            } catch (e) {
+              return null;
+            }
+          },
+        },
+        (results) => {
+          if (chrome.runtime.lastError) {
+            resolve({ ok: false, error: chrome.runtime.lastError.message || 'Could not inspect active tab frames.' });
+            return;
+          }
+          if (!Array.isArray(results)) {
+            resolve({ ok: false, error: 'No frames returned from active tab.' });
+            return;
+          }
+          for (let i = 0; i < results.length; i++) {
+            const rawStr = results[i] && results[i].result;
+            if (typeof rawStr !== 'string' || !rawStr) continue;
+            try {
+              const parsed = JSON.parse(rawStr);
+              const check = verifyPayload(parsed);
+              if (check.ok) {
+                resolve({ ok: true, payload: check.payload });
+                return;
+              }
+            } catch (e) {
+              // try next frame result
+            }
+          }
+          resolve({ ok: false, error: 'No verified TAX CALC. payload found across tab frames.' });
+        },
+      );
+    });
+  }
+
   document.getElementById('btn-sync').addEventListener('click', async () => {
     const tab = await getActiveTab();
     if (!tab || !tab.id) {
-      setStatus('Open the TAX CALC. tab first.');
+      setStatus('No active browser tab found.');
       return;
     }
-    const resp = await sendTabMessage(tab.id, { type: 'TAX_CALC_V5_PULL_PAGE_PAYLOAD' });
-    if (!resp || !resp.ok || !resp.payload) {
-      setStatus((resp && resp.error) || 'No signed TAX CALC. payload detected on this tab.');
+
+    // Mode 1: On eportal.incometax.gov.in — push stored unified payload to the ITD tab.
+    if (isItdPortalUrl(tab.url)) {
+      const stored = await chrome.storage.local.get(['TAX_CALC_ITD_PAYLOAD_V5']);
+      const candidate = stored ? stored[STORAGE_KEY] : null;
+      if (!candidate) {
+        setStatus('No payload in storage yet. Click SYNC TAB on your TAX CALC. tab first.');
+        return;
+      }
+      const check = verifyPayload(candidate);
+      if (!check.ok) {
+        setStatus('Stored payload failed check: ' + check.error);
+        return;
+      }
+      renderPayload(check.payload);
+      const sendResp = await sendTabMessage(tab.id, { type: 'TAX_CALC_SYNC_PAYLOAD', payload: check.payload });
+      if (!sendResp.ok) {
+        setStatus('Saved in storage, reload ITD tab if needed (' + (sendResp.error || 'no listener') + ').');
+        return;
+      }
+      setStatus('Pushed live payload (' + check.payload.profileName + ' / ' + check.payload.itrForm + ') to ITD tab.');
       return;
     }
-    const check = verifyPayload(resp.payload);
-    if (!check.ok) {
-      setStatus('Rejected payload: ' + check.error);
+
+    // Mode 2: On TAX CALC. (localhost / *.run.app / *.scf.usercontent.goog) — scan allFrames.
+    const frameCheck = await extractPayloadFromAllFrames(tab.id);
+    if (!frameCheck.ok || !frameCheck.payload) {
+      // Fallback: ask content script directly in case scripting returned empty.
+      const fallback = await sendTabMessage(tab.id, { type: 'TAX_CALC_V5_PULL_PAGE_PAYLOAD' });
+      if (!fallback || !fallback.ok || !fallback.payload) {
+        setStatus(frameCheck.error || (fallback && fallback.error) || 'No signed TAX CALC. payload found.');
+        return;
+      }
+      const checkFb = verifyPayload(fallback.payload);
+      if (!checkFb.ok) {
+        setStatus('Rejected payload: ' + checkFb.error);
+        return;
+      }
+      await saveVerifiedPayload(checkFb.payload);
+      const fbSent = await broadcastPayloadToItdTabs(checkFb.payload);
+      setStatus('Synced ' + checkFb.payload.profileName + ' (' + checkFb.payload.itrForm + '). Broadcast to ' + fbSent + ' ITD tab(s).');
       return;
     }
-    await saveVerifiedPayload(check.payload);
-    setStatus('Synced signed payload: ' + check.payload.profileName + '.');
+
+    await saveVerifiedPayload(frameCheck.payload);
+    const itdCount = await broadcastPayloadToItdTabs(frameCheck.payload);
+    setStatus('Synced ' + frameCheck.payload.profileName + ' (' + frameCheck.payload.itrForm + '). Broadcast to ' + itdCount + ' ITD tab(s).');
   });
 
   document.getElementById('btn-clipboard').addEventListener('click', async () => {
@@ -560,9 +667,9 @@ const POPUP_JS = `(() => {
 const CONTENT_SCRIPT_JS = `(() => {
   'use strict';
 
-  const ENGINE_VERSION = '5.0.0';
+  const ENGINE_VERSION = '5.0.3';
   const BRIDGE_MAGIC = 'TAX_CALC_ITD_BRIDGE_V1';
-  const STORAGE_KEY = 'taxCalcSignedPayload';
+  const STORAGE_KEY = 'TAX_CALC_ITD_PAYLOAD_V5';
   const QUEUE_KEY = 'TAX_CALC_AUTOPILOT_QUEUE_V5';
   const DIAG_LOG_KEY = 'TAX_CALC_DIAGNOSTIC_LOG_V5';
   const HUD_HOST_ID = 'tax-calc-autopilot-hud-v5';
@@ -862,7 +969,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     }
 
     try {
-      const stored = await chrome.storage.local.get(STORAGE_KEY);
+      const stored = await chrome.storage.local.get(['TAX_CALC_ITD_PAYLOAD_V5']);
       if (stored && stored[STORAGE_KEY]) {
         const v = verifyPayload(stored[STORAGE_KEY]);
         if (v.ok) {
@@ -2086,7 +2193,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     hdr.className = 'hdr';
     const title = document.createElement('span');
     title.className = 'title';
-    title.textContent = 'TAX CALC. AUTO-PILOT V5.0.0';
+    title.textContent = 'TAX CALC. AUTO-PILOT V5.0.3';
     const logBtn = document.createElement('button');
     logBtn.className = 'logbtn';
     logBtn.textContent = 'DOWNLOAD LOG';
@@ -2111,10 +2218,11 @@ const CONTENT_SCRIPT_JS = `(() => {
     startBtn.className = 'btn start';
     startBtn.textContent = 'START';
     startBtn.addEventListener('click', async () => {
+      await ensurePayloadLoaded();
       const q = readQueueState();
       q.isRunning = true;
       writeQueueState(q);
-      currentStatusText = 'Auto-Pilot V5.0.0 running...';
+      currentStatusText = 'Auto-Pilot V5.0.3 running...';
       updateHud();
       await runAutoPilotStep();
     });
@@ -2166,20 +2274,34 @@ const CONTENT_SCRIPT_JS = `(() => {
 
   function extractPagePayload() {
     try {
-      const el = document.querySelector('#tax-calc-signed-payload, [data-tax-calc-payload]');
+      const direct = localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY);
+      if (direct && direct.includes(BRIDGE_MAGIC)) {
+        const parsed = JSON.parse(direct);
+        const v = verifyPayload(parsed);
+        if (v.ok) return v.payload;
+      }
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || k === STORAGE_KEY) continue;
+        const val = localStorage.getItem(k);
+        if (val && val.includes(BRIDGE_MAGIC)) {
+          try {
+            const parsed = JSON.parse(val);
+            const v = verifyPayload(parsed);
+            if (v.ok) return v.payload;
+          } catch (inner) {
+            // continue scanning
+          }
+        }
+      }
+      const el = document.querySelector('#tax-calc-live-bridge-payload, #tax-calc-signed-payload, [data-tax-calc-payload]');
       if (el) {
         const raw = el.getAttribute('data-tax-calc-payload') || el.textContent || '';
-        if (raw) {
+        if (raw && raw.includes(BRIDGE_MAGIC)) {
           const parsed = JSON.parse(raw);
           const v = verifyPayload(parsed);
           if (v.ok) return v.payload;
         }
-      }
-      const fromStorage = localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY);
-      if (fromStorage) {
-        const parsed = JSON.parse(fromStorage);
-        const v = verifyPayload(parsed);
-        if (v.ok) return v.payload;
       }
     } catch (e) {
       // ignore
@@ -2233,13 +2355,35 @@ const CONTENT_SCRIPT_JS = `(() => {
         return false;
       }
 
+      if (message.type === 'TAX_CALC_SYNC_PAYLOAD' && message.payload) {
+        const v = verifyPayload(message.payload);
+        if (!v.ok) {
+          logEvent('runtime_sync_rejected', v.error);
+          sendResponse({ ok: false, error: v.error });
+          return false;
+        }
+        activePayload = v.payload;
+        try {
+          chrome.storage.local.set({ [STORAGE_KEY]: v.payload });
+        } catch (e) {
+          // ignore
+        }
+        currentStatusText = 'Synced live payload: ' + v.payload.profileName + ' (' + v.payload.itrForm + ')';
+        updateHud();
+        logEvent('runtime_sync_accepted', { profile: v.payload.profileName, itrForm: v.payload.itrForm });
+        sendResponse({ ok: true, message: currentStatusText, queueState: readQueueState() });
+        return false;
+      }
+
       if (message.type === 'TAX_CALC_V5_START_AUTOPILOT') {
         const q = readQueueState();
         q.isRunning = true;
         q.attemptedCardKeys = [];
         writeQueueState(q);
         createHud();
-        runAutoPilotStep(message.payload).then((res) => sendResponse(res));
+        ensurePayloadLoaded(message.payload)
+          .then((loaded) => runAutoPilotStep(loaded || message.payload))
+          .then((res) => sendResponse(res));
         return true;
       }
 
@@ -2255,13 +2399,17 @@ const CONTENT_SCRIPT_JS = `(() => {
 
       if (message.type === 'TAX_CALC_V5_DRY_RUN') {
         createHud();
-        fillActivePage(true, message.payload).then((res) => sendResponse(res));
+        ensurePayloadLoaded(message.payload)
+          .then((loaded) => fillActivePage(true, loaded || message.payload))
+          .then((res) => sendResponse(res));
         return true;
       }
 
       if (message.type === 'TAX_CALC_V5_FILL_PAGE') {
         createHud();
-        fillActivePage(false, message.payload).then((res) => sendResponse(res));
+        ensurePayloadLoaded(message.payload)
+          .then((loaded) => fillActivePage(false, loaded || message.payload))
+          .then((res) => sendResponse(res));
         return true;
       }
 
@@ -2280,6 +2428,24 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
 
       return false;
+    });
+  }
+
+  // Live storage sync: update activePayload immediately whenever popup updates TAX_CALC_ITD_PAYLOAD_V5.
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName !== 'local') return;
+      const change = changes && changes[STORAGE_KEY];
+      if (!change || !change.newValue) return;
+      const v = verifyPayload(change.newValue);
+      if (!v.ok) {
+        logEvent('storage_change_rejected', v.error);
+        return;
+      }
+      activePayload = v.payload;
+      currentStatusText = 'Payload updated: ' + v.payload.profileName + ' (' + v.payload.itrForm + ')';
+      logEvent('storage_change_synced', { profile: v.payload.profileName, itrForm: v.payload.itrForm });
+      updateHud();
     });
   }
 
@@ -2309,7 +2475,7 @@ const CONTENT_SCRIPT_JS = `(() => {
   });
 })();`;
 
-const README_INSTALL_TXT = `TAX CALC. ITD AUTO-PILOT (MV3) — VERSION 5.0.0
+const README_INSTALL_TXT = `TAX CALC. ITD AUTO-PILOT (MV3) — VERSION 5.0.3
 =================================================
 Live DOM Introspection Engine for eportal.incometax.gov.in
 
@@ -2320,10 +2486,10 @@ HOW TO INSTALL (Chrome / Edge):
 4. Click "Load unpacked" and select the unzipped folder.
 
 HOW TO USE:
-1. Open TAX CALC. and sign/copy your payload (or use bundled default_payload.json when exported with a payload).
-2. Log into eportal.incometax.gov.in and navigate to the ITR Return Summary.
-3. Open the extension popup (or floating HUD: TAX CALC. AUTO-PILOT V5.0.0).
-4. Click "Dry-Run" to inspect matched fields, then "Start Auto-Pilot v5.0".
+1. Open TAX CALC. (localhost, *.run.app, *.web.app, or AI Studio preview iframe) and click "SYNC TAB" — works from any tab via MAIN-world frame sync without copying to clipboard.
+2. Log into eportal.incometax.gov.in and navigate to the ITR Return Summary (open ITD tabs receive the live payload automatically).
+3. Open the extension popup (or floating HUD: TAX CALC. AUTO-PILOT V5.0.3).
+4. Click "Dry-Run" to inspect matched fields, then "Start Auto-Pilot v5.0.3".
 5. Click "DOWNLOAD LOG" anytime to export the JSON diagnostic trace.
 
 SAFETY GUARANTEES:
