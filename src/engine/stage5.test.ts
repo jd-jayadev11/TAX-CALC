@@ -810,6 +810,17 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       verifiedCount: 7,
       pendingSubformFill: null,
       lastPayloadChecksum: null,
+      visitedSchedules: [],
+      savedVerifiedSchedules: [],
+      blockedSchedules: [],
+      fieldsMatchedCount: 0,
+      fieldsWrittenCount: 0,
+      fieldsReadbackVerifiedCount: 0,
+      fieldsFailedCount: 0,
+      childSubformsPending: [],
+      childSubformsCompleted: [],
+      completedChildFieldIds: [],
+      runOutcome: 'idle',
     });
     delete sessionStore['TAX_CALC_AUTOPILOT_QUEUE_V5'];
     const rehydrated = await api.hydrateQueueStateFromStorage();
@@ -823,10 +834,17 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     const files = buildExtensionPackageFiles();
     const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
 
-    // Static checks: registry embedded + strict gate score + fill-first trace events
+    // Static checks: registry embedded + strict gate score + separated lifecycle trace events
     assert.equal(contentJs.includes('SCHEMA_REGISTRY'), true);
     assert.equal(contentJs.includes('READONLY_PATHS_BY_FORM'), true);
-    assert.equal(contentJs.includes('field_verified'), true);
+    assert.equal(contentJs.includes('field_matched'), true);
+    assert.equal(contentJs.includes('field_written'), true);
+    assert.equal(contentJs.includes('field_readback_verified'), true);
+    assert.equal(contentJs.includes('schedule_save_started'), true);
+    assert.equal(contentJs.includes('schedule_save_confirmed'), true);
+    assert.equal(contentJs.includes('schedule_verification_failed'), true);
+    assert.equal(contentJs.includes('schedule_dom_snapshot'), true);
+    assert.equal(contentJs.includes('field_verified'), false);
     assert.equal(contentJs.includes('field_unmatched'), true);
     assert.equal(contentJs.includes('pendingSubformFill'), true);
     assert.equal(contentJs.includes('queue_reset_checksum_changed'), true);
@@ -1095,11 +1113,12 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       sliceBetween(contentJs, 'const FORBIDDEN_BUTTON_TERMS =', 'const ACTIVE_EMPTY_ALLOWLIST ='),
       sliceBetween(contentJs, 'const NESTED_ONE_ROW_ADD_GATES =', 'const CR_CHAR ='),
       sliceBetween(contentJs, 'function normalizeText(value)', 'function sleep(ms)'),
+      sliceBetween(contentJs, 'function redactValueForLog(value)', 'function loadTrace()'),
       sliceBetween(contentJs, 'function defaultQueueState()', 'function canonicalJsonForChecksum(value)'),
       sliceBetween(contentJs, 'function isInExcludedChrome(el)', 'function isPortalWebsiteHost()'),
       sliceBetween(contentJs, 'const SHORT_SCHEDULE_TOKENS =', '// 2. Accordion Expander'),
       sliceBetween(contentJs, 'function isRowZeroMountedForGate(', 'function snapshotVisibleInputs()'),
-      sliceBetween(contentJs, 'async function fillActivePage(', 'function isActiveEmptyScheduleKey('),
+      sliceBetween(contentJs, 'function isPopulatedEntry(', 'function isActiveEmptyScheduleKey('),
       'return { toCanonicalScheduleToken, buildDynamicScheduleMap, resolveCardScheduleToken, detectCurrentPage, findReturnSummaryCards, filterEntriesForSchedule, getUnifiedEntries, fillActivePage, readQueueState, writeQueueState, resetQueueForNewRun, syncQueueChecksumIfChanged, isCardActiveInPayload };',
     ].join('\n');
 
@@ -1182,8 +1201,13 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(readonlyTotal.value, '0'); // readonly formula key MUST NEVER be overwritten
     assert.equal(fillRes.wroteCount, 1);
     assert.equal(api.readQueueState().verifiedCount, 1);
-    assert.ok(traceEvents.some((t) => t.event === 'field_verified' && t.detail?.fieldId === 'ScheduleAL.MovableAsset.DepositsInBank'));
-    assert.ok(traceEvents.some((t) => t.event === 'field_unmatched' && t.detail?.fieldId === 'ScheduleAL.TotalAssets'));
+    assert.ok(traceEvents.some((t) => t.event === 'schedule_dom_snapshot' && t.detail?.scheduleKey === 'ScheduleAL'));
+    assert.ok(traceEvents.some((t) => t.event === 'field_matched' && t.detail?.fieldId === 'ScheduleAL.MovableAsset.DepositsInBank'));
+    assert.ok(traceEvents.some((t) => t.event === 'field_written' && t.detail?.fieldId === 'ScheduleAL.MovableAsset.DepositsInBank'));
+    assert.ok(traceEvents.some((t) => t.event === 'field_readback_verified' && t.detail?.fieldId === 'ScheduleAL.MovableAsset.DepositsInBank'));
+    assert.ok(traceEvents.some((t) => t.event === 'field_unmatched' && t.detail?.fieldId === 'ScheduleAL.TotalAssets' && t.detail?.rejectionReason === 'rejected_formula'));
+    // Redaction check: raw amount "450000" must never appear in trace events
+    assert.equal(JSON.stringify(traceEvents).includes('450000'), false);
 
     // 5. Checksum-change reset guardrail clears stale queue counters
     api.writeQueueState({
@@ -1202,6 +1226,815 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
     assert.equal(resetState.verifiedCount, 0);
     assert.equal(resetState.pendingSubformFill, null);
     assert.equal(resetState.lastPayloadChecksum, 'bbbbbbbbbbbbbbbb');
+  });
+
+  it('prevents false-success saves, enforces strict unambiguous matching, redacts live DOM snapshots, verifies readback & post-save, preserves empty-schedule confirm, and resumes parent after child subform', async () => {
+    const files = buildExtensionPackageFiles();
+    const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
+
+    const sliceBetween = (src: string, startMarker: string, endMarker: string) => {
+      const s = src.indexOf(startMarker);
+      const e = src.indexOf(endMarker, s);
+      assert.ok(s >= 0 && e > s, `Failed slicing contentScript.js from ${startMarker} to ${endMarker}`);
+      return src.slice(s, e);
+    };
+
+    type TestEl = {
+      tagName: string;
+      id: string;
+      name: string;
+      type: string;
+      value: string;
+      readOnly: boolean;
+      disabled: boolean;
+      role: string;
+      className: string;
+      placeholder: string;
+      attrs: Record<string, string>;
+      parentElement: TestEl | null;
+      children: TestEl[];
+      ownText: string;
+      style: Record<string, string>;
+      isConnected: boolean;
+      clicks: number;
+      onClick?: () => void;
+      readonly innerText: string;
+      readonly textContent: string;
+      getAttribute(n: string): string | null;
+      getBoundingClientRect(): { width: number; height: number };
+      contains(o: TestEl | null): boolean;
+      matches(sel: string): boolean;
+      closest(sel: string): TestEl | null;
+      querySelectorAll(sel: string): TestEl[];
+      querySelector(sel: string): TestEl | null;
+      appendChild(c: TestEl): TestEl;
+      focus(): void;
+      blur(): void;
+      dispatchEvent(): boolean;
+      click(): void;
+      scrollIntoView(): void;
+    };
+
+    const makeEl = (
+      tag: string,
+      opts: {
+        id?: string;
+        name?: string;
+        type?: string;
+        value?: string;
+        readOnly?: boolean;
+        disabled?: boolean;
+        role?: string;
+        className?: string;
+        placeholder?: string;
+        text?: string;
+        attrs?: Record<string, string>;
+        onClick?: () => void;
+      } = {},
+    ): TestEl => {
+      const attrs: Record<string, string> = { ...(opts.attrs || {}) };
+      if (opts.placeholder) attrs.placeholder = opts.placeholder;
+      if (opts.name) attrs.name = opts.name;
+      const el: TestEl = {
+        tagName: tag.toUpperCase(),
+        id: opts.id || '',
+        name: opts.name || '',
+        type: opts.type || (tag.toLowerCase() === 'input' ? 'text' : ''),
+        value: opts.value || '',
+        readOnly: Boolean(opts.readOnly),
+        disabled: Boolean(opts.disabled),
+        role: opts.role || '',
+        className: opts.className || '',
+        placeholder: opts.placeholder || '',
+        attrs,
+        parentElement: null,
+        children: [],
+        ownText: opts.text || '',
+        style: {},
+        isConnected: true,
+        clicks: 0,
+        onClick: opts.onClick,
+        get innerText(): string {
+          return this.children.length === 0
+            ? this.ownText
+            : [this.ownText, ...this.children.map((c) => c.innerText)].filter(Boolean).join(' ');
+        },
+        get textContent(): string {
+          return this.innerText;
+        },
+        getAttribute(n: string) {
+          if (n === 'id') return this.id || null;
+          if (n === 'name') return this.name || null;
+          if (n === 'role') return this.role || null;
+          if (n === 'class') return this.className || null;
+          if (n === 'type') return this.type || null;
+          if (n === 'placeholder') return this.placeholder || null;
+          return this.attrs[n] ?? null;
+        },
+        getBoundingClientRect: () => ({ width: 140, height: 32 }),
+        contains(o) {
+          if (!o) return false;
+          return o === this || this.children.some((c) => c.contains(o));
+        },
+        matches(sel) {
+          return sel.split(',').map((s) => s.trim()).filter(Boolean).some((p) => {
+            if (p.startsWith('#')) return this.id === p.slice(1);
+            if (p.startsWith('.')) return this.className.split(/\s+/).includes(p.slice(1));
+            const tagAttr = p.match(/^([a-z0-9-]+)\[([a-z-]+)="([^"]+)"\]$/i);
+            if (tagAttr) return this.tagName === tagAttr[1].toUpperCase() && this.getAttribute(tagAttr[2]) === tagAttr[3];
+            const am = p.match(/^\[([a-z-]+)="([^"]+)"\]$/i);
+            if (am) return this.getAttribute(am[1]) === am[2];
+            const aeq = p.match(/^\[([a-z-]+)\*="([^"]+)"\]$/i);
+            if (aeq) return String(this.getAttribute(aeq[1]) || '').includes(aeq[2]);
+            const aend = p.match(/^\[([a-z-]+)\$="([^"]+)"\]$/i);
+            if (aend) return String(this.getAttribute(aend[1]) || '').endsWith(aend[2]);
+            const ap = p.match(/^\[([a-z-]+)\]$/i);
+            if (ap) return this.getAttribute(ap[1]) !== null;
+            return this.tagName === p.toUpperCase();
+          });
+        },
+        closest(sel) {
+          let cur: TestEl | null = this;
+          while (cur) {
+            if (cur.matches(sel)) return cur;
+            cur = cur.parentElement;
+          }
+          return null;
+        },
+        querySelectorAll(sel) {
+          const out: TestEl[] = [];
+          const walk = (n: TestEl) => {
+            for (const c of n.children) {
+              if (c.matches(sel)) out.push(c);
+              walk(c);
+            }
+          };
+          walk(this);
+          return out;
+        },
+        querySelector(sel) {
+          return this.querySelectorAll(sel)[0] || null;
+        },
+        appendChild(c) {
+          c.parentElement = this;
+          this.children.push(c);
+          return c;
+        },
+        focus() {},
+        blur() {},
+        dispatchEvent: () => true,
+        click() {
+          this.clicks += 1;
+          if (this.onClick) this.onClick();
+        },
+        scrollIntoView() {},
+      };
+      return el;
+    };
+
+    const createHarness = (payload: Record<string, unknown>, initialHash: string) => {
+      const body = makeEl('body');
+      const chromeStore: Record<string, unknown> = {};
+      const sessionStore: Record<string, string> = {};
+      const traceEvents: Array<{ event: string; detail: Record<string, unknown> | null }> = [];
+      let executionTraceRef: Array<{ event: string; detail: Record<string, unknown> | null }> = traceEvents;
+
+      const fakeWindow = {
+        location: {
+          href: 'https://eportal.incometax.gov.in/iec/foservices/' + initialHash,
+          hash: initialHash,
+          pathname: '/iec/foservices/',
+        },
+        HTMLInputElement: { prototype: {} },
+        HTMLTextAreaElement: { prototype: {} },
+        getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }),
+      };
+      const fakeDocument = {
+        body,
+        documentElement: body,
+        getElementById: (id: string) => body.querySelector('#' + id),
+        querySelector: (sel: string) => body.querySelector(sel),
+        querySelectorAll: (sel: string) => body.querySelectorAll(sel),
+      };
+      const fakeChrome = {
+        storage: {
+          local: {
+            set: async (obj: Record<string, unknown>) => Object.assign(chromeStore, obj),
+            get: async (key: string) => ({ [key]: chromeStore[key] }),
+          },
+        },
+      };
+      const fakeSessionStorage = {
+        getItem: (k: string) => sessionStore[k] ?? null,
+        setItem: (k: string, v: string) => {
+          sessionStore[k] = v;
+        },
+      };
+
+      const runtimeCode = [
+        'const ENGINE_VERSION = "' + EXTENSION_VERSION + '";',
+        'const QUEUE_KEY = "TAX_CALC_AUTOPILOT_QUEUE_V5";',
+        'const EXCLUDED_HUD_IDS = ["taxcalc-autopilot-hud"];',
+        'const CR_CHAR = String.fromCharCode(13);',
+        'const NBSP_CHAR = String.fromCharCode(160);',
+        'let activePayload = injectedPayload;',
+        'let executionTrace = traceEvents;',
+        'let lastUndoSnapshot = [];',
+        'let stepInFlight = false;',
+        'let currentStatusText = "";',
+        'function updateHud() {}',
+        'function scheduleAutoResume() {}',
+        'function logEvent(evt, detail) { executionTrace.push({ event: evt, detail: detail || null }); }',
+        'function sleep() { return Promise.resolve(); }',
+        'function waitForDomMutation() { return Promise.resolve(true); }',
+        'function isSessionEnded() { return false; }',
+        'function ensurePayloadLoaded() { return Promise.resolve(activePayload); }',
+        'async function expandAllAccordions() { return 0; }',
+        sliceBetween(contentJs, 'const SCHEMA_REGISTRY =', 'const FORBIDDEN_BUTTON_TERMS ='),
+        sliceBetween(contentJs, 'const FORBIDDEN_BUTTON_TERMS =', 'const NESTED_ONE_ROW_ADD_GATES ='),
+        sliceBetween(contentJs, 'const NESTED_ONE_ROW_ADD_GATES =', 'const CR_CHAR ='),
+        sliceBetween(contentJs, 'function normalizeText(value)', 'function sleep(ms)'),
+        sliceBetween(contentJs, 'function redactValueForLog(value)', 'function loadTrace()'),
+        sliceBetween(contentJs, 'function defaultQueueState()', 'function canonicalJsonForChecksum(value)'),
+        sliceBetween(contentJs, 'function isInExcludedChrome(el)', 'function isPortalWebsiteHost()'),
+        sliceBetween(contentJs, 'function getChildSaveTokenFromMarker(marker)', '// Dynamic schedule tokens'),
+        sliceBetween(contentJs, 'const SHORT_SCHEDULE_TOKENS =', '// 2. Accordion Expander'),
+        sliceBetween(contentJs, 'function nearestSectionText(', '// 3. Section-Targeted Gate Clicker'),
+        sliceBetween(contentJs, 'async function clickGateAndWait(', 'function triggerDownloadLog()'),
+        sliceBetween(contentJs, 'function isPopulatedEntry(', 'function undoLastWrites()'),
+        'return { runAutoPilotStep, fillActivePage, resolveStrictControlForEntry, verifyReadbackValue, captureLiveScheduleDomSnapshot, buildDiagnosticReportJson, readQueueState, writeQueueState, resetQueueForNewRun, detectSubformRoute, findSaveButtonResolution, areScheduleTokensCompatible };',
+      ].join('\n');
+
+      const api = new Function(
+        'window',
+        'document',
+        'chrome',
+        'sessionStorage',
+        'injectedPayload',
+        'traceEvents',
+        'Event',
+        runtimeCode,
+      )(fakeWindow, fakeDocument, fakeChrome, fakeSessionStorage, payload, executionTraceRef, class { constructor(_t: string) {} }) as {
+        runAutoPilotStep: (p?: unknown) => Promise<Record<string, unknown>>;
+        fillActivePage: (dryRun: boolean, p?: unknown) => Promise<Record<string, unknown>>;
+        resolveStrictControlForEntry: (e: Record<string, unknown>, used: unknown[]) => Record<string, unknown>;
+        verifyReadbackValue: (a: string, b: string, t: string) => { ok: boolean; reason: string | null; recalculated?: boolean };
+        captureLiveScheduleDomSnapshot: (k: string) => { snapshot: { controlCount: number; controls: Array<Record<string, unknown>> } };
+        buildDiagnosticReportJson: () => string;
+        readQueueState: () => Record<string, unknown>;
+        writeQueueState: (next: Record<string, unknown>) => Record<string, unknown>;
+        resetQueueForNewRun: (checksum: string | null, running: boolean) => Record<string, unknown>;
+        detectSubformRoute: () => string | null;
+        findSaveButtonResolution: (k: string) => { btn: unknown; reason: string | null; matchCount: number; candidateIds: string[] };
+        areScheduleTokensCompatible: (a: string, b: string) => boolean;
+      };
+
+      return { body, fakeWindow, traceEvents, api };
+    };
+
+    const makeSignedPayload = (itrForm: string, entries: Array<Record<string, unknown>>, extra: Record<string, unknown> = {}) => {
+      const unsigned: Record<string, unknown> = {
+        magic: BRIDGE_MAGIC,
+        bridgeVersion: BRIDGE_MAGIC,
+        version: 1,
+        profileName: 'Test Profile',
+        itrForm,
+        formCode: itrForm,
+        regime: 'new',
+        entries,
+        scheduleDirectives: [],
+        ...extra,
+      };
+      return { ...unsigned, checksum: computePayloadChecksum(unsigned as never) };
+    };
+
+    // 1. Populated schedule with ZERO matched fields MUST NOT be saved.
+    {
+      const pl = makeSignedPayload('ITR-3', [
+        { scheduleKey: 'PARTA_PL', fieldId: 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt', label: '44ADA Gross Receipts', value: 2400000, fieldType: 'currency', sectionHint: 'PARTA_PL' },
+      ]);
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/parta_pl');
+      const unrelatedInput = makeEl('input', { id: 'unrelated_box', name: 'unrelated_box', placeholder: 'Enter note' });
+      const disabledBtnInput = makeEl('input', { id: 'PARTA_PL.SomeDisabled', disabled: true, attrs: { 'aria-label': 'Some Disabled Field' } });
+      const saveBtn = makeEl('button', { id: 'PARTA_PL_save', text: 'Save' });
+      h.body.appendChild(unrelatedInput);
+      h.body.appendChild(disabledBtnInput);
+      h.body.appendChild(saveBtn);
+      h.api.resetQueueForNewRun(String(pl.checksum), true);
+
+      const res = await h.api.runAutoPilotStep(pl);
+      assert.equal(res.ok, false);
+      assert.equal(res.blocked, true);
+      assert.equal(saveBtn.clicks, 0); // Save MUST NOT be clicked!
+      const q = h.api.readQueueState();
+      assert.equal(q.isRunning, false);
+      assert.equal(q.runOutcome, 'incomplete_blocked');
+      assert.equal((q.blockedSchedules as unknown[]).length, 1);
+      assert.equal((q.savedVerifiedSchedules as unknown[]).length, 0);
+      // Live DOM snapshot captured disabled & visible controls with NO raw values
+      const snap = h.traceEvents.find((t) => t.event === 'schedule_dom_snapshot');
+      assert.ok(snap);
+      const controls = snap!.detail!.controls as Array<Record<string, unknown>>;
+      assert.ok(controls.some((c) => c.id === 'PARTA_PL.SomeDisabled' && c.disabled === true));
+      assert.ok(controls.every((c) => !('value' in c)));
+      assert.ok(h.traceEvents.some((t) => t.event === 'schedule_verification_failed' && t.detail?.stage === 'pre_save_zero_writes'));
+    }
+
+    // 2. Partially matched populated schedule MUST NOT be saved or reported successful.
+    {
+      const pl = makeSignedPayload('ITR-3', [
+        { scheduleKey: 'PARTA_PL', fieldId: 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt', label: '44ADA Gross Receipts', value: 2400000, fieldType: 'currency' },
+        { scheduleKey: 'PARTA_PL', fieldId: 'PARTA_PL.PersumptiveInc44ADA.PersumptiveInc44ADA', label: '44ADA Presumptive Income', value: 1200000, fieldType: 'currency' },
+      ]);
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/parta_pl');
+      h.body.appendChild(makeEl('input', { id: 'PARTA_PL.PersumptiveInc44ADA.GrsReceipt' }));
+      const saveBtn = makeEl('button', { id: 'PARTA_PL_save', text: 'Save' });
+      h.body.appendChild(saveBtn);
+      h.api.resetQueueForNewRun(String(pl.checksum), true);
+
+      const res = await h.api.runAutoPilotStep(pl);
+      assert.equal(res.ok, false);
+      assert.equal(res.blocked, true);
+      assert.equal(saveBtn.clicks, 0);
+      const q = h.api.readQueueState();
+      assert.equal(q.fieldsWrittenCount, 1);
+      assert.equal(q.fieldsReadbackVerifiedCount, 1);
+      assert.equal((q.savedVerifiedSchedules as unknown[]).length, 0);
+      assert.equal((q.blockedSchedules as unknown[]).length, 1);
+    }
+
+    // 3. Correctly matched and written field passes distinct lifecycle + readback verification (formatted & negative) and redacts amounts.
+    {
+      const pl = makeSignedPayload('ITR-3', [
+        { scheduleKey: 'ITR3ScheduleBP', fieldId: 'ITR3ScheduleBP.BusinessIncOthThanSpec.NetPLFromBusOthThanSpec7A7B7C', label: 'BP F&O Net P&L', value: -225000, fieldType: 'currency' },
+      ]);
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/itr3schedulebp');
+      const inp = makeEl('input', { id: 'ITR3ScheduleBP.BusinessIncOthThanSpec.NetPLFromBusOthThanSpec7A7B7C' });
+      const saveBtn = makeEl('button', { id: 'ITR3ScheduleBP_save', text: 'Save' });
+      h.body.appendChild(inp);
+      h.body.appendChild(saveBtn);
+      h.api.resetQueueForNewRun(String(pl.checksum), true);
+
+      const res = await h.api.runAutoPilotStep(pl);
+      assert.equal(res.ok, true);
+      assert.equal(res.savedAndVerified, true);
+      assert.equal(saveBtn.clicks, 1);
+      assert.equal(inp.value, '-225000');
+      assert.equal(h.api.verifyReadbackValue('-225000', '₹ -2,25,000.00', 'currency').ok, true);
+      assert.equal(h.api.verifyReadbackValue('15-Mar-2026', '2026-03-15', 'date').ok, true);
+      const events = h.traceEvents.map((t) => t.event);
+      assert.ok(events.includes('schedule_dom_snapshot'));
+      assert.ok(events.includes('field_matched'));
+      assert.ok(events.includes('field_written'));
+      assert.ok(events.includes('field_readback_verified'));
+      assert.ok(events.includes('schedule_save_started'));
+      assert.ok(events.includes('schedule_save_confirmed'));
+      // Raw sensitive amount must NEVER appear in the exported diagnostic report
+      const report = h.api.buildDiagnosticReportJson();
+      assert.equal(report.includes('225000'), false);
+    }
+
+    // 4. Ambiguous DOM match, type mismatch (date vs amount, ISIN vs number), cross-schedule mismatch, and double-assignment are rejected.
+    {
+      const pl = makeSignedPayload('ITR-3', [
+        { scheduleKey: 'Schedule112A', fieldId: 'Schedule112A.Schedule112ADtls.0.ISINCode', label: 'ISIN Code', value: 'INE002A01018', fieldType: 'text' },
+        { scheduleKey: 'ScheduleVDA', fieldId: 'ScheduleVDA.ScheduleVDADtls.0.DateOfTransfer', label: 'Date of Transfer', value: '15-Mar-2026', fieldType: 'date' },
+      ]);
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/schedule112a');
+      // Two identical label inputs WITH valid schedule context -> MUST reject as ambiguous
+      const schedContainer = makeEl('div', { attrs: { 'data-itd-schedule': 'ScheduleAL' } });
+      const lblA = makeEl('label', { text: 'Same Label', attrs: { for: 'dup1' } });
+      const dup1 = makeEl('input', { id: 'dup1' });
+      const lblB = makeEl('label', { text: 'Same Label', attrs: { for: 'dup2' } });
+      const dup2 = makeEl('input', { id: 'dup2' });
+      // Wrong type: number input for ISIN
+      const isinNum = makeEl('input', { id: 'Schedule112A.Schedule112ADtls.0.ISINCode', type: 'number' });
+      // Wrong type: amount input for date
+      const dateAmt = makeEl('input', { id: 'ScheduleVDA.ScheduleVDADtls.0.DateOfTransfer', type: 'number', placeholder: 'Amount' });
+      // Wrong schedule: ScheduleHP control matching a ScheduleAL leaf key
+      const wrongSched = makeEl('input', { id: 'ScheduleHP.MovableAsset.DepositsInBank' });
+      schedContainer.appendChild(lblA);
+      schedContainer.appendChild(dup1);
+      schedContainer.appendChild(lblB);
+      schedContainer.appendChild(dup2);
+      h.body.appendChild(schedContainer);
+      h.body.appendChild(isinNum);
+      h.body.appendChild(dateAmt);
+      h.body.appendChild(wrongSched);
+
+      const ambRes = h.api.resolveStrictControlForEntry({ scheduleKey: 'ScheduleAL', fieldId: 'NoSuchId', label: 'Same Label', fieldType: 'currency' }, []);
+      assert.equal(ambRes.matched, false);
+      assert.equal(String(ambRes.rejectionReason).includes('rejected_ambiguous'), true);
+
+      const isinRes = h.api.resolveStrictControlForEntry(pl.entries[0] as Record<string, unknown>, []);
+      assert.equal(isinRes.matched, false);
+      assert.equal(String(isinRes.rejectionReason).includes('isin_cannot_be_number'), true);
+
+      const dateRes = h.api.resolveStrictControlForEntry(pl.entries[1] as Record<string, unknown>, []);
+      assert.equal(dateRes.matched, false);
+      assert.equal(String(dateRes.rejectionReason).includes('date_cannot_be_number'), true);
+
+      const schedRes = h.api.resolveStrictControlForEntry(
+        { scheduleKey: 'ScheduleAL', fieldId: 'ScheduleAL.MovableAsset.DepositsInBank', label: 'Deposits in Bank', fieldType: 'currency' },
+        [],
+      );
+      assert.equal(schedRes.matched, false);
+      assert.equal(schedRes.rejectionReason, 'rejected_schedule_mismatch');
+    }
+
+    // 5. Actually empty allowlisted schedule retains confirmation flow; non-allowlisted empty schedule does NOT zero-fill.
+    {
+      const pl = makeSignedPayload('ITR-3', []);
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/parta_oi');
+      const blankNum = makeEl('input', { id: 'PARTA_OI.Sec43B.TaxDutyCess', type: 'number', value: '' });
+      const confirmBtn = makeEl('button', { id: 'PARTA_OI_confirm', text: 'Confirm' });
+      h.body.appendChild(blankNum);
+      h.body.appendChild(confirmBtn);
+      h.api.resetQueueForNewRun(String(pl.checksum), true);
+
+      const res = await h.api.runAutoPilotStep(pl);
+      assert.equal(res.ok, true);
+      assert.equal(blankNum.value, '0'); // allowlisted empty schedule zero-fills
+      assert.equal(confirmBtn.clicks, 1);
+      assert.equal(h.api.readQueueState().confirmedEmptySchedules, 1);
+
+      const h2 = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/schedule-other-empty');
+      const nonAllowBlank = makeEl('input', { id: 'other_amount', type: 'number', value: '' });
+      const nonAllowConfirm = makeEl('button', { id: 'other_confirm', text: 'Confirm' });
+      h2.body.appendChild(nonAllowBlank);
+      h2.body.appendChild(nonAllowConfirm);
+      h2.api.resetQueueForNewRun(String(pl.checksum), true);
+      await h2.api.runAutoPilotStep(pl);
+      assert.equal(nonAllowBlank.value, ''); // non-allowlisted schedule does NOT blindly zero-fill!
+      assert.equal(nonAllowConfirm.clicks, 1);
+    }
+
+    // 6. Parent schedule with pending child subform defers save, completes child, and resumes parent cleanly.
+    {
+      const childEntry = {
+        scheduleKey: 'ScheduleCGFor23',
+        fieldId: 'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.FullConsideration',
+        label: 'Property Full Consideration',
+        value: 8500000,
+        fieldType: 'currency',
+        sectionHint: 'SaleofLandBuildDtls',
+      };
+      const pl = makeSignedPayload('ITR-3', [childEntry], {
+        scheduleDirectives: [
+          { scheduleKey: 'capitalGains', itdScheduleName: 'ScheduleCGFor23', angularRoute: 'schedulecgfor23', addGateDomIds: ['SaleofLandBuildDtls_add_lbl'], mode: 'populated' },
+        ],
+      });
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/schedulecgfor23');
+      const addGate = makeEl('button', {
+        id: 'SaleofLandBuildDtls_add_lbl',
+        text: 'Add',
+        onClick: () => {
+          h.fakeWindow.location.hash = '#/foreturns-ay26/fo-itr3-ay2026/SaleofLandBuildDtls.0';
+        },
+      });
+      const parentSave = makeEl('button', {
+        id: 'ScheduleCGFor23_save',
+        text: 'Save',
+        onClick: () => {
+          h.body.appendChild(makeEl('div', { text: 'Details saved successfully', role: 'alert' }));
+        },
+      });
+      h.body.appendChild(addGate);
+      h.body.appendChild(parentSave);
+      h.api.resetQueueForNewRun(String(pl.checksum), true);
+
+      // Step 1 on parent: clicks gate, navigates to child, DEFERS parent save
+      const step1 = await h.api.runAutoPilotStep(pl);
+      assert.equal(step1.ok, true);
+      assert.equal(parentSave.clicks, 0);
+      assert.ok(h.api.readQueueState().pendingSubformFill);
+
+      // Step 2 on child subform: fills child input, saves child WITH explicit confirmation banner, clears pending, returns to parent
+      h.body.children = [];
+      const childInput = makeEl('input', { id: childEntry.fieldId });
+      const childSave = makeEl('button', {
+        id: 'SaleofLandBuildDtls_save',
+        text: 'Save',
+        onClick: () => {
+          h.body.children = [];
+          h.fakeWindow.location.hash = '#/foreturns-ay26/fo-itr3-ay2026/schedulecgfor23';
+          h.body.appendChild(makeEl('div', { text: 'Details saved successfully', role: 'alert' }));
+        },
+      });
+      h.body.appendChild(childInput);
+      h.body.appendChild(childSave);
+      const step2 = await h.api.runAutoPilotStep(pl);
+      assert.equal(step2.ok, true);
+      assert.equal(step2.savedAndVerified, true);
+      assert.equal(childInput.value, '8500000');
+      assert.equal(childSave.clicks, 1);
+      assert.equal(h.api.readQueueState().pendingSubformFill, null);
+      assert.ok((h.api.readQueueState().completedChildFieldIds as string[]).includes(childEntry.fieldId));
+
+      // Step 3 back on parent: does NOT falsely block on child-handled field, saves parent cleanly WITH explicit confirmation
+      h.body.children = [];
+      h.body.appendChild(parentSave);
+      const step3 = await h.api.runAutoPilotStep(pl);
+      assert.equal(step3.ok, true);
+      assert.equal(step3.savedAndVerified, true);
+      assert.equal(parentSave.clicks, 1);
+      assert.ok((h.api.readQueueState().savedVerifiedSchedules as string[]).includes('ScheduleCGFor23'));
+    }
+
+    // 7. Clicking Save alone MUST NOT mark schedule successful if post-save recalculation/navigation leaves persistence unverified.
+    {
+      const pl = makeSignedPayload('ITR-3', [
+        { scheduleKey: 'ScheduleAL', fieldId: 'ScheduleAL.MovableAsset.DepositsInBank', label: 'Deposits in Bank', value: 500000, fieldType: 'currency' },
+      ]);
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/scheduleal');
+      const inp = makeEl('input', { id: 'ScheduleAL.MovableAsset.DepositsInBank' });
+      const saveBtn = makeEl('button', {
+        id: 'ScheduleAL_save',
+        text: 'Save',
+        onClick: () => {
+          // Simulate portal silently wiping/recalculating the value on Save
+          inp.value = '0';
+        },
+      });
+      h.body.appendChild(inp);
+      h.body.appendChild(saveBtn);
+      h.api.resetQueueForNewRun(String(pl.checksum), true);
+
+      const res = await h.api.runAutoPilotStep(pl);
+      assert.equal(res.ok, false);
+      assert.equal(res.blocked, true);
+      assert.equal(saveBtn.clicks, 1);
+      assert.equal((h.api.readQueueState().savedVerifiedSchedules as string[]).length, 0);
+      assert.equal((h.api.readQueueState().blockedSchedules as unknown[]).length, 1);
+      assert.ok(h.traceEvents.some((t) => t.event === 'schedule_verification_failed' && t.detail?.stage === 'post_save'));
+
+      // Also test navigating away without explicit save confirmation banner -> NOT marked successful
+      const hNav = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/scheduleal');
+      const inpNav = makeEl('input', { id: 'ScheduleAL.MovableAsset.DepositsInBank' });
+      const saveNav = makeEl('button', {
+        id: 'ScheduleAL_save',
+        text: 'Save',
+        onClick: () => {
+          hNav.fakeWindow.location.hash = '#/foreturns-ay26/fo-itr3-ay2026/fo-schedules-summary';
+        },
+      });
+      hNav.body.appendChild(inpNav);
+      hNav.body.appendChild(saveNav);
+      hNav.api.resetQueueForNewRun(String(pl.checksum), true);
+      const navRes = await hNav.api.runAutoPilotStep(pl);
+      assert.equal(navRes.ok, false);
+      assert.equal(navRes.blocked, true);
+      assert.equal((hNav.api.readQueueState().savedVerifiedSchedules as string[]).length, 0);
+    }
+
+    // 8. Regression: Child route returning to parent without save confirmation MUST NOT mark child fields completed and MUST block parent resume.
+    {
+      const childEntry = {
+        scheduleKey: 'ScheduleCGFor23',
+        fieldId: 'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.FullConsideration',
+        label: 'Property Full Consideration',
+        value: 8500000,
+        fieldType: 'currency',
+        sectionHint: 'SaleofLandBuildDtls',
+      };
+      const pl = makeSignedPayload('ITR-3', [childEntry], {
+        scheduleDirectives: [
+          { scheduleKey: 'capitalGains', itdScheduleName: 'ScheduleCGFor23', angularRoute: 'schedulecgfor23', addGateDomIds: ['SaleofLandBuildDtls_add_lbl'], mode: 'populated' },
+        ],
+      });
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/SaleofLandBuildDtls.0');
+      const childInput = makeEl('input', { id: childEntry.fieldId });
+      const childSave = makeEl('button', {
+        id: 'SaleofLandBuildDtls_save',
+        text: 'Save',
+        onClick: () => {
+          // Simulate portal jumping back to parent with NO confirmation banner and NO readable persisted DOM.
+          h.body.children = [];
+          h.fakeWindow.location.hash = '#/foreturns-ay26/fo-itr3-ay2026/schedulecgfor23';
+        },
+      });
+      h.body.appendChild(childInput);
+      h.body.appendChild(childSave);
+      h.api.resetQueueForNewRun(String(pl.checksum), true);
+      h.api.writeQueueState({
+        ...h.api.readQueueState(),
+        pendingSubformFill: {
+          parentScheduleKey: 'ScheduleCGFor23',
+          parentHash: '#/foreturns-ay26/fo-itr3-ay2026/schedulecgfor23',
+          childKey: 'SaleofLandBuildDtls.0',
+          entryFieldIds: [childEntry.fieldId],
+          gateId: 'SaleofLandBuildDtls_add_lbl',
+        },
+        childSubformsPending: ['SaleofLandBuildDtls.0'],
+      });
+
+      const res = await h.api.runAutoPilotStep(pl);
+      assert.equal(res.ok, false);
+      assert.equal(res.blocked, true);
+      const q = h.api.readQueueState();
+      assert.equal((q.completedChildFieldIds as string[]).includes(childEntry.fieldId), false);
+      assert.ok(q.pendingSubformFill);
+      assert.equal((q.pendingSubformFill as Record<string, unknown>).verificationPending, true);
+      assert.equal((q.childSubformsCompleted as string[]).length, 0);
+      assert.ok((q.childSubformsPending as string[]).includes('SaleofLandBuildDtls.0'));
+
+      // Parent resume (explicitly restarted) MUST remain blocked and MUST NOT click parent Save or skip unresolved child entries.
+      const parentSave = makeEl('button', { id: 'ScheduleCGFor23_save', text: 'Save' });
+      h.body.appendChild(parentSave);
+      h.api.writeQueueState({ ...h.api.readQueueState(), isRunning: true });
+      const resumeRes = await h.api.runAutoPilotStep(pl);
+      assert.equal(resumeRes.ok, false);
+      assert.equal(resumeRes.blocked, true);
+      assert.equal(parentSave.clicks, 0);
+      assert.equal((h.api.readQueueState().savedVerifiedSchedules as string[]).length, 0);
+    }
+
+    // 9. Regression: Child field value wiped during Save cannot be marked persisted.
+    {
+      const childEntry = {
+        scheduleKey: 'ScheduleVDA',
+        fieldId: 'ScheduleVDA.ScheduleVDADtls.0.SaleConsideration',
+        label: 'VDA Sale Consideration',
+        value: 300000,
+        fieldType: 'currency',
+      };
+      const pl = makeSignedPayload('ITR-3', [childEntry]);
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/ScheduleVDADtls.0');
+      const inp = makeEl('input', { id: childEntry.fieldId });
+      const saveBtn = makeEl('button', {
+        id: 'ScheduleVDADtls_save',
+        text: 'Save',
+        onClick: () => {
+          inp.value = '0'; // silently wiped during Save
+        },
+      });
+      h.body.appendChild(inp);
+      h.body.appendChild(saveBtn);
+      h.api.resetQueueForNewRun(String(pl.checksum), true);
+      h.api.writeQueueState({
+        ...h.api.readQueueState(),
+        pendingSubformFill: {
+          parentScheduleKey: 'ScheduleVDA',
+          parentHash: '#/foreturns-ay26/fo-itr3-ay2026/schedulevda',
+          childKey: 'ScheduleVDADtls.0',
+          entryFieldIds: [childEntry.fieldId],
+          gateId: '',
+        },
+      });
+      const res = await h.api.runAutoPilotStep(pl);
+      assert.equal(res.ok, false);
+      assert.equal(res.blocked, true);
+      assert.equal(saveBtn.clicks, 1);
+      const q = h.api.readQueueState();
+      assert.equal((q.completedChildFieldIds as string[]).includes(childEntry.fieldId), false);
+      assert.ok(q.pendingSubformFill);
+      assert.equal((q.savedVerifiedSchedules as string[]).length, 0);
+    }
+
+    // 10. Regression: Parent Save (allCompletedViaChild) with NO confirmation and NO persistence evidence MUST be blocked (even if URL stays unchanged).
+    {
+      const childEntry = {
+        scheduleKey: 'ScheduleCGFor23',
+        fieldId: 'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.FullConsideration',
+        label: 'Property Full Consideration',
+        value: 8500000,
+        fieldType: 'currency',
+      };
+      const pl = makeSignedPayload('ITR-3', [childEntry]);
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/schedulecgfor23');
+      const parentSave = makeEl('button', { id: 'ScheduleCGFor23_save', text: 'Save' }); // no banner, no field DOM, URL unchanged
+      h.body.appendChild(parentSave);
+      h.api.resetQueueForNewRun(String(pl.checksum), true);
+      h.api.writeQueueState({
+        ...h.api.readQueueState(),
+        completedChildFieldIds: [childEntry.fieldId],
+      });
+      const res = await h.api.runAutoPilotStep(pl);
+      assert.equal(res.ok, false);
+      assert.equal(res.blocked, true);
+      assert.equal(parentSave.clicks, 1);
+      assert.equal((h.api.readQueueState().savedVerifiedSchedules as string[]).includes('ScheduleCGFor23'), false);
+      assert.ok(h.traceEvents.some((t) => t.event === 'schedule_verification_failed' && t.detail?.reason === 'parent_save_unconfirmed_after_child'));
+
+      // Also verify existing blocked child prevents parent Save or clearing blocked status.
+      const hBlk = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/schedulecgfor23');
+      const pSaveBlk = makeEl('button', { id: 'ScheduleCGFor23_save', text: 'Save' });
+      hBlk.body.appendChild(pSaveBlk);
+      hBlk.api.resetQueueForNewRun(String(pl.checksum), true);
+      hBlk.api.writeQueueState({
+        ...hBlk.api.readQueueState(),
+        completedChildFieldIds: [childEntry.fieldId],
+        blockedSchedules: [{ scheduleKey: 'SaleofLandBuildDtls.0', parentScheduleKey: 'ScheduleCGFor23', reason: 'child_failed' }],
+      });
+      const blkRes = await hBlk.api.runAutoPilotStep(pl);
+      assert.equal(blkRes.ok, false);
+      assert.equal(blkRes.blocked, true);
+      assert.equal(pSaveBlk.clicks, 0);
+      assert.equal((hBlk.api.readQueueState().blockedSchedules as unknown[]).length, 1);
+    }
+
+    // 11. Regression: Unrelated visible Save button is NEVER clicked as a fallback; multiple matching Save buttons reject as ambiguous.
+    {
+      const pl = makeSignedPayload('ITR-3', [
+        { scheduleKey: 'ScheduleAL', fieldId: 'ScheduleAL.MovableAsset.DepositsInBank', label: 'Deposits in Bank', value: 100000, fieldType: 'currency' },
+      ]);
+      const hUnrel = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/scheduleal');
+      const inp = makeEl('input', { id: 'ScheduleAL.MovableAsset.DepositsInBank' });
+      const unrelatedSave = makeEl('button', { id: 'OtherSchedule_save', text: 'Save' });
+      const genericSave = makeEl('button', { id: 'btn_generic', text: 'Save' });
+      hUnrel.body.appendChild(inp);
+      hUnrel.body.appendChild(unrelatedSave);
+      hUnrel.body.appendChild(genericSave);
+      hUnrel.api.resetQueueForNewRun(String(pl.checksum), true);
+      const unrelRes = await hUnrel.api.runAutoPilotStep(pl);
+      assert.equal(unrelRes.ok, false);
+      assert.equal(unrelRes.blocked, true);
+      assert.equal(unrelatedSave.clicks, 0);
+      assert.equal(genericSave.clicks, 0);
+      assert.equal(hUnrel.api.findSaveButtonResolution('ScheduleAL').reason, 'save_button_not_found');
+
+      const hAmb = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/scheduleal');
+      const inpAmb = makeEl('input', { id: 'ScheduleAL.MovableAsset.DepositsInBank' });
+      const saveA = makeEl('button', { id: 'ScheduleAL_save', text: 'Save' });
+      const saveB = makeEl('button', { id: 'form.ScheduleAL_save', text: 'Save' });
+      hAmb.body.appendChild(inpAmb);
+      hAmb.body.appendChild(saveA);
+      hAmb.body.appendChild(saveB);
+      hAmb.api.resetQueueForNewRun(String(pl.checksum), true);
+      const ambRes = await hAmb.api.runAutoPilotStep(pl);
+      assert.equal(ambRes.ok, false);
+      assert.equal(ambRes.blocked, true);
+      assert.equal(saveA.clicks, 0);
+      assert.equal(saveB.clicks, 0);
+      assert.equal(hAmb.api.findSaveButtonResolution('ScheduleAL').reason, 'save_button_ambiguous');
+      assert.equal(hAmb.api.findSaveButtonResolution('ScheduleAL').matchCount, 2);
+    }
+
+    // 12. Regression: ScheduleOS_save is classified as top-level; ScheduleOS_Gr1, Schedule112ADtls, ScheduleVDADtls, SaleofLandBuildDtls remain child subforms.
+    {
+      const pl = makeSignedPayload('ITR-3', []);
+      const checkSaveBtnSubform = (hash: string, buttonId: string) => {
+        const h = createHarness(pl, hash);
+        h.body.appendChild(makeEl('button', { id: buttonId, text: 'Save' }));
+        return h.api.detectSubformRoute();
+      };
+      // Top-level schedules MUST return null
+      assert.equal(checkSaveBtnSubform('#/foreturns-ay26/fo-itr3-ay2026/scheduleos', 'ScheduleOS_save'), null);
+      assert.equal(checkSaveBtnSubform('#/foreturns-ay26/fo-itr3-ay2026/schedule112a', 'Schedule112A_save'), null);
+      assert.equal(checkSaveBtnSubform('#/foreturns-ay26/fo-itr3-ay2026/schedulevda', 'ScheduleVDA_save'), null);
+      assert.equal(checkSaveBtnSubform('#/foreturns-ay26/fo-itr3-ay2026/schedulecgfor23', 'ScheduleCGFor23_save'), null);
+      // Legitimate child subform save IDs & URL markers MUST still be detected
+      assert.equal(checkSaveBtnSubform('#/foreturns-ay26/fo-itr3-ay2026/scheduleos', 'ScheduleOS_Gr1_save'), 'ScheduleOS_Gr1');
+      assert.equal(checkSaveBtnSubform('#/foreturns-ay26/fo-itr3-ay2026/schedule112a', 'Schedule112ADtls_save'), 'Schedule112ADtls');
+      assert.equal(checkSaveBtnSubform('#/foreturns-ay26/fo-itr3-ay2026/schedulevda', 'ScheduleVDADtls_save'), 'ScheduleVDADtls');
+      assert.equal(checkSaveBtnSubform('#/foreturns-ay26/fo-itr3-ay2026/schedulecgfor23', 'SaleofLandBuildDtls_save'), 'SaleofLandBuildDtls');
+      assert.equal(checkSaveBtnSubform('#/foreturns-ay26/fo-itr3-ay2026/Schedule112ADtls.0', 'x'), 'Schedule112ADtls.0');
+      assert.equal(checkSaveBtnSubform('#/foreturns-ay26/fo-itr3-ay2026/ScheduleVDADtls.0', 'x'), 'ScheduleVDADtls.0');
+      assert.equal(checkSaveBtnSubform('#/foreturns-ay26/fo-itr3-ay2026/SaleofLandBuildDtls.0', 'x'), 'SaleofLandBuildDtls.0');
+    }
+
+    // 13. Regression: Missing schedule metadata fails closed for leaf-key and label matches, while exact full-path identity still matches.
+    {
+      const pl = makeSignedPayload('ITR-3', [
+        { scheduleKey: 'ScheduleAL', fieldId: 'ScheduleAL.MovableAsset.DepositsInBank', label: 'Deposits in Bank', value: 500000, fieldType: 'currency' },
+      ]);
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/scheduleal');
+      assert.equal(h.api.areScheduleTokensCompatible('al', ''), false);
+      assert.equal(h.api.areScheduleTokensCompatible('', 'al'), false);
+      assert.equal(h.api.areScheduleTokensCompatible('al', 'al'), true);
+
+      // Bare leaf-key input WITHOUT schedule prefix or [data-itd-schedule] -> MUST reject!
+      const bareLeaf = makeEl('input', { id: 'DepositsInBank' });
+      h.body.appendChild(bareLeaf);
+      const leafRes = h.api.resolveStrictControlForEntry(pl.entries[0] as Record<string, unknown>, []);
+      assert.equal(leafRes.matched, false);
+      assert.equal(leafRes.rejectionReason, 'rejected_missing_schedule_metadata');
+
+      // Bare label input WITHOUT schedule metadata -> MUST reject!
+      h.body.children = [];
+      h.body.appendChild(makeEl('label', { text: 'Deposits in Bank', attrs: { for: 'plain_field_1' } }));
+      h.body.appendChild(makeEl('input', { id: 'plain_field_1' }));
+      const lblRes = h.api.resolveStrictControlForEntry(pl.entries[0] as Record<string, unknown>, []);
+      assert.equal(lblRes.matched, false);
+      assert.equal(lblRes.rejectionReason, 'rejected_missing_schedule_metadata');
+
+      // Exact full field-path identity -> MUST still match!
+      h.body.children = [];
+      const exactFull = makeEl('input', { id: 'ScheduleAL.MovableAsset.DepositsInBank' });
+      h.body.appendChild(exactFull);
+      const exactRes = h.api.resolveStrictControlForEntry(pl.entries[0] as Record<string, unknown>, []);
+      assert.equal(exactRes.matched, true);
+      assert.equal(exactRes.strategy, 'exact_id');
+
+      // Leaf-key WITH explicit matching [data-itd-schedule] container -> MUST match!
+      h.body.children = [];
+      const scopedDiv = makeEl('div', { attrs: { 'data-itd-schedule': 'ScheduleAL' } });
+      scopedDiv.appendChild(makeEl('input', { id: 'DepositsInBank' }));
+      h.body.appendChild(scopedDiv);
+      const scopedRes = h.api.resolveStrictControlForEntry(pl.entries[0] as Record<string, unknown>, []);
+      assert.equal(scopedRes.matched, true);
+      assert.equal(scopedRes.strategy, 'exact_leaf_key');
+    }
   });
 });
 

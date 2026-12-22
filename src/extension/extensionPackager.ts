@@ -942,12 +942,22 @@ const CONTENT_SCRIPT_JS = `(() => {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
+  const MAX_TRACE_ENTRIES = 800;
+
+  function redactValueForLog(value) {
+    if (value === null || value === undefined || value === '') {
+      return { redacted: true, present: false, length: 0 };
+    }
+    const s = String(value);
+    return { redacted: true, present: true, length: s.length };
+  }
+
   function loadTrace() {
     try {
       const raw = sessionStorage.getItem(DIAG_LOG_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) executionTrace = parsed.slice(-400);
+        if (Array.isArray(parsed)) executionTrace = parsed.slice(-MAX_TRACE_ENTRIES);
       }
     } catch (e) {
       // ignore storage errors
@@ -956,9 +966,14 @@ const CONTENT_SCRIPT_JS = `(() => {
 
   function saveTrace() {
     try {
-      sessionStorage.setItem(DIAG_LOG_KEY, JSON.stringify(executionTrace.slice(-400)));
+      sessionStorage.setItem(DIAG_LOG_KEY, JSON.stringify(executionTrace.slice(-MAX_TRACE_ENTRIES)));
     } catch (e) {
-      // ignore quota errors
+      // Quota fallback: keep most recent entries including recent snapshots.
+      try {
+        sessionStorage.setItem(DIAG_LOG_KEY, JSON.stringify(executionTrace.slice(-250)));
+      } catch (e2) {
+        // ignore quota errors
+      }
     }
   }
 
@@ -971,8 +986,8 @@ const CONTENT_SCRIPT_JS = `(() => {
       detail: detail || null,
     };
     executionTrace.push(entry);
-    if (executionTrace.length > 400) {
-      executionTrace = executionTrace.slice(-400);
+    if (executionTrace.length > MAX_TRACE_ENTRIES) {
+      executionTrace = executionTrace.slice(-MAX_TRACE_ENTRIES);
     }
     saveTrace();
   }
@@ -985,6 +1000,17 @@ const CONTENT_SCRIPT_JS = `(() => {
       verifiedCount: 0,
       pendingSubformFill: null,
       lastPayloadChecksum: null,
+      visitedSchedules: [],
+      savedVerifiedSchedules: [],
+      blockedSchedules: [],
+      fieldsMatchedCount: 0,
+      fieldsWrittenCount: 0,
+      fieldsReadbackVerifiedCount: 0,
+      fieldsFailedCount: 0,
+      childSubformsPending: [],
+      childSubformsCompleted: [],
+      completedChildFieldIds: [],
+      runOutcome: 'idle',
     };
   }
 
@@ -1000,7 +1026,68 @@ const CONTENT_SCRIPT_JS = `(() => {
       lastPayloadChecksum: parsed && typeof parsed.lastPayloadChecksum === 'string' && parsed.lastPayloadChecksum
         ? parsed.lastPayloadChecksum
         : null,
+      visitedSchedules: Array.isArray(parsed && parsed.visitedSchedules) ? parsed.visitedSchedules : [],
+      savedVerifiedSchedules: Array.isArray(parsed && parsed.savedVerifiedSchedules) ? parsed.savedVerifiedSchedules : [],
+      blockedSchedules: Array.isArray(parsed && parsed.blockedSchedules) ? parsed.blockedSchedules : [],
+      fieldsMatchedCount: Number((parsed && parsed.fieldsMatchedCount) || 0),
+      fieldsWrittenCount: Number((parsed && parsed.fieldsWrittenCount) || 0),
+      fieldsReadbackVerifiedCount: Number((parsed && parsed.fieldsReadbackVerifiedCount) || 0),
+      fieldsFailedCount: Number((parsed && parsed.fieldsFailedCount) || 0),
+      childSubformsPending: Array.isArray(parsed && parsed.childSubformsPending) ? parsed.childSubformsPending : [],
+      childSubformsCompleted: Array.isArray(parsed && parsed.childSubformsCompleted) ? parsed.childSubformsCompleted : [],
+      completedChildFieldIds: Array.isArray(parsed && parsed.completedChildFieldIds) ? parsed.completedChildFieldIds : [],
+      runOutcome: parsed && typeof parsed.runOutcome === 'string' && parsed.runOutcome ? parsed.runOutcome : 'idle',
     };
+  }
+
+  function addUniqueString(arr, val) {
+    const out = Array.isArray(arr) ? arr.slice() : [];
+    const s = String(val || '').trim();
+    if (s && out.indexOf(s) === -1) out.push(s);
+    return out;
+  }
+
+  function removeString(arr, val) {
+    const s = String(val || '').trim();
+    if (!Array.isArray(arr)) return [];
+    return arr.filter((item) => item !== s);
+  }
+
+  function recordVisitedSchedule(q, scheduleKey) {
+    if (!scheduleKey) return q;
+    q.visitedSchedules = addUniqueString(q.visitedSchedules, scheduleKey);
+    return q;
+  }
+
+  function recordBlockedSchedule(q, info) {
+    const key = String((info && info.scheduleKey) || 'unknown');
+    const existing = Array.isArray(q.blockedSchedules) ? q.blockedSchedules : [];
+    const filtered = existing.filter((b) => b && b.scheduleKey !== key);
+    filtered.push({
+      scheduleKey: key,
+      parentScheduleKey: info && info.parentScheduleKey ? String(info.parentScheduleKey) : null,
+      reason: String((info && info.reason) || 'blocked'),
+      scopedCount: Number((info && info.scopedCount) || 0),
+      matchedCount: Number((info && info.matchedCount) || 0),
+      wroteCount: Number((info && info.wroteCount) || 0),
+      readbackVerifiedCount: Number((info && info.readbackVerifiedCount) || 0),
+      unmatchedCount: Number((info && info.unmatchedCount) || 0),
+      verificationFailedCount: Number((info && info.verificationFailedCount) || 0),
+      ts: new Date().toISOString(),
+    });
+    q.blockedSchedules = filtered;
+    q.savedVerifiedSchedules = removeString(q.savedVerifiedSchedules, key);
+    return q;
+  }
+
+  function recordSavedVerifiedSchedule(q, scheduleKey) {
+    const key = String(scheduleKey || '').trim();
+    if (!key) return q;
+    q.savedVerifiedSchedules = addUniqueString(q.savedVerifiedSchedules, key);
+    q.blockedSchedules = (Array.isArray(q.blockedSchedules) ? q.blockedSchedules : []).filter(
+      (b) => b && b.scheduleKey !== key,
+    );
+    return q;
   }
 
   function readQueueState() {
@@ -1067,6 +1154,17 @@ const CONTENT_SCRIPT_JS = `(() => {
       verifiedCount: 0,
       pendingSubformFill: null,
       lastPayloadChecksum: checksum || null,
+      visitedSchedules: [],
+      savedVerifiedSchedules: [],
+      blockedSchedules: [],
+      fieldsMatchedCount: 0,
+      fieldsWrittenCount: 0,
+      fieldsReadbackVerifiedCount: 0,
+      fieldsFailedCount: 0,
+      childSubformsPending: [],
+      childSubformsCompleted: [],
+      completedChildFieldIds: [],
+      runOutcome: isRunning ? 'running' : 'idle',
     });
   }
 
@@ -1231,15 +1329,20 @@ const CONTENT_SCRIPT_JS = `(() => {
     return false;
   }
 
-  function isVisible(el) {
+  function isRenderedForDiagnostics(el) {
     if (!el || isInExcludedChrome(el)) return false;
-    if (el.disabled) return false;
     const style = window.getComputedStyle(el);
     if (!style || style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
       return false;
     }
     const rect = el.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
+  }
+
+  function isVisible(el) {
+    if (!isRenderedForDiagnostics(el)) return false;
+    if (el.disabled) return false;
+    return true;
   }
 
   function isForbiddenButtonText(text) {
@@ -1320,6 +1423,41 @@ const CONTENT_SCRIPT_JS = `(() => {
     );
   }
 
+  function getChildSaveTokenFromMarker(marker) {
+    const raw = String(marker || '').trim();
+    if (!raw) return '';
+    const parts = raw.split('.').filter(Boolean);
+    if (parts.length === 0) return '';
+    // For markers like 'ScheduleOS.ScheduleOS_Gr1', use the child-specific segment ('ScheduleOS_Gr1'),
+    // NEVER the shared parent prefix ('ScheduleOS'). For indexed markers like 'SaleofLandBuildDtls.0',
+    // strip the trailing numeric row index and use 'SaleofLandBuildDtls'.
+    for (let i = parts.length - 1; i >= 0; i--) {
+      if (!/^\\d+$/.test(parts[i])) {
+        return parts[i];
+      }
+    }
+    return '';
+  }
+
+  function isChildSaveIdForMarker(buttonId, marker) {
+    const id = String(buttonId || '').trim();
+    if (!id || !id.toLowerCase().endsWith('_save')) return false;
+    const childToken = getChildSaveTokenFromMarker(marker);
+    if (!childToken) return false;
+    const saveBase = id.slice(0, -5); // strip '_save'
+    const saveBaseNoIdx = saveBase.replace(/\\.\\d+$/, '');
+    const tokLower = childToken.toLowerCase();
+    const baseLower = saveBaseNoIdx.toLowerCase();
+    const markerLower = String(marker || '').toLowerCase();
+    return (
+      baseLower === tokLower ||
+      baseLower.endsWith('.' + tokLower) ||
+      baseLower.endsWith('_' + tokLower) ||
+      baseLower === markerLower ||
+      baseLower.endsWith('.' + markerLower)
+    );
+  }
+
   function detectSubformRoute() {
     const routeText = String(window.location.pathname || '') + ' ' + String(window.location.hash || '');
     for (let i = 0; i < SUBFORM_ROUTE_MARKERS.length; i++) {
@@ -1327,19 +1465,19 @@ const CONTENT_SCRIPT_JS = `(() => {
         return SUBFORM_ROUTE_MARKERS[i];
       }
     }
-    // Check visible sub-form save button ids when Angular omits sub-form from URL.
+    // Check visible child-specific save button ids ONLY (never match shared parent prefixes like ScheduleOS).
     const buttons = document.querySelectorAll('button, input[type="button"], input[type="submit"]');
     for (let i = 0; i < buttons.length; i++) {
       const b = buttons[i];
       if (!isVisible(b)) continue;
       const id = String(b.id || '');
       const lbl = getButtonLabel(b);
-      if (lbl === 'save' && id.endsWith('_save')) {
+      if (lbl === 'save' && id.toLowerCase().endsWith('_save')) {
         for (let j = 0; j < SUBFORM_ROUTE_MARKERS.length; j++) {
-          const base = SUBFORM_ROUTE_MARKERS[j].split('.')[0];
-          if (id.includes(base)) return id.replace('_save', '');
+          if (isChildSaveIdForMarker(id, SUBFORM_ROUTE_MARKERS[j])) {
+            return id.slice(0, -5);
+          }
         }
-        return id.replace('_save', '');
       }
     }
     return null;
@@ -2225,226 +2363,881 @@ const CONTENT_SCRIPT_JS = `(() => {
     return matched;
   }
 
-  function isNonNumericInputMetadata(el) {
+  const GENERIC_LEAF_KEYS = [
+    'amount', 'value', 'total', 'balance', 'date', 'name', 'code',
+    'description', 'address', 'pincode', 'remarks', 'type', 'head',
+    'status', 'percent', 'percentage', 'share', 'cost', 'price',
+    'gross', 'net', 'tax', 'profit', 'loss', 'income', 'deduction',
+    'exempt', 'count', 'number', 'id',
+  ];
+
+  const NON_NUMERIC_META_TERMS = [
+    'dd-mmm-yyyy', 'dd/mm/yyyy', 'date', 'dob', 'isin', 'tan', 'pan',
+    'aadhaar', 'aadhar', 'ifsc', 'bsr', 'challan', 'name', 'address',
+    'pincode', 'pin code', 'description', 'email', 'phone', 'mobile',
+    'trade name', 'nature of business', 'city', 'country', 'state',
+  ];
+
+  const MONTH_MAP = {
+    jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+    jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12',
+  };
+
+  function stripLabelPunctuation(value) {
+    return normalizeText(value)
+      .replace(/[*:]+$/g, '')
+      .replace(/\\s+/g, ' ')
+      .trim()
+      .slice(0, 120);
+  }
+
+  function getAccessibleLabelText(el) {
+    if (!el || !el.getAttribute) return '';
+    const ariaLabel = el.getAttribute('aria-label');
+    if (ariaLabel) return stripLabelPunctuation(ariaLabel);
+    const labelledBy = el.getAttribute('aria-labelledby');
+    if (labelledBy && typeof document.getElementById === 'function') {
+      const ids = String(labelledBy).split(' ').filter(Boolean);
+      const parts = [];
+      for (let i = 0; i < ids.length; i++) {
+        const ref = document.getElementById(ids[i]);
+        if (ref) {
+          const txt = stripLabelPunctuation(ref.innerText || ref.textContent || '');
+          if (txt) parts.push(txt);
+        }
+      }
+      if (parts.length > 0) return parts.join(' ').slice(0, 120);
+    }
+    const titleAttr = el.getAttribute('title');
+    if (titleAttr) return stripLabelPunctuation(titleAttr);
+    return '';
+  }
+
+  function getAssociatedLabelText(el) {
+    if (!el) return '';
+    const id = el.id ? String(el.id) : '';
+    if (id && typeof document.querySelector === 'function') {
+      const explicitLabel = document.querySelector('label[for="' + id + '"]');
+      if (explicitLabel) {
+        const txt = stripLabelPunctuation(explicitLabel.innerText || explicitLabel.textContent || '');
+        if (txt) return txt;
+      }
+    }
+    if (el.closest) {
+      const matField = el.closest('mat-form-field');
+      if (matField && matField.querySelector) {
+        const matLabel = matField.querySelector('mat-label, label');
+        if (matLabel) {
+          const txt = stripLabelPunctuation(matLabel.innerText || matLabel.textContent || '');
+          if (txt) return txt;
+        }
+      }
+      const wrapLabel = el.closest('label');
+      if (wrapLabel) {
+        const txt = stripLabelPunctuation(wrapLabel.innerText || wrapLabel.textContent || '');
+        if (txt) return txt;
+      }
+      const parentRow = el.closest('tr, .form-group, .field-row');
+      if (parentRow && parentRow.querySelector) {
+        const lbl = parentRow.querySelector('label, th, td');
+        if (lbl && lbl !== el && (!lbl.contains || !lbl.contains(el))) {
+          const txt = stripLabelPunctuation(lbl.innerText || lbl.textContent || '');
+          if (txt) return txt;
+        }
+      }
+    }
+    return '';
+  }
+
+  function getContainerLabelText(el) {
+    if (!el || !el.closest) return '';
+    const container = el.closest('.form-group, .field-row, mat-form-field, tr');
+    if (!container || !container.querySelector) return '';
+    const lbl = container.querySelector('mat-label, label, th, .field-label, .form-label');
+    if (lbl && lbl !== el && (!lbl.contains || !lbl.contains(el))) {
+      return stripLabelPunctuation(lbl.innerText || lbl.textContent || '');
+    }
+    return '';
+  }
+
+  function isNonNumericInputMetadata(el, extraLabelBlob) {
     const blob = normalizeText(
-      String(el.placeholder || '') + ' ' +
-      String(el.id || '') + ' ' +
-      String(el.name || '') + ' ' +
-      String(el.getAttribute('formcontrolname') || '')
+      String((el && el.placeholder) || (el && el.getAttribute && el.getAttribute('placeholder')) || '') + ' ' +
+      String((el && el.id) || '') + ' ' +
+      String((el && el.name) || (el && el.getAttribute && el.getAttribute('name')) || '') + ' ' +
+      String((el && el.getAttribute && el.getAttribute('formcontrolname')) || '') + ' ' +
+      String(extraLabelBlob || '')
     );
-    const blocked = ['dd-mmm-yyyy', 'date', 'isin', 'tan', 'bsr', 'challan', 'name', 'address', 'pincode', 'pin code', 'description'];
-    for (let i = 0; i < blocked.length; i++) {
-      if (blob.includes(blocked[i])) return true;
+    for (let i = 0; i < NON_NUMERIC_META_TERMS.length; i++) {
+      const term = NON_NUMERIC_META_TERMS[i];
+      if (term.indexOf(' ') !== -1 || term.indexOf('-') !== -1 || term.indexOf('/') !== -1) {
+        if (blob.includes(term)) return true;
+      } else {
+        const re = new RegExp('\\\\b' + escapeRegExp(term) + '\\\\b', 'i');
+        if (re.test(blob)) return true;
+      }
     }
     return false;
   }
 
-  function isSafeEditableInput(el) {
-    if (!el || el.tagName !== 'INPUT') return false;
+  function isSafeEditableControl(el) {
+    if (!el) return false;
+    const tag = String(el.tagName || '').toUpperCase();
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && tag !== 'MAT-SELECT') return false;
     if (!isVisible(el)) return false;
     if (el.readOnly || el.disabled) return false;
-    const type = String(el.type || 'text').toLowerCase();
-    if (type === 'hidden' || type === 'file' || type === 'checkbox' || type === 'radio' || type === 'button' || type === 'submit') {
-      return false;
+    if (tag === 'INPUT') {
+      const type = String(el.type || 'text').toLowerCase();
+      if (type === 'hidden' || type === 'file' || type === 'checkbox' || type === 'radio' || type === 'button' || type === 'submit' || type === 'password') {
+        return false;
+      }
     }
     if (isReadonlyFormulaField(el)) return false;
     return true;
   }
 
+  function isSafeEditableInput(el) {
+    if (!el || String(el.tagName || '').toUpperCase() !== 'INPUT') return false;
+    return isSafeEditableControl(el);
+  }
+
   function setNativeInputValue(inputEl, rawValue) {
     const prevValue = String(inputEl.value || '');
-    const proto = window.HTMLInputElement && window.HTMLInputElement.prototype;
+    const proto = String(inputEl.tagName || '').toUpperCase() === 'TEXTAREA'
+      ? (window.HTMLTextAreaElement && window.HTMLTextAreaElement.prototype)
+      : (window.HTMLInputElement && window.HTMLInputElement.prototype);
     const setter = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : null;
-    inputEl.focus();
+    if (typeof inputEl.focus === 'function') inputEl.focus();
     if (setter && setter.set) {
       setter.set.call(inputEl, String(rawValue));
     } else {
       inputEl.value = String(rawValue);
     }
-    inputEl.dispatchEvent(new Event('input', { bubbles: true }));
-    inputEl.dispatchEvent(new Event('change', { bubbles: true }));
-    inputEl.blur();
+    if (typeof inputEl.dispatchEvent === 'function') {
+      inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+      inputEl.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (typeof inputEl.blur === 'function') inputEl.blur();
     return prevValue;
   }
 
   function findInputLabelText(el) {
-    const id = el.id ? String(el.id) : '';
-    if (id) {
-      const explicitLabel = document.querySelector('label[for="' + id + '"]');
-      if (explicitLabel) return normalizeText(explicitLabel.innerText || explicitLabel.textContent || '');
-    }
-    const matField = el.closest('mat-form-field');
-    if (matField) {
-      const matLabel = matField.querySelector('mat-label, label');
-      if (matLabel) return normalizeText(matLabel.innerText || matLabel.textContent || '');
-    }
-    const parentRow = el.closest('tr, .form-group, .field-row');
-    if (parentRow) {
-      const lbl = parentRow.querySelector('label, th, td');
-      if (lbl) return normalizeText(lbl.innerText || lbl.textContent || '');
-    }
-    return normalizeText(el.getAttribute('aria-label') || el.placeholder || '');
+    return (
+      getAssociatedLabelText(el) ||
+      getAccessibleLabelText(el) ||
+      stripLabelPunctuation((el && el.getAttribute && el.getAttribute('placeholder')) || (el && el.placeholder) || '')
+    );
   }
 
-  function matchScoreForElement(el, entry) {
+  function normalizeIndexedPath(rawPath) {
+    return String(rawPath || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\\.\\d+(?=\\.|$)/g, '.n')
+      .replace(/_\\d+(?=_|$|\\.)/g, '_n');
+  }
+
+  function extractRelativeSegments(rawPath, count) {
+    const norm = normalizeIndexedPath(rawPath);
+    const parts = norm.split('.').filter(Boolean);
+    if (parts.length < count) return '';
+    return parts.slice(parts.length - count).join('.');
+  }
+
+  function extractControlScheduleToken(el, scheduleMap) {
+    if (!el) return '';
+    const attrs = [
+      String(el.id || ''),
+      String((el.getAttribute && el.getAttribute('name')) || el.name || ''),
+      String((el.getAttribute && el.getAttribute('formcontrolname')) || ''),
+      String((el.getAttribute && el.getAttribute('data-itd-field')) || ''),
+    ];
+    for (let i = 0; i < attrs.length; i++) {
+      const val = attrs[i].trim();
+      if (!val) continue;
+      if (val.includes('.')) {
+        const root = val.split('.')[0];
+        const tok = toCanonicalScheduleToken(root);
+        if (tok && ((scheduleMap && scheduleMap.knownTokens && scheduleMap.knownTokens[tok]) || root.toLowerCase().startsWith('schedule') || root.toLowerCase().startsWith('parta') || root.toLowerCase().startsWith('partb') || root.toLowerCase().startsWith('itr'))) {
+          return tok;
+        }
+      }
+    }
+    if (el.closest) {
+      const sec = el.closest('[data-itd-schedule]');
+      if (sec && sec.getAttribute) {
+        const secVal = sec.getAttribute('data-itd-schedule');
+        if (secVal) return toCanonicalScheduleToken(secVal);
+      }
+    }
+    return '';
+  }
+
+  function areScheduleTokensCompatible(entryTok, controlTok) {
+    // Fail closed when schedule metadata is missing on either side.
+    if (!entryTok || !controlTok) return false;
+    if (entryTok === controlTok) return true;
+    if (entryTok === 'cg' && (controlTok === '112a' || controlTok === 'vda')) return true;
+    if (controlTok === 'cg' && (entryTok === '112a' || entryTok === 'vda')) return true;
+    if (entryTok === 'via' && CHAPTER_VIA_CHILDREN.indexOf(controlTok) !== -1) return true;
+    if (controlTok === 'via' && CHAPTER_VIA_CHILDREN.indexOf(entryTok) !== -1) return true;
+    if (entryTok === 'taxpaid' && controlTok === 'taxpaid') return true;
+    return false;
+  }
+
+  function getControlMeta(el, domRef, scheduleMap) {
+    const tag = String(el.tagName || '').toUpperCase();
+    const type = String(el.type || (el.getAttribute && el.getAttribute('type')) || (tag === 'INPUT' ? 'text' : '')).toLowerCase();
     const id = String(el.id || '');
-    const name = String(el.getAttribute('name') || '');
-    const fcn = String(el.getAttribute('formcontrolname') || '');
-    const dataField = String(el.getAttribute('data-itd-field') || '');
-    const targetId = String(entry.fieldId || '');
+    const name = String((el.getAttribute && el.getAttribute('name')) || el.name || '');
+    const formcontrolname = String((el.getAttribute && el.getAttribute('formcontrolname')) || '');
+    const dataField = String((el.getAttribute && el.getAttribute('data-itd-field')) || '');
+    const placeholder = String((el.getAttribute && el.getAttribute('placeholder')) || el.placeholder || '');
+    const associatedLabel = getAssociatedLabelText(el);
+    const accessibleLabel = getAccessibleLabelText(el);
+    const containerLabel = getContainerLabelText(el);
+    const sectionContext = nearestSectionText(el);
+    const disabled = Boolean(el.disabled);
+    const readOnly = Boolean(el.readOnly);
+    const visible = isRenderedForDiagnostics(el);
+    const isFormula = isReadonlyFormulaField(el);
+    const scheduleToken = extractControlScheduleToken(el, scheduleMap);
+
+    return {
+      domRef: domRef || '',
+      tag: tag,
+      type: type,
+      id: id,
+      name: name,
+      formcontrolname: formcontrolname,
+      dataField: dataField,
+      placeholder: placeholder,
+      associatedLabel: associatedLabel,
+      accessibleLabel: accessibleLabel,
+      containerLabel: containerLabel,
+      sectionContext: sectionContext,
+      disabled: disabled,
+      readOnly: readOnly,
+      visible: visible,
+      isFormula: isFormula,
+      scheduleToken: scheduleToken,
+    };
+  }
+
+  function toRedactedControlSummary(meta) {
+    if (!meta) return null;
+    return {
+      domRef: meta.domRef || '',
+      tag: meta.tag,
+      type: meta.type,
+      id: meta.id,
+      name: meta.name,
+      formcontrolname: meta.formcontrolname,
+      placeholder: meta.placeholder,
+      associatedLabel: meta.associatedLabel,
+      accessibleLabel: meta.accessibleLabel,
+      disabled: meta.disabled,
+      readOnly: meta.readOnly,
+      visible: meta.visible,
+      containerLabel: meta.containerLabel,
+      sectionContext: meta.sectionContext,
+      isFormula: meta.isFormula,
+    };
+  }
+
+  function captureLiveScheduleDomSnapshot(scheduleKey, scheduleMap) {
+    const nodes = document.querySelectorAll('input, select, textarea, mat-select, [contenteditable="true"]');
+    const controls = [];
+    const metaByEl = new WeakMap();
+    const map = scheduleMap || buildDynamicScheduleMap(activePayload);
+
+    for (let i = 0; i < nodes.length && controls.length < 200; i++) {
+      const el = nodes[i];
+      if (!isRenderedForDiagnostics(el)) continue;
+      const domRef = 'dom-' + controls.length;
+      const meta = getControlMeta(el, domRef, map);
+      metaByEl.set(el, meta);
+      controls.push(toRedactedControlSummary(meta));
+    }
+
+    return {
+      snapshot: {
+        scheduleKey: scheduleKey || null,
+        controlCount: controls.length,
+        controls: controls,
+      },
+      metaByEl: metaByEl,
+    };
+  }
+
+  function checkSemanticTypeCompatibility(meta, entry) {
+    const tag = meta.tag;
+    const typeAttr = meta.type;
+    const fType = String(entry.fieldType || 'currency').toLowerCase();
+    const entryBlob = normalizeText(String(entry.fieldId || '') + ' ' + String(entry.label || ''));
+    const ctrlBlob = normalizeText(
+      meta.id + ' ' + meta.name + ' ' + meta.formcontrolname + ' ' + meta.placeholder + ' ' + meta.associatedLabel + ' ' + meta.accessibleLabel
+    );
+
+    if (fType === 'select') {
+      if (tag !== 'MAT-SELECT' && tag !== 'SELECT') {
+        return { ok: false, reason: 'rejected_type_mismatch:expected_select' };
+      }
+      return { ok: true, reason: null };
+    }
+
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+      return { ok: false, reason: 'rejected_type_mismatch:expected_input' };
+    }
+
+    if (typeAttr === 'hidden' || typeAttr === 'file' || typeAttr === 'checkbox' || typeAttr === 'radio' || typeAttr === 'button' || typeAttr === 'submit' || typeAttr === 'password') {
+      return { ok: false, reason: 'rejected_unsupported_input_type' };
+    }
+
+    if (entryBlob.includes('isin')) {
+      if (typeAttr === 'number') return { ok: false, reason: 'rejected_type_mismatch:isin_cannot_be_number' };
+      if (/\\b(amount|price|shares|qty|quantity|date|cost|fmv|consideration)\\b/i.test(ctrlBlob) && !ctrlBlob.includes('isin')) {
+        return { ok: false, reason: 'rejected_semantic_mismatch:isin_vs_numeric' };
+      }
+    }
+
+    if (fType === 'date') {
+      if (typeAttr === 'number') return { ok: false, reason: 'rejected_type_mismatch:date_cannot_be_number' };
+      const hasDateSignal =
+        typeAttr === 'date' ||
+        meta.placeholder.toLowerCase().includes('yyyy') ||
+        meta.placeholder.toLowerCase().includes('dd-') ||
+        meta.placeholder.toLowerCase().includes('dd/') ||
+        /\\b(date|dob)\\b/i.test(ctrlBlob);
+      if (!hasDateSignal) return { ok: false, reason: 'rejected_type_mismatch:missing_date_signal' };
+      if (/\\b(amount|consideration|cost|salary|profit|loss|receipt|turnover)\\b/i.test(ctrlBlob) && !/\\b(date|dob)\\b/i.test(ctrlBlob)) {
+        return { ok: false, reason: 'rejected_semantic_mismatch:date_vs_amount' };
+      }
+      return { ok: true, reason: null };
+    }
+
+    if (fType === 'currency' || fType === 'number') {
+      if (typeAttr !== 'number' && typeAttr !== 'text' && typeAttr !== '') {
+        return { ok: false, reason: 'rejected_type_mismatch:non_numeric_input_type' };
+      }
+      const fakeEl = {
+        placeholder: meta.placeholder,
+        id: meta.id,
+        name: meta.name,
+        getAttribute: (n) => (n === 'formcontrolname' ? meta.formcontrolname : null),
+      };
+      if (isNonNumericInputMetadata(fakeEl, meta.associatedLabel + ' ' + meta.accessibleLabel)) {
+        return { ok: false, reason: 'rejected_semantic_mismatch:numeric_vs_non_numeric_meta' };
+      }
+      return { ok: true, reason: null };
+    }
+
+    if (fType === 'text') {
+      if (typeAttr === 'number' || typeAttr === 'date') {
+        return { ok: false, reason: 'rejected_type_mismatch:text_vs_' + typeAttr };
+      }
+      if (/\\b(pan|tan|isin|pincode|pin code|bsr|challan|address|name|trade name)\\b/i.test(entryBlob)) {
+        if (/\\b(date|dob)\\b/i.test(ctrlBlob) && !/\\b(name|address|code|pan|tan|isin|bsr|pin)\\b/i.test(ctrlBlob)) {
+          return { ok: false, reason: 'rejected_semantic_mismatch:text_vs_date' };
+        }
+      }
+      return { ok: true, reason: null };
+    }
+
+    return { ok: true, reason: null };
+  }
+
+  function scoreControlMatch(meta, entry) {
+    const targetId = String(entry.fieldId || '').trim();
+    const targetNormPath = normalizeIndexedPath(targetId);
     const targetCompact = compactToken(targetId);
+    const targetParts = targetId.split('.').filter(Boolean);
+    const targetLeaf = targetParts.length > 0 ? targetParts[targetParts.length - 1] : '';
+    const targetLeafLower = targetLeaf.toLowerCase();
+    const entryLabelNorm = stripLabelPunctuation(entry.label || '');
 
     if (targetId) {
-      if (id === targetId || name === targetId || fcn === targetId || dataField === targetId) return 100;
-      if (id.endsWith('.' + targetId) || id.endsWith('_' + targetId) || name.endsWith('.' + targetId)) return 92;
-      if (targetCompact && (compactToken(id) === targetCompact || compactToken(name) === targetCompact || compactToken(fcn) === targetCompact)) {
-        return 86;
+      if (meta.id && meta.id === targetId) return { score: 100, strategy: 'exact_id' };
+      if (meta.name && meta.name === targetId) return { score: 99, strategy: 'exact_name' };
+      if (meta.formcontrolname && meta.formcontrolname === targetId) return { score: 98, strategy: 'exact_formcontrolname' };
+      if (meta.dataField && meta.dataField === targetId) return { score: 97, strategy: 'exact_data_field' };
+
+      const idNormPath = normalizeIndexedPath(meta.id);
+      const nameNormPath = normalizeIndexedPath(meta.name);
+      if (targetNormPath && (idNormPath === targetNormPath || nameNormPath === targetNormPath)) {
+        return { score: 95, strategy: 'exact_indexed_path' };
       }
-      if (targetCompact && (compactToken(id).includes(targetCompact) || compactToken(fcn).includes(targetCompact))) {
-        return 62;
+
+      if (targetParts.length >= 2) {
+        const rel2 = extractRelativeSegments(targetId, 2);
+        if (rel2 && (idNormPath.endsWith('.' + rel2) || nameNormPath.endsWith('.' + rel2))) {
+          return { score: 92, strategy: 'exact_relative_path' };
+        }
+      }
+
+      if (targetCompact && (
+        (meta.id && compactToken(meta.id) === targetCompact) ||
+        (meta.name && compactToken(meta.name) === targetCompact) ||
+        (meta.formcontrolname && compactToken(meta.formcontrolname) === targetCompact) ||
+        (meta.dataField && compactToken(meta.dataField) === targetCompact)
+      )) {
+        return { score: 88, strategy: 'exact_compact_id' };
+      }
+
+      if (targetLeaf && targetLeaf.length >= 6 && GENERIC_LEAF_KEYS.indexOf(targetLeafLower) === -1) {
+        const elIdLeaf = meta.id.includes('.') ? meta.id.split('.').pop().toLowerCase() : meta.id.toLowerCase();
+        const elNameLeaf = meta.name.includes('.') ? meta.name.split('.').pop().toLowerCase() : meta.name.toLowerCase();
+        const elFcnLeaf = meta.formcontrolname.toLowerCase();
+        if (
+          elIdLeaf === targetLeafLower ||
+          elNameLeaf === targetLeafLower ||
+          elFcnLeaf === targetLeafLower
+        ) {
+          return { score: 84, strategy: 'exact_leaf_key' };
+        }
       }
     }
 
-    const labelNorm = findInputLabelText(el);
-    const entryLabelNorm = normalizeText(entry.label || '');
-    if (entryLabelNorm && labelNorm) {
-      if (labelNorm === entryLabelNorm) return 70;
-      if (labelNorm.includes(entryLabelNorm) || entryLabelNorm.includes(labelNorm)) return 48;
-      const eTokens = entryLabelNorm.split(' ').filter((t) => t.length >= 4);
-      let hits = 0;
-      for (let i = 0; i < eTokens.length; i++) {
-        if (labelNorm.includes(eTokens[i])) hits++;
+    if (entryLabelNorm && entryLabelNorm.length >= 4) {
+      if (meta.associatedLabel && meta.associatedLabel === entryLabelNorm) {
+        return { score: 75, strategy: 'exact_label' };
       }
-      if (eTokens.length > 0 && hits >= Math.min(2, eTokens.length)) {
-        return 25 + hits * 8;
+      if (meta.accessibleLabel && meta.accessibleLabel === entryLabelNorm) {
+        return { score: 72, strategy: 'exact_accessible_label' };
       }
     }
-    return 0;
+
+    return { score: 0, strategy: 'none' };
   }
 
-  function findBestInputForEntry(entry, usedElements) {
-    const inputs = document.querySelectorAll('input');
-    let bestEl = null;
-    let bestScore = 0;
-    const fType = entry.fieldType;
+  function resolveStrictControlForEntry(entry, usedElements, metaByEl, scheduleMap) {
+    const map = scheduleMap || buildDynamicScheduleMap(activePayload);
+    const fType = String(entry.fieldType || 'currency').toLowerCase();
+    const selector = fType === 'select' ? 'mat-select, select' : 'input, textarea';
+    const nodes = document.querySelectorAll(selector);
+    const entryRoot = entry.fieldId && entry.fieldId.includes('.') ? entry.fieldId.split('.')[0] : '';
+    const entryTok = toCanonicalScheduleToken(entry.scheduleKey || entryRoot);
 
-    for (let i = 0; i < inputs.length; i++) {
-      const el = inputs[i];
-      if (usedElements.indexOf(el) !== -1) continue;
-      if (!isSafeEditableInput(el)) continue;
+    const eligible = [];
+    const rejected = [];
 
-      const typeAttr = String(el.type || 'text').toLowerCase();
-      const phLower = normalizeText(el.placeholder || '');
-      const idLower = String(el.id || '').toLowerCase();
-      const nameLower = String(el.name || '').toLowerCase();
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (!isRenderedForDiagnostics(el)) continue;
+      const meta = (metaByEl && metaByEl.get(el)) || getControlMeta(el, 'dom-' + i, map);
+      const match = scoreControlMatch(meta, entry);
+      if (match.score <= 0) continue;
 
-      if (fType === 'currency' || fType === 'number') {
-        if (typeAttr !== 'number' && typeAttr !== 'text') continue;
-        if (isNonNumericInputMetadata(el)) continue;
-      } else if (fType === 'date') {
-        const looksDate = phLower.includes('yyyy') || phLower.includes('dd-') || idLower.includes('date') || nameLower.includes('date') || typeAttr === 'date';
-        if (!looksDate) continue;
-      } else if (fType === 'text') {
-        const scoreCheck = matchScoreForElement(el, entry);
-        if (scoreCheck < 62) continue;
+      if (meta.isFormula) {
+        rejected.push({ meta: meta, score: match.score, strategy: match.strategy, reason: 'rejected_formula' });
+        continue;
+      }
+      if (meta.disabled) {
+        rejected.push({ meta: meta, score: match.score, strategy: match.strategy, reason: 'rejected_disabled' });
+        continue;
+      }
+      if (meta.readOnly) {
+        rejected.push({ meta: meta, score: match.score, strategy: match.strategy, reason: 'rejected_readonly' });
+        continue;
+      }
+      const targetIdStr = String(entry.fieldId || '').trim();
+      const hasFullFieldPathIdentity =
+        targetIdStr.includes('.') &&
+        (match.strategy === 'exact_id' ||
+          match.strategy === 'exact_name' ||
+          match.strategy === 'exact_formcontrolname' ||
+          match.strategy === 'exact_data_field' ||
+          match.strategy === 'exact_indexed_path' ||
+          match.strategy === 'exact_compact_id');
+      if (!meta.scheduleToken) {
+        // Missing control schedule metadata may ONLY be accepted when an exact full field-path
+        // identity establishes the schedule. Leaf-key, label, and relative-path matches fail closed.
+        const fullPathMatchesEntryTok =
+          hasFullFieldPathIdentity &&
+          Boolean(entryTok) &&
+          areScheduleTokensCompatible(entryTok, toCanonicalScheduleToken(targetIdStr.split('.')[0]));
+        if (!fullPathMatchesEntryTok) {
+          rejected.push({ meta: meta, score: match.score, strategy: match.strategy, reason: 'rejected_missing_schedule_metadata' });
+          continue;
+        }
+      } else if (!entryTok) {
+        rejected.push({ meta: meta, score: match.score, strategy: match.strategy, reason: 'rejected_missing_schedule_metadata' });
+        continue;
+      } else if (!areScheduleTokensCompatible(entryTok, meta.scheduleToken)) {
+        rejected.push({ meta: meta, score: match.score, strategy: match.strategy, reason: 'rejected_schedule_mismatch' });
+        continue;
+      }
+      const sem = checkSemanticTypeCompatibility(meta, entry);
+      if (!sem.ok) {
+        rejected.push({ meta: meta, score: match.score, strategy: match.strategy, reason: sem.reason });
+        continue;
+      }
+      if (usedElements && usedElements.indexOf(el) !== -1) {
+        rejected.push({ meta: meta, score: match.score, strategy: match.strategy, reason: 'rejected_already_assigned' });
+        continue;
       }
 
-      const score = matchScoreForElement(el, entry);
-      if (score > bestScore) {
-        bestScore = score;
-        bestEl = el;
-      }
+      eligible.push({ el: el, meta: meta, score: match.score, strategy: match.strategy });
     }
 
-    if (!bestEl || bestScore < (fType === 'text' ? 62 : 28)) return null;
-    return { el: bestEl, score: bestScore };
+    eligible.sort((a, b) => b.score - a.score);
+    rejected.sort((a, b) => b.score - a.score);
+
+    const topCandidates = eligible.slice(0, 3).map((c) => ({
+      domRef: c.meta.domRef,
+      id: c.meta.id,
+      name: c.meta.name,
+      formcontrolname: c.meta.formcontrolname,
+      strategy: c.strategy,
+      score: c.score,
+    }));
+
+    if (eligible.length === 0) {
+      const topRej = rejected.length > 0 ? rejected[0] : null;
+      return {
+        matched: false,
+        el: null,
+        meta: null,
+        strategy: 'none',
+        confidence: topRej ? topRej.score : 0,
+        rejectionReason: topRej ? topRej.reason : 'no_matching_control',
+        candidateCount: 0,
+        rejectedCount: rejected.length,
+        topCandidates: rejected.slice(0, 3).map((r) => ({
+          domRef: r.meta.domRef,
+          id: r.meta.id,
+          name: r.meta.name,
+          strategy: r.strategy,
+          score: r.score,
+          reason: r.reason,
+        })),
+      };
+    }
+
+    // Strict ambiguity guard: reject ties at the top confidence score.
+    if (eligible.length >= 2 && eligible[0].score === eligible[1].score) {
+      return {
+        matched: false,
+        el: null,
+        meta: null,
+        strategy: 'rejected_ambiguous',
+        confidence: eligible[0].score,
+        rejectionReason: 'rejected_ambiguous:tied_candidates',
+        candidateCount: eligible.length,
+        rejectedCount: rejected.length,
+        topCandidates: topCandidates,
+      };
+    }
+
+    // Require high-confidence unique match (no loose partial matching exists in scoreControlMatch).
+    const winner = eligible[0];
+    return {
+      matched: true,
+      el: winner.el,
+      meta: winner.meta,
+      strategy: winner.strategy,
+      confidence: winner.score,
+      rejectionReason: null,
+      candidateCount: eligible.length,
+      rejectedCount: rejected.length,
+      topCandidates: topCandidates,
+    };
   }
 
-  async function writeMatSelectEntry(entry, dryRun) {
-    const selects = document.querySelectorAll('mat-select');
-    let bestSelect = null;
-    let bestScore = 0;
+  function findBestInputForEntry(entry, usedElements, metaByEl, scheduleMap) {
+    const res = resolveStrictControlForEntry(entry, usedElements, metaByEl, scheduleMap);
+    if (!res.matched) return null;
+    return { el: res.el, score: res.confidence, strategy: res.strategy, meta: res.meta };
+  }
 
-    for (let i = 0; i < selects.length; i++) {
-      const sel = selects[i];
-      if (!isVisible(sel)) continue;
-      const id = String(sel.id || '');
-      let score = matchScoreForElement(sel, entry);
-      if (id.endsWith('_select') && entry.fieldId && compactToken(id).includes(compactToken(entry.fieldId))) {
-        score += 30;
+  function normalizeCalendarDate(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const iso = s.match(/^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})$/);
+    if (iso) {
+      return iso[1] + '-' + iso[2].padStart(2, '0') + '-' + iso[3].padStart(2, '0');
+    }
+    const dmyNum = s.match(/^(\\d{1,2})[-/](\\d{1,2})[-/](\\d{4})$/);
+    if (dmyNum) {
+      return dmyNum[3] + '-' + dmyNum[2].padStart(2, '0') + '-' + dmyNum[1].padStart(2, '0');
+    }
+    const dmyMon = s.match(/^(\\d{1,2})[\\s/-]+([a-zA-Z]{3})[a-zA-Z]*[\\s/-]+(\\d{4})$/);
+    if (dmyMon) {
+      const m = MONTH_MAP[dmyMon[2].toLowerCase()];
+      if (m) return dmyMon[3] + '-' + m + '-' + dmyMon[1].padStart(2, '0');
+    }
+    return normalizeText(s);
+  }
+
+  function verifyReadbackValue(intendedValue, readbackValue, fieldType) {
+    const fType = String(fieldType || 'currency').toLowerCase();
+    const expStr = String(intendedValue === null || intendedValue === undefined ? '' : intendedValue).trim();
+    const actStr = String(readbackValue === null || readbackValue === undefined ? '' : readbackValue).trim();
+
+    if (!expStr) return { ok: false, reason: 'empty_expected_value' };
+    if (!actStr) return { ok: false, reason: 'empty_readback' };
+
+    if (fType === 'currency' || fType === 'number') {
+      const expClean = stripNonNumericText(expStr);
+      const actClean = stripNonNumericText(actStr);
+      if (!expClean || !actClean) return { ok: false, reason: 'non_numeric_readback' };
+      const expNum = Number(expClean);
+      const actNum = Number(actClean);
+      if (!Number.isFinite(expNum) || !Number.isFinite(actNum)) {
+        return { ok: false, reason: 'invalid_number_readback' };
       }
-      if (score > bestScore) {
-        bestScore = score;
-        bestSelect = sel;
+      if (Math.abs(expNum - actNum) <= 0.005) {
+        return { ok: true, reason: null };
       }
+      return { ok: false, reason: 'numeric_value_mismatch', recalculated: true };
     }
 
-    if (!bestSelect || bestScore < 40) return { matched: false, wrote: false };
-    if (dryRun) return { matched: true, wrote: true, readback: String(entry.value) };
+    if (fType === 'date') {
+      const expDate = normalizeCalendarDate(expStr);
+      const actDate = normalizeCalendarDate(actStr);
+      if (expDate && actDate && expDate === actDate) return { ok: true, reason: null };
+      return { ok: false, reason: 'date_value_mismatch' };
+    }
 
-    bestSelect.scrollIntoView({ block: 'center' });
-    bestSelect.click();
+    if (fType === 'select') {
+      const expNorm = normalizeText(expStr);
+      const actNorm = normalizeText(actStr);
+      if (
+        actNorm === expNorm ||
+        actNorm.startsWith(expNorm + ' -') ||
+        actNorm.startsWith(expNorm + '-') ||
+        actNorm.startsWith(expNorm + ' ')
+      ) {
+        return { ok: true, reason: null };
+      }
+      return { ok: false, reason: 'select_value_mismatch' };
+    }
+
+    // Text comparison (exact trimmed case-insensitive).
+    if (expStr.toUpperCase() === actStr.toUpperCase()) return { ok: true, reason: null };
+    return { ok: false, reason: 'text_value_mismatch' };
+  }
+
+  function matchSelectOptionExactOrCode(optText, optValue, targetNorm) {
+    if (optValue && normalizeText(optValue) === targetNorm) return true;
+    if (optText === targetNorm) return true;
+    if (
+      optText.startsWith(targetNorm + ' -') ||
+      optText.startsWith(targetNorm + '-') ||
+      optText.startsWith(targetNorm + ' ')
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  function readControlCurrentValue(el) {
+    if (!el) return '';
+    const tag = String(el.tagName || '').toUpperCase();
+    if (tag === 'SELECT') {
+      const idx = typeof el.selectedIndex === 'number' ? el.selectedIndex : -1;
+      if (idx >= 0 && el.options && el.options[idx]) {
+        return String(el.options[idx].text || el.options[idx].textContent || el.value || '');
+      }
+      return String(el.value || '');
+    }
+    if (tag === 'MAT-SELECT') {
+      return String(el.innerText || el.textContent || '');
+    }
+    return String(el.value || '');
+  }
+
+  async function writeSelectElement(selEl, entry, dryRun) {
+    const tag = String(selEl.tagName || '').toUpperCase();
+    const targetNorm = normalizeText(entry.value);
+    if (!targetNorm) return { wrote: false, readback: '', reason: 'empty_target_value' };
+
+    if (dryRun) {
+      return { wrote: false, readback: '', dryRun: true, reason: null };
+    }
+
+    if (tag === 'SELECT') {
+      const options = selEl.options || [];
+      const matches = [];
+      for (let i = 0; i < options.length; i++) {
+        const opt = options[i];
+        const optText = normalizeText(opt.text || opt.textContent || '');
+        const optVal = String(opt.value || '');
+        if (matchSelectOptionExactOrCode(optText, optVal, targetNorm)) {
+          matches.push({ opt: opt, optVal: optVal, optText: optText });
+        }
+      }
+      if (matches.length === 0) return { wrote: false, readback: readControlCurrentValue(selEl), reason: 'select_option_missing' };
+      if (matches.length > 1) return { wrote: false, readback: readControlCurrentValue(selEl), reason: 'rejected_ambiguous_select_option' };
+      selEl.value = matches[0].optVal;
+      if (typeof selEl.dispatchEvent === 'function') {
+        selEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return { wrote: true, wroteValue: String(entry.value), readback: matches[0].optVal || matches[0].optText, reason: null };
+    }
+
+    // Angular Material <mat-select>
+    if (typeof selEl.scrollIntoView === 'function') selEl.scrollIntoView({ block: 'center' });
+    selEl.click();
     await sleep(250);
 
-    const targetNorm = normalizeText(entry.value);
     const options = document.querySelectorAll('.cdk-overlay-container mat-option');
+    const matMatches = [];
     for (let i = 0; i < options.length; i++) {
       const opt = options[i];
       if (!isVisible(opt)) continue;
       const optText = normalizeText(opt.innerText || opt.textContent || '');
-      if (optText && (optText === targetNorm || optText.includes(targetNorm))) {
-        opt.click();
-        await sleep(250);
-        logEvent('mat_select_written', { fieldId: entry.fieldId, value: entry.value, selected: optText });
-        return { matched: true, wrote: true, readback: optText };
+      const optVal = opt.getAttribute ? (opt.getAttribute('value') || '') : '';
+      if (matchSelectOptionExactOrCode(optText, optVal, targetNorm)) {
+        matMatches.push({ opt: opt, optText: optText });
       }
     }
 
-    // Close overlay cleanly if no matching option was found.
-    document.body.click();
+    if (matMatches.length === 1) {
+      matMatches[0].opt.click();
+      await sleep(250);
+      return {
+        wrote: true,
+        wroteValue: String(entry.value),
+        readback: readControlCurrentValue(selEl) || matMatches[0].optText,
+        reason: null,
+      };
+    }
+
+    // Close overlay cleanly if missing or ambiguous.
+    if (document.body && typeof document.body.click === 'function') document.body.click();
     await sleep(150);
-    logEvent('mat_select_option_missing', { fieldId: entry.fieldId, value: entry.value });
-    return { matched: true, wrote: false };
+    return {
+      wrote: false,
+      readback: readControlCurrentValue(selEl),
+      reason: matMatches.length > 1 ? 'rejected_ambiguous_select_option' : 'mat_select_option_missing',
+    };
   }
 
-  async function writeEntry(entry, dryRun, usedElements) {
+  async function writeEntry(entry, dryRun, usedElements, metaByEl, scheduleMap) {
     if (entry.value === undefined || entry.value === null || entry.value === '') {
-      return { matched: false, wrote: false };
-    }
-    if (entry.fieldType === 'select') {
-      return writeMatSelectEntry(entry, dryRun);
+      return { matched: false, wrote: false, readbackVerified: false, rejectionReason: 'empty_payload_value', strategy: 'none', confidence: 0 };
     }
 
-    const found = findBestInputForEntry(entry, usedElements);
-    if (!found) return { matched: false, wrote: false };
+    const resolution = resolveStrictControlForEntry(entry, usedElements, metaByEl, scheduleMap);
+    if (!resolution.matched || !resolution.el) {
+      return {
+        matched: false,
+        wrote: false,
+        readbackVerified: false,
+        strategy: resolution.strategy,
+        confidence: resolution.confidence,
+        rejectionReason: resolution.rejectionReason,
+        candidateCount: resolution.candidateCount,
+        topCandidates: resolution.topCandidates,
+        selectedControl: null,
+      };
+    }
 
-    const el = found.el;
+    const el = resolution.el;
+    const meta = resolution.meta;
     usedElements.push(el);
+    const controlSummary = toRedactedControlSummary(meta);
+
+    if (entry.fieldType === 'select') {
+      const selRes = await writeSelectElement(el, entry, dryRun);
+      if (dryRun) {
+        return {
+          matched: true,
+          wrote: false,
+          readbackVerified: false,
+          strategy: resolution.strategy,
+          confidence: resolution.confidence,
+          selectedControl: controlSummary,
+          domId: meta.id,
+          domRef: meta.domRef,
+          dryRun: true,
+        };
+      }
+      if (!selRes.wrote) {
+        return {
+          matched: true,
+          wrote: false,
+          readbackVerified: false,
+          strategy: resolution.strategy,
+          confidence: resolution.confidence,
+          rejectionReason: selRes.reason,
+          selectedControl: controlSummary,
+          domId: meta.id,
+          domRef: meta.domRef,
+          verificationError: selRes.reason,
+        };
+      }
+      const check = verifyReadbackValue(selRes.wroteValue, selRes.readback, 'select');
+      return {
+        matched: true,
+        wrote: true,
+        readbackVerified: check.ok,
+        verificationError: check.reason,
+        strategy: resolution.strategy,
+        confidence: resolution.confidence,
+        selectedControl: controlSummary,
+        domId: meta.id,
+        domRef: meta.domRef,
+        wroteValue: selRes.wroteValue,
+        readback: selRes.readback,
+        el: el,
+      };
+    }
 
     let writeVal = String(entry.value);
     if (entry.fieldType === 'currency' || entry.fieldType === 'number') {
       const cleaned = stripNonNumericText(writeVal);
-      if (!cleaned) return { matched: false, wrote: false };
+      if (!cleaned) {
+        return {
+          matched: true,
+          wrote: false,
+          readbackVerified: false,
+          strategy: resolution.strategy,
+          confidence: resolution.confidence,
+          rejectionReason: 'invalid_numeric_payload_value',
+          selectedControl: controlSummary,
+          domId: meta.id,
+          domRef: meta.domRef,
+        };
+      }
       writeVal = cleaned;
     }
 
     if (dryRun) {
-      el.style.outline = '2px solid #d9a05b';
-      return { matched: true, wrote: true, readback: writeVal };
+      if (el.style) el.style.outline = '2px solid #d9a05b';
+      return {
+        matched: true,
+        wrote: false,
+        readbackVerified: false,
+        strategy: resolution.strategy,
+        confidence: resolution.confidence,
+        selectedControl: controlSummary,
+        domId: meta.id,
+        domRef: meta.domRef,
+        dryRun: true,
+      };
     }
 
     const prev = setNativeInputValue(el, writeVal);
     lastUndoSnapshot.push({ el: el, prev: prev });
-    const readback = String(el.value || '');
-    logEvent('input_written', {
-      fieldId: entry.fieldId,
-      fieldType: entry.fieldType,
-      domId: el.id || '',
-      domName: el.name || '',
-      wrote: writeVal,
+    const readback = readControlCurrentValue(el);
+    const check = verifyReadbackValue(writeVal, readback, entry.fieldType);
+
+    return {
+      matched: true,
+      wrote: true,
+      readbackVerified: check.ok,
+      verificationError: check.reason,
+      strategy: resolution.strategy,
+      confidence: resolution.confidence,
+      selectedControl: controlSummary,
+      domId: meta.id,
+      domRef: meta.domRef,
+      wroteValue: writeVal,
       readback: readback,
-    });
-    return { matched: true, wrote: true, readback: readback, wroteValue: writeVal, domId: el.id || '' };
+      el: el,
+    };
   }
 
   function findActionButtonByLabel(exactLabel, idSuffix) {
@@ -2467,15 +3260,313 @@ const CONTENT_SCRIPT_JS = `(() => {
     return fallback;
   }
 
-  function findSaveButtonForSchedule(scheduleKey) {
-    const raw = String(scheduleKey || '').trim();
-    if (raw) {
-      const exact = findActionButtonByLabel('save', raw + '_save');
-      if (exact && String(exact.id || '').toLowerCase().endsWith((raw + '_save').toLowerCase())) {
-        return exact;
+  function buildExactSaveIdTargets(rawKey) {
+    const raw = String(rawKey || '').trim();
+    if (!raw) return [];
+    const targets = [];
+    const addTarget = (val) => {
+      const v = String(val || '').trim().toLowerCase();
+      if (v && targets.indexOf(v) === -1) targets.push(v);
+    };
+    addTarget(raw);
+    const noIdx = raw.replace(/\\.\\d+$/, '');
+    addTarget(noIdx);
+    const parts = raw.split('.').filter(Boolean);
+    for (let i = parts.length - 1; i >= 0; i--) {
+      if (!/^\\d+$/.test(parts[i])) {
+        addTarget(parts[i]);
+        break;
       }
     }
-    return findActionButtonByLabel('save', '_save');
+    return targets;
+  }
+
+  function buttonIdMatchesExactSaveTarget(buttonId, targetLower) {
+    const idLower = String(buttonId || '').trim().toLowerCase();
+    if (!idLower.endsWith('_save') || !targetLower) return false;
+    const baseLower = idLower.slice(0, -5).replace(/\\.\\d+$/, '');
+    return (
+      baseLower === targetLower ||
+      baseLower.endsWith('.' + targetLower) ||
+      baseLower.endsWith('_' + targetLower)
+    );
+  }
+
+  function findSaveButtonResolution(scheduleKey) {
+    const raw = String(scheduleKey || '').trim();
+    if (!raw) {
+      return { btn: null, reason: 'save_target_identity_missing', matchCount: 0, candidateIds: [] };
+    }
+    const targets = buildExactSaveIdTargets(raw);
+    const targetTok = toCanonicalScheduleToken(raw);
+    const buttons = document.querySelectorAll('button, input[type="button"], input[type="submit"]');
+    const exactMatches = [];
+    const scopedLabelMatches = [];
+
+    for (let i = 0; i < buttons.length; i++) {
+      const btn = buttons[i];
+      if (!isVisible(btn) || btn.disabled) continue;
+      const lbl = getButtonLabel(btn);
+      if (isForbiddenButtonText(lbl)) continue;
+      const id = String(btn.id || '').trim();
+      const idLower = id.toLowerCase();
+
+      // 1. Exact schedule- or child-subform-specific *_save id match (never generic '_save').
+      let matchedExact = false;
+      for (let t = 0; t < targets.length; t++) {
+        if (buttonIdMatchesExactSaveTarget(id, targets[t])) {
+          matchedExact = true;
+          break;
+        }
+      }
+      if (matchedExact) {
+        if (exactMatches.indexOf(btn) === -1) exactMatches.push(btn);
+        continue;
+      }
+
+      // 2. Label 'save' ONLY when strictly scoped inside a matching [data-itd-schedule] container
+      //    and NOT carrying a conflicting explicit *_save id for another schedule/subform.
+      if (lbl === 'save' && btn.closest) {
+        const sec = btn.closest('[data-itd-schedule]');
+        const secAttr = sec && sec.getAttribute ? String(sec.getAttribute('data-itd-schedule') || '').trim() : '';
+        if (secAttr) {
+          const secTok = toCanonicalScheduleToken(secAttr);
+          const secLower = secAttr.toLowerCase();
+          const sameIdentity = secLower === raw.toLowerCase() || (Boolean(targetTok) && secTok === targetTok);
+          if (sameIdentity) {
+            if (idLower.endsWith('_save')) {
+              const idBaseTok = toCanonicalScheduleToken(id.slice(0, -5).replace(/\\.\\d+$/, ''));
+              if (idBaseTok && targetTok && idBaseTok !== targetTok) continue;
+              if (targets.indexOf(id.slice(0, -5).replace(/\\.\\d+$/, '').toLowerCase()) === -1) continue;
+            }
+            if (scopedLabelMatches.indexOf(btn) === -1) scopedLabelMatches.push(btn);
+          }
+        }
+      }
+    }
+
+    if (exactMatches.length === 1) {
+      return { btn: exactMatches[0], reason: null, matchCount: 1, candidateIds: [String(exactMatches[0].id || '')] };
+    }
+    if (exactMatches.length > 1) {
+      return {
+        btn: null,
+        reason: 'save_button_ambiguous',
+        matchCount: exactMatches.length,
+        candidateIds: exactMatches.map((b) => String(b.id || '')),
+      };
+    }
+    if (scopedLabelMatches.length === 1) {
+      return {
+        btn: scopedLabelMatches[0],
+        reason: null,
+        matchCount: 1,
+        candidateIds: [String(scopedLabelMatches[0].id || '')],
+      };
+    }
+    if (scopedLabelMatches.length > 1) {
+      return {
+        btn: null,
+        reason: 'save_button_ambiguous',
+        matchCount: scopedLabelMatches.length,
+        candidateIds: scopedLabelMatches.map((b) => String(b.id || '')),
+      };
+    }
+    return { btn: null, reason: 'save_button_not_found', matchCount: 0, candidateIds: [] };
+  }
+
+  function findSaveButtonForSchedule(scheduleKey) {
+    return findSaveButtonResolution(scheduleKey).btn;
+  }
+
+  function findExplicitSaveConfirmationBanner() {
+    const nodes = document.querySelectorAll('.snack-bar-container, mat-snack-bar-container, [role="alert"], .toast, .alert-success, .success-message');
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (!isRenderedForDiagnostics(el)) continue;
+      const txt = normalizeText(el.innerText || el.textContent || '');
+      if (
+        txt.includes('saved successfully') ||
+        txt.includes('changes saved') ||
+        txt.includes('details saved') ||
+        txt.includes('data saved')
+      ) {
+        return txt.slice(0, 100);
+      }
+    }
+    return '';
+  }
+
+  function verifyPersistedRecordsInDom(matchedRecords) {
+    let verifiedCount = 0;
+    let failedCount = 0;
+    let missingCount = 0;
+    let recalculatedCount = 0;
+    const failures = [];
+    const records = Array.isArray(matchedRecords) ? matchedRecords : [];
+
+    for (let i = 0; i < records.length; i++) {
+      const rec = records[i];
+      let liveEl = null;
+      if (rec.domId && typeof document.getElementById === 'function') {
+        liveEl = document.getElementById(rec.domId);
+      }
+      if (!liveEl && rec.el && rec.el.isConnected !== false) {
+        const stillMounted = document.body && typeof document.body.contains === 'function'
+          ? document.body.contains(rec.el)
+          : rec.el.isConnected === true;
+        if (stillMounted) liveEl = rec.el;
+      }
+      if (!liveEl && rec.name) {
+        const byName = document.querySelectorAll('input, textarea, select, mat-select');
+        for (let j = 0; j < byName.length; j++) {
+          if (String((byName[j].getAttribute && byName[j].getAttribute('name')) || byName[j].name || '') === rec.name) {
+            liveEl = byName[j];
+            break;
+          }
+        }
+      }
+      if (!liveEl) {
+        missingCount++;
+        failedCount++;
+        failures.push({ fieldId: rec.fieldId, domId: rec.domId || '', reason: 'post_save_control_missing' });
+        continue;
+      }
+      const liveVal = readControlCurrentValue(liveEl);
+      const check = verifyReadbackValue(rec.expectedValue, liveVal, rec.fieldType);
+      if (check.ok) {
+        verifiedCount++;
+      } else {
+        failedCount++;
+        if (check.recalculated) recalculatedCount++;
+        failures.push({
+          fieldId: rec.fieldId,
+          domId: rec.domId || '',
+          reason: check.recalculated ? 'post_save_value_recalculated_or_mismatch' : check.reason,
+          expectedMeta: redactValueForLog(rec.expectedValue),
+          actualMeta: redactValueForLog(liveVal),
+        });
+      }
+    }
+
+    return {
+      ok: records.length > 0 && failedCount === 0 && verifiedCount === records.length,
+      verifiedCount: verifiedCount,
+      failedCount: failedCount,
+      missingCount: missingCount,
+      recalculatedCount: recalculatedCount,
+      failures: failures,
+    };
+  }
+
+  function findUniqueChildReopenTrigger(childKey) {
+    const childToken = getChildSaveTokenFromMarker(childKey);
+    if (!childToken) return null;
+    const tokLower = childToken.toLowerCase();
+    const candidates = document.querySelectorAll('button, a, [role="button"]');
+    const matches = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (!isVisible(el) || el.disabled) continue;
+      const lbl = getButtonLabel(el);
+      const idLower = String(el.id || '').toLowerCase();
+      // Strictly exclude Add/Create/Delete/Save/Submit triggers so we never create duplicate rows.
+      if (isForbiddenButtonText(lbl)) continue;
+      if (lbl === 'add' || lbl.includes('add another') || lbl === 'save' || lbl === 'confirm') continue;
+      if (idLower.includes('add') || idLower.includes('delete') || idLower.includes('remove') || idLower.includes('_save')) continue;
+      const isEditLike =
+        lbl === 'edit' ||
+        lbl === 'view' ||
+        lbl === 'modify' ||
+        idLower.includes('edit') ||
+        idLower.includes('view') ||
+        idLower.includes('modify');
+      if (isEditLike && idLower.includes(tokLower)) {
+        matches.push(el);
+      }
+    }
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  async function tryReopenChildAndVerify(childKey, childRecords, scheduleMap) {
+    const records = Array.isArray(childRecords) ? childRecords : [];
+    if (records.length === 0) {
+      return { ok: false, mode: 'no_child_records', verifiedCount: 0, failedCount: 0, missingCount: 0, recalculatedCount: 0, failures: [] };
+    }
+    const inlineCheck = verifyPersistedRecordsInDom(records);
+    if (inlineCheck.ok) {
+      return {
+        ok: true,
+        mode: 'inline_persisted_readback',
+        verifiedCount: inlineCheck.verifiedCount,
+        failedCount: inlineCheck.failedCount,
+        missingCount: inlineCheck.missingCount,
+        recalculatedCount: inlineCheck.recalculatedCount,
+        failures: inlineCheck.failures,
+      };
+    }
+    const reopenTrigger = findUniqueChildReopenTrigger(childKey);
+    if (!reopenTrigger) {
+      return {
+        ok: false,
+        mode: 'reopen_trigger_unavailable',
+        verifiedCount: inlineCheck.verifiedCount,
+        failedCount: inlineCheck.failedCount,
+        missingCount: inlineCheck.missingCount,
+        recalculatedCount: inlineCheck.recalculatedCount,
+        failures: inlineCheck.failures,
+      };
+    }
+    logEvent('child_reopen_for_verification', { schedule: childKey, id: reopenTrigger.id || '' });
+    reopenTrigger.click();
+    await waitForDomMutation(2000);
+    const snap = captureLiveScheduleDomSnapshot(childKey, scheduleMap);
+    logEvent('schedule_dom_snapshot', snap.snapshot);
+    const reopenedCheck = verifyPersistedRecordsInDom(records);
+    return {
+      ok: reopenedCheck.ok,
+      mode: reopenedCheck.ok ? 'reopened_persisted_readback' : 'reopened_readback_failed',
+      verifiedCount: reopenedCheck.verifiedCount,
+      failedCount: reopenedCheck.failedCount,
+      missingCount: reopenedCheck.missingCount,
+      recalculatedCount: reopenedCheck.recalculatedCount,
+      failures: reopenedCheck.failures,
+    };
+  }
+
+  function verifyPostSaveState(matchedRecords, preSaveHash) {
+    const nowHash = String(window.location.hash || '');
+    const nowPage = detectCurrentPage();
+    const banner = findExplicitSaveConfirmationBanner();
+    if (nowHash !== preSaveHash || nowPage.isReturnSummary) {
+      return {
+        ok: Boolean(banner),
+        navigatedAway: true,
+        confirmationBanner: banner,
+        verifiedCount: 0,
+        failedCount: 0,
+        missingCount: 0,
+        recalculatedCount: 0,
+        failures: [],
+      };
+    }
+
+    const records = Array.isArray(matchedRecords) ? matchedRecords : [];
+    const domCheck = verifyPersistedRecordsInDom(records);
+    // When records exist, require EVERY control to pass readback (banner cannot override wiped/recalculated values).
+    // When no records exist, fail closed unless an explicit portal confirmation banner is visible.
+    const ok = records.length > 0 ? domCheck.ok : Boolean(banner);
+
+    return {
+      ok: ok,
+      navigatedAway: false,
+      confirmationBanner: banner,
+      verifiedCount: domCheck.verifiedCount,
+      failedCount: domCheck.failedCount,
+      missingCount: domCheck.missingCount,
+      recalculatedCount: domCheck.recalculatedCount,
+      failures: domCheck.failures,
+    };
   }
 
   async function zeroFillBlankNumericInputs() {
@@ -2486,7 +3577,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       if (!isSafeEditableInput(el)) continue;
       const typeAttr = String(el.type || 'text').toLowerCase();
       if (typeAttr !== 'number' && typeAttr !== 'text') continue;
-      if (isNonNumericInputMetadata(el)) continue;
+      if (isNonNumericInputMetadata(el, getAssociatedLabelText(el) + ' ' + getAccessibleLabelText(el))) continue;
       if (String(el.value || '').trim() !== '') continue;
       const prev = setNativeInputValue(el, '0');
       lastUndoSnapshot.push({ el: el, prev: prev });
@@ -2497,24 +3588,8 @@ const CONTENT_SCRIPT_JS = `(() => {
   }
 
   function snapshotVisibleInputs() {
-    const out = [];
-    const nodes = document.querySelectorAll('input, mat-select, select');
-    for (let i = 0; i < nodes.length && out.length < 180; i++) {
-      const el = nodes[i];
-      if (!isVisible(el)) continue;
-      out.push({
-        tag: el.tagName,
-        type: el.type || '',
-        id: el.id || '',
-        name: el.getAttribute('name') || '',
-        formcontrolname: el.getAttribute('formcontrolname') || '',
-        placeholder: el.getAttribute('placeholder') || '',
-        readOnly: Boolean(el.readOnly),
-        disabled: Boolean(el.disabled),
-        isFormula: isReadonlyFormulaField(el),
-      });
-    }
-    return out;
+    const captured = captureLiveScheduleDomSnapshot(detectCurrentPage().activeScheduleKey || null);
+    return captured.snapshot.controls;
   }
 
   function snapshotVisibleButtons() {
@@ -2535,12 +3610,31 @@ const CONTENT_SCRIPT_JS = `(() => {
   }
 
   function buildDiagnosticReportJson() {
+    const q = readQueueState();
+    const liveDomSnapshotsCount = executionTrace.filter((t) => t && t.event === 'schedule_dom_snapshot').length;
     return JSON.stringify(
       {
         version: ENGINE_VERSION,
         timestamp: new Date().toISOString(),
+        summary: {
+          runOutcome: q.runOutcome,
+          schedulesVisited: q.visitedSchedules.length,
+          schedulesSavedAndVerified: q.savedVerifiedSchedules.length,
+          schedulesBlocked: q.blockedSchedules.length,
+          emptySchedulesConfirmed: q.confirmedEmptySchedules,
+          fieldsMatched: q.fieldsMatchedCount,
+          fieldsWritten: q.fieldsWrittenCount,
+          fieldsReadbackVerified: q.fieldsReadbackVerifiedCount,
+          fieldsFailed: q.fieldsFailedCount,
+          childSubformsPending: q.childSubformsPending.length,
+          childSubformsCompleted: q.childSubformsCompleted.length,
+          liveDomSnapshotsCount: liveDomSnapshotsCount,
+          visitedSchedules: q.visitedSchedules,
+          savedVerifiedSchedules: q.savedVerifiedSchedules,
+          blockedSchedules: q.blockedSchedules,
+        },
         pageDetection: detectCurrentPage(),
-        queueState: readQueueState(),
+        queueState: q,
         payloadSummary: activePayload
           ? {
               profileName: activePayload.profileName,
@@ -2576,10 +3670,18 @@ const CONTENT_SCRIPT_JS = `(() => {
     return { ok: true, filename: filename, logJson: json };
   }
 
+  function isPopulatedEntry(e) {
+    if (!e) return false;
+    if (e.value === null || e.value === undefined || e.value === '') return false;
+    if (e.fieldType === 'currency' || e.fieldType === 'number') return Number(e.value) !== 0;
+    return true;
+  }
+
   async function fillActivePage(dryRun, overridePayload) {
     if (isSessionEnded()) {
       const q = readQueueState();
       q.isRunning = false;
+      q.runOutcome = 'halted';
       writeQueueState(q);
       currentStatusText = 'Halted: ITD login or session timeout detected.';
       updateHud();
@@ -2594,7 +3696,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     }
 
     const page = detectCurrentPage();
-    logEvent('fill_active_page_start', { dryRun: dryRun, page: page });
+    logEvent('fill_active_page_start', { dryRun: Boolean(dryRun), page: page });
 
     if (!dryRun) {
       await expandAllAccordions();
@@ -2602,42 +3704,154 @@ const CONTENT_SCRIPT_JS = `(() => {
 
     const allEntries = getUnifiedEntries(payload);
     const scheduleMap = buildDynamicScheduleMap(payload);
-    const scopedEntries = page.activeScheduleKey
-      ? filterEntriesForSchedule(allEntries, page.activeScheduleKey)
-      : [];
 
-    // Pass 1 (FILL-FIRST): fill all currently visible matching entries BEFORE clicking any gate.
+    // Capture live DOM snapshot AFTER accordions expand and BEFORE matching begins.
+    const liveCapture = captureLiveScheduleDomSnapshot(page.activeScheduleKey, scheduleMap);
+    const metaByEl = liveCapture.metaByEl;
+    logEvent('schedule_dom_snapshot', liveCapture.snapshot);
+
+    const qStart = readQueueState();
+    const completedChildSet = Array.isArray(qStart.completedChildFieldIds) ? qStart.completedChildFieldIds : [];
+    const pendingSubform = qStart.pendingSubformFill;
+    const isInPendingChild = Boolean(
+      pendingSubform &&
+      (page.isSubform || String(window.location.hash || '') !== String(pendingSubform.parentHash || ''))
+    );
+
+    let rawScopedEntries = [];
+    if (isInPendingChild && Array.isArray(pendingSubform.entryFieldIds) && pendingSubform.entryFieldIds.length > 0) {
+      rawScopedEntries = allEntries.filter((e) => e && e.fieldId && pendingSubform.entryFieldIds.indexOf(e.fieldId) !== -1);
+    } else if (isInPendingChild && pendingSubform.parentScheduleKey) {
+      rawScopedEntries = filterEntriesForSchedule(allEntries, pendingSubform.parentScheduleKey);
+    } else if (page.activeScheduleKey) {
+      rawScopedEntries = filterEntriesForSchedule(allEntries, page.activeScheduleKey);
+    }
+    // Skip entries that were already completed inside a child subform for this parent schedule.
+    const scopedEntries = rawScopedEntries.filter((e) => {
+      if (!e || !e.fieldId) return true;
+      return completedChildSet.indexOf(e.fieldId) === -1;
+    });
+    const requiredEntries = scopedEntries.filter(isPopulatedEntry);
+
     const usedElements = [];
     const filledEntryIndices = {};
+    const verifiedEntryIndices = {};
+    const matchedRecords = [];
+    const diagnostics = [];
     let matchedCount = 0;
     let wroteCount = 0;
+    let readbackVerifiedCount = 0;
+    let verificationFailedCount = 0;
 
-    for (let i = 0; i < scopedEntries.length; i++) {
-      const entry = scopedEntries[i];
-      const res = await writeEntry(entry, dryRun, usedElements);
+    const recordAttempt = async (entry, origIdx, activeMetaMap, afterGate) => {
+      const res = await writeEntry(entry, dryRun, usedElements, activeMetaMap, scheduleMap);
+      const diag = {
+        scheduleKey: page.activeScheduleKey || null,
+        fieldId: entry.fieldId,
+        label: entry.label,
+        fieldType: entry.fieldType,
+        matched: Boolean(res.matched),
+        selectedControl: res.selectedControl || null,
+        matchStrategy: res.strategy || 'none',
+        confidence: Number(res.confidence || 0),
+        rejectionReason: res.rejectionReason || null,
+        written: Boolean(res.wrote),
+        readbackVerified: Boolean(res.readbackVerified),
+        verificationError: res.verificationError || null,
+        afterGate: afterGate || null,
+      };
+      diagnostics.push(diag);
+
       if (res.matched) {
         matchedCount++;
-        filledEntryIndices[i] = true;
+        filledEntryIndices[origIdx] = true;
+        logEvent('field_matched', {
+          schedule: page.activeScheduleKey,
+          fieldId: entry.fieldId,
+          label: entry.label,
+          fieldType: entry.fieldType,
+          domRef: res.domRef || '',
+          domId: res.domId || '',
+          matchStrategy: res.strategy,
+          confidence: res.confidence,
+          selectedControl: res.selectedControl || null,
+          afterGate: afterGate || null,
+        });
       }
-      if (res.wrote) {
+
+      if (res.wrote && !dryRun) {
         wroteCount++;
-        if (!dryRun) {
-          logEvent('field_verified', {
+        logEvent('field_written', {
+          schedule: page.activeScheduleKey,
+          fieldId: entry.fieldId,
+          fieldType: entry.fieldType,
+          domRef: res.domRef || '',
+          domId: res.domId || '',
+          matchStrategy: res.strategy,
+          valueMeta: redactValueForLog(res.wroteValue),
+          afterGate: afterGate || null,
+        });
+
+        if (res.readbackVerified) {
+          readbackVerifiedCount++;
+          verifiedEntryIndices[origIdx] = true;
+          matchedRecords.push({
+            fieldId: entry.fieldId,
+            fieldType: entry.fieldType,
+            domId: res.domId || '',
+            domRef: res.domRef || '',
+            name: res.selectedControl ? res.selectedControl.name : '',
+            expectedValue: res.wroteValue,
+            el: res.el || null,
+          });
+          logEvent('field_readback_verified', {
             schedule: page.activeScheduleKey,
             fieldId: entry.fieldId,
+            fieldType: entry.fieldType,
+            domRef: res.domRef || '',
             domId: res.domId || '',
-            wrote: res.wroteValue !== undefined ? res.wroteValue : String(entry.value),
-            readback: res.readback,
+            matchStrategy: res.strategy,
+            valueMeta: redactValueForLog(res.wroteValue),
+            afterGate: afterGate || null,
           });
-          const qLive = readQueueState();
-          qLive.verifiedCount = Number(qLive.verifiedCount || 0) + 1;
-          writeQueueState(qLive);
+        } else {
+          verificationFailedCount++;
+          logEvent('schedule_verification_failed', {
+            schedule: page.activeScheduleKey,
+            stage: 'readback',
+            fieldId: entry.fieldId,
+            fieldType: entry.fieldType,
+            domRef: res.domRef || '',
+            domId: res.domId || '',
+            reason: res.verificationError || 'readback_mismatch',
+            expectedMeta: redactValueForLog(res.wroteValue),
+            actualMeta: redactValueForLog(res.readback),
+            afterGate: afterGate || null,
+          });
         }
+      } else if (res.matched && !res.wrote && !dryRun) {
+        verificationFailedCount++;
+        logEvent('schedule_verification_failed', {
+          schedule: page.activeScheduleKey,
+          stage: 'write',
+          fieldId: entry.fieldId,
+          fieldType: entry.fieldType,
+          domRef: res.domRef || '',
+          domId: res.domId || '',
+          reason: res.verificationError || res.rejectionReason || 'write_failed',
+          afterGate: afterGate || null,
+        });
       }
+      return res;
+    };
+
+    // Pass 1 (FILL-FIRST): strictly match, write, and readback-verify visible controls BEFORE clicking any gate.
+    for (let i = 0; i < scopedEntries.length; i++) {
+      await recordAttempt(scopedEntries[i], i, metaByEl, null);
     }
 
     // Pass 2: click only high-confidence gates (exact id or score >= 50) for unmatched entries,
-    // wait up to 4000ms for child sub-route/panel inputs, then fill newly visible matches.
+    // wait up to 4000ms for child sub-route/panel inputs, capture fresh snapshot, then retry unmatched.
     let navigatedToChild = false;
     if (!dryRun && scopedEntries.length > 0) {
       const initialHash = String(window.location.hash || '');
@@ -2672,73 +3886,102 @@ const CONTENT_SCRIPT_JS = `(() => {
 
           const nowHash = String(window.location.hash || '');
           const nowSubform = detectSubformRoute();
+          const postGateCapture = captureLiveScheduleDomSnapshot(nowSubform || page.activeScheduleKey, scheduleMap);
+          logEvent('schedule_dom_snapshot', postGateCapture.snapshot);
+
           if (nowHash !== initialHash || (nowSubform && nowSubform !== page.subformId)) {
             navigatedToChild = true;
+            const childKey = String(nowSubform || gateId || nowHash);
             const qPend = readQueueState();
             qPend.pendingSubformFill = {
               parentScheduleKey: page.activeScheduleKey,
               parentHash: initialHash,
+              childKey: childKey,
               entryFieldIds: unmatched.map((item) => item.entry.fieldId),
               gateId: gateId,
             };
+            qPend.childSubformsPending = addUniqueString(qPend.childSubformsPending, childKey);
             writeQueueState(qPend);
+            break;
           }
 
           for (let r = 0; r < unmatched.length; r++) {
             const origIdx = unmatched[r].idx;
             if (filledEntryIndices[origIdx]) continue;
-            const retryEntry = unmatched[r].entry;
-            const retryRes = await writeEntry(retryEntry, false, usedElements);
-            if (retryRes.matched) {
-              matchedCount++;
-              filledEntryIndices[origIdx] = true;
-            }
-            if (retryRes.wrote) {
-              wroteCount++;
-              logEvent('field_verified', {
-                schedule: page.activeScheduleKey,
-                fieldId: retryEntry.fieldId,
-                domId: retryRes.domId || '',
-                wrote: retryRes.wroteValue !== undefined ? retryRes.wroteValue : String(retryEntry.value),
-                readback: retryRes.readback,
-                afterGate: gateId || hint,
-              });
-              const qLive = readQueueState();
-              qLive.verifiedCount = Number(qLive.verifiedCount || 0) + 1;
-              writeQueueState(qLive);
-            }
+            await recordAttempt(unmatched[r].entry, origIdx, postGateCapture.metaByEl, gateId || hint);
           }
-
-          if (navigatedToChild) break;
         }
       }
     }
 
-    // Log unmatched entries for transparent diagnostics.
+    // Emit explicit field_unmatched events with diagnostic metadata for every unresolved entry.
+    let unmatchedCount = 0;
     for (let i = 0; i < scopedEntries.length; i++) {
       if (!filledEntryIndices[i]) {
+        unmatchedCount++;
+        const lastDiag = diagnostics.filter((d) => d.fieldId === scopedEntries[i].fieldId).pop() || null;
         logEvent('field_unmatched', {
           schedule: page.activeScheduleKey,
           fieldId: scopedEntries[i].fieldId,
           label: scopedEntries[i].label,
           fieldType: scopedEntries[i].fieldType,
+          matchStrategy: lastDiag ? lastDiag.matchStrategy : 'none',
+          rejectionReason: lastDiag ? lastDiag.rejectionReason : 'no_matching_control',
+          selectedControl: lastDiag ? lastDiag.selectedControl : null,
+          written: false,
+          readbackVerified: false,
         });
       }
     }
 
     const q = readQueueState();
+    if (!dryRun) {
+      q.fieldsMatchedCount = Number(q.fieldsMatchedCount || 0) + matchedCount;
+      q.fieldsWrittenCount = Number(q.fieldsWrittenCount || 0) + wroteCount;
+      q.fieldsReadbackVerifiedCount = Number(q.fieldsReadbackVerifiedCount || 0) + readbackVerifiedCount;
+      q.fieldsFailedCount = Number(q.fieldsFailedCount || 0) + verificationFailedCount;
+      // Only increment verifiedCount on real readback verification (never solely on write).
+      q.verifiedCount = Number(q.verifiedCount || 0) + readbackVerifiedCount;
+      writeQueueState(q);
+    }
+
+    let status = 'verified';
+    if (dryRun) {
+      status = 'dry_run';
+    } else if (navigatedToChild) {
+      status = 'child_pending';
+    } else if (scopedEntries.length === 0) {
+      status = 'empty';
+    } else if (wroteCount === 0) {
+      status = 'blocked_zero_writes';
+    } else if (verificationFailedCount > 0) {
+      status = 'verification_failed';
+    } else if (unmatchedCount > 0 || readbackVerifiedCount < requiredEntries.length) {
+      status = 'blocked_unmatched';
+    }
+
     currentStatusText = dryRun
-      ? 'Dry-Run matched ' + matchedCount + ' field(s) on ' + (page.activeScheduleKey || 'current view') + '.'
-      : 'Wrote ' + wroteCount + '/' + scopedEntries.length + ' field(s) on ' + (page.activeScheduleKey || 'current view') + '.';
+      ? 'Dry-Run matched ' + matchedCount + '/' + scopedEntries.length + ' field(s) on ' + (page.activeScheduleKey || 'current view') + '.'
+      : status === 'child_pending'
+        ? 'Opened child subform for ' + (page.activeScheduleKey || 'current view') + '.'
+        : 'Verified ' + readbackVerifiedCount + '/' + requiredEntries.length + ' (wrote ' + wroteCount + ', unmatched ' + unmatchedCount + ') on ' + (page.activeScheduleKey || 'current view') + '.';
     updateHud();
 
     return {
       ok: true,
+      scheduleKey: page.activeScheduleKey || null,
       matchedCount: matchedCount,
       wroteCount: wroteCount,
+      readbackVerifiedCount: readbackVerifiedCount,
+      verificationFailedCount: verificationFailedCount,
+      unmatchedCount: unmatchedCount,
       scopedCount: scopedEntries.length,
+      requiredCount: requiredEntries.length,
       navigatedToChild: navigatedToChild,
-      queueState: q,
+      status: status,
+      matchedRecords: matchedRecords,
+      diagnostics: diagnostics,
+      queueState: readQueueState(),
       message: currentStatusText,
     };
   }
@@ -2751,12 +3994,13 @@ const CONTENT_SCRIPT_JS = `(() => {
     return false;
   }
 
-  // Main Auto-Pilot V5.0.0 Step Runner (SPA-safe, loop-protected, 100% dynamic across all schedules)
+  // Main Auto-Pilot V5.0.4 Step Runner (strict pre-save & post-save verification, zero false-success saves)
   async function runAutoPilotStep(overridePayload) {
     if (stepInFlight) return { ok: true, message: 'Step already running.' };
     if (isSessionEnded()) {
       const halted = readQueueState();
       halted.isRunning = false;
+      halted.runOutcome = 'halted';
       writeQueueState(halted);
       logEvent('session_timeout_kill_switch', { href: window.location.href });
       currentStatusText = 'Kill-switch halted: ITD login/session timeout detected.';
@@ -2770,6 +4014,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     const payload = await ensurePayloadLoaded(overridePayload);
     if (!payload) {
       q.isRunning = false;
+      q.runOutcome = 'halted';
       writeQueueState(q);
       currentStatusText = 'Stopped: No signed payload available.';
       updateHud();
@@ -2798,14 +4043,36 @@ const CONTENT_SCRIPT_JS = `(() => {
         }
         if (!nextCard) {
           q.isRunning = false;
-          q.pendingSubformFill = null;
+          const hasUnresolved =
+            q.blockedSchedules.length > 0 ||
+            q.fieldsFailedCount > 0 ||
+            Boolean(q.pendingSubformFill) ||
+            q.childSubformsPending.length > 0;
+          if (hasUnresolved) {
+            q.runOutcome = 'incomplete_blocked';
+            writeQueueState(q);
+            currentStatusText =
+              'Auto-Pilot incomplete: ' +
+              q.savedVerifiedSchedules.length + ' verified, ' +
+              q.blockedSchedules.length + ' blocked, ' +
+              q.confirmedEmptySchedules + ' empty.';
+            logEvent('autopilot_incomplete', { summary: q });
+            updateHud();
+            return { ok: false, incomplete: true, message: currentStatusText, queueState: q };
+          }
+          q.runOutcome = 'complete';
           writeQueueState(q);
-          currentStatusText = 'Auto-Pilot complete. Empty confirmed: ' + q.confirmedEmptySchedules + ', writes: ' + q.verifiedCount + '.';
+          currentStatusText =
+            'Auto-Pilot complete: ' +
+            q.savedVerifiedSchedules.length + ' saved & verified, ' +
+            q.confirmedEmptySchedules + ' empty confirmed, ' +
+            q.fieldsReadbackVerifiedCount + ' readback verified.';
           logEvent('autopilot_complete', q);
           updateHud();
           return { ok: true, message: currentStatusText, queueState: q };
         }
         q.attemptedCardKeys.push(nextCard.cardKey);
+        q.runOutcome = 'running';
         writeQueueState(q);
         currentStatusText = 'Opening schedule: ' + nextCard.title;
         const clickEl = nextCard.clickTarget || nextCard.el;
@@ -2828,52 +4095,428 @@ const CONTENT_SCRIPT_JS = `(() => {
         return { ok: true, message: currentStatusText, queueState: q };
       }
 
-      // Branch B: Sub-form view (or pending child sub-form) — fill, save child, clear pending flag, return to parent.
+      // Branch B: Sub-form view (or pending child sub-form) — verify before saving child, then prove persistence before completing.
       const pending = readQueueState().pendingSubformFill;
       if (page.isSubform || (pending && String(window.location.hash || '') !== String(pending.parentHash || ''))) {
-        await fillActivePage(false, payload);
-        const childSaveBtn = findActionButtonByLabel('save', '_save');
-        if (childSaveBtn) {
-          logEvent('subform_save_clicked', { id: childSaveBtn.id || '', subform: page.subformId || page.activeScheduleKey });
-          childSaveBtn.click();
-          await sleep(600);
+        const childKey = String((pending && pending.childKey) || page.subformId || page.activeScheduleKey || 'subform');
+        const parentKey = String((pending && pending.parentScheduleKey) || '');
+        const qVis = readQueueState();
+        recordVisitedSchedule(qVis, childKey);
+        writeQueueState(qVis);
+
+        const childFill = await fillActivePage(false, payload);
+        if (
+          childFill.scopedCount > 0 &&
+          (childFill.wroteCount === 0 ||
+            childFill.unmatchedCount > 0 ||
+            childFill.verificationFailedCount > 0 ||
+            childFill.readbackVerifiedCount < childFill.requiredCount)
+        ) {
+          const qBlocked = readQueueState();
+          qBlocked.isRunning = false;
+          qBlocked.runOutcome = 'incomplete_blocked';
+          recordBlockedSchedule(qBlocked, {
+            scheduleKey: childKey,
+            parentScheduleKey: parentKey || null,
+            reason: childFill.wroteCount === 0 ? 'child_zero_writes' : 'child_unmatched_or_failed',
+            scopedCount: childFill.scopedCount,
+            matchedCount: childFill.matchedCount,
+            wroteCount: childFill.wroteCount,
+            readbackVerifiedCount: childFill.readbackVerifiedCount,
+            unmatchedCount: childFill.unmatchedCount,
+            verificationFailedCount: childFill.verificationFailedCount,
+          });
+          writeQueueState(qBlocked);
+          logEvent('schedule_verification_failed', {
+            schedule: childKey,
+            stage: 'child_pre_save',
+            reason: childFill.wroteCount === 0 ? 'child_zero_writes' : 'child_unmatched_or_failed',
+            scopedCount: childFill.scopedCount,
+            matchedCount: childFill.matchedCount,
+            wroteCount: childFill.wroteCount,
+            readbackVerifiedCount: childFill.readbackVerifiedCount,
+            unmatchedCount: childFill.unmatchedCount,
+            verificationFailedCount: childFill.verificationFailedCount,
+          });
+          currentStatusText = 'Blocked child subform ' + childKey + ': ' + childFill.readbackVerifiedCount + '/' + childFill.requiredCount + ' verified.';
+          updateHud();
+          return { ok: false, blocked: true, message: currentStatusText, queueState: qBlocked, fillResult: childFill };
         }
+
+        const childSaveTarget = String((pending && pending.childKey) || page.subformId || '');
+        const childSaveRes = findSaveButtonResolution(childSaveTarget);
+        const childSaveBtn = childSaveRes.btn;
+        if (!childSaveBtn) {
+          const failReason = childSaveRes.reason === 'save_button_ambiguous' ? 'child_save_button_ambiguous' : 'child_save_button_missing';
+          const qNoSave = readQueueState();
+          qNoSave.isRunning = false;
+          qNoSave.runOutcome = 'incomplete_blocked';
+          recordBlockedSchedule(qNoSave, {
+            scheduleKey: childKey,
+            parentScheduleKey: parentKey || null,
+            reason: failReason,
+            scopedCount: childFill.scopedCount,
+            matchedCount: childFill.matchedCount,
+            wroteCount: childFill.wroteCount,
+            readbackVerifiedCount: childFill.readbackVerifiedCount,
+            unmatchedCount: childFill.unmatchedCount,
+            verificationFailedCount: childFill.verificationFailedCount,
+          });
+          writeQueueState(qNoSave);
+          logEvent('schedule_verification_failed', {
+            schedule: childKey,
+            stage: childSaveRes.reason === 'save_button_ambiguous' ? 'child_save_ambiguous' : 'child_save_missing',
+            reason: failReason,
+            candidateCount: childSaveRes.matchCount,
+            candidateIds: childSaveRes.candidateIds,
+          });
+          currentStatusText = 'Blocked child subform ' + childKey + ': ' + failReason + '.';
+          updateHud();
+          return { ok: false, blocked: true, message: currentStatusText, queueState: qNoSave, fillResult: childFill };
+        }
+
+        const preChildSaveHash = String(window.location.hash || '');
+        const childRecords = Array.isArray(childFill.matchedRecords) ? childFill.matchedRecords : [];
+        logEvent('schedule_save_started', {
+          schedule: childKey,
+          id: childSaveBtn.id || '',
+          isChild: true,
+          requiredCount: childFill.requiredCount,
+          readbackVerifiedCount: childFill.readbackVerifiedCount,
+        });
+        childSaveBtn.click();
+        await sleep(600);
+
         const qAfterChild = readQueueState();
-        if (qAfterChild.pendingSubformFill) {
-          qAfterChild.pendingSubformFill = null;
-          writeQueueState(qAfterChild);
+        const nowAfterChildHash = String(window.location.hash || '');
+        const returnedToParent = Boolean(pending && nowAfterChildHash === String(pending.parentHash || ''));
+        const bannerAfterChild = findExplicitSaveConfirmationBanner();
+        const childScheduleMap = buildDynamicScheduleMap(payload);
+
+        let childVerified = false;
+        let childVerificationMode = '';
+        let childPostCheck = null;
+
+        if (nowAfterChildHash === preChildSaveHash && !returnedToParent) {
+          childPostCheck = verifyPostSaveState(childRecords, preChildSaveHash);
+          if (childPostCheck.ok) {
+            childVerified = true;
+            childVerificationMode = childPostCheck.confirmationBanner ? 'portal_confirmation_and_readback' : 'post_save_readback';
+          }
+        } else if (bannerAfterChild) {
+          childVerified = true;
+          childVerificationMode = 'portal_confirmation_after_navigation';
+          childPostCheck = {
+            ok: true,
+            navigatedAway: true,
+            confirmationBanner: bannerAfterChild,
+            verifiedCount: 0,
+            failedCount: 0,
+            missingCount: 0,
+            recalculatedCount: 0,
+            failures: [],
+          };
+        } else {
+          // Route changed (including returning to parent) without an explicit confirmation banner.
+          // Attempt non-destructive inline readback or unique Edit/View re-open; fail closed if unverified.
+          const reopenCheck = await tryReopenChildAndVerify(childKey, childRecords, childScheduleMap);
+          childPostCheck = {
+            ok: reopenCheck.ok,
+            navigatedAway: true,
+            confirmationBanner: '',
+            verifiedCount: reopenCheck.verifiedCount,
+            failedCount: reopenCheck.failedCount,
+            missingCount: reopenCheck.missingCount,
+            recalculatedCount: reopenCheck.recalculatedCount,
+            failures: reopenCheck.failures,
+          };
+          if (reopenCheck.ok) {
+            childVerified = true;
+            childVerificationMode = reopenCheck.mode;
+          }
         }
-        const confirmBtn = findActionButtonByLabel('confirm', '_save');
-        if (confirmBtn) {
+
+        if (!childVerified) {
+          const failReason = returnedToParent
+            ? 'child_returned_without_confirmation_or_readback'
+            : (nowAfterChildHash === preChildSaveHash ? 'child_post_save_verification_failed' : 'child_navigated_without_confirmation_or_readback');
+          // Fail closed: DO NOT add child fields to completedChildFieldIds, DO NOT clear pendingSubformFill,
+          // and DO NOT move childKey to childSubformsCompleted.
+          qAfterChild.isRunning = false;
+          qAfterChild.runOutcome = 'incomplete_blocked';
+          if (qAfterChild.pendingSubformFill && typeof qAfterChild.pendingSubformFill === 'object') {
+            qAfterChild.pendingSubformFill = Object.assign({}, qAfterChild.pendingSubformFill, {
+              verificationPending: true,
+              lastVerificationError: failReason,
+            });
+          } else {
+            qAfterChild.pendingSubformFill = {
+              parentScheduleKey: parentKey || null,
+              parentHash: pending ? String(pending.parentHash || '') : '',
+              childKey: childKey,
+              entryFieldIds: childRecords.map((r) => r.fieldId),
+              gateId: pending ? String(pending.gateId || '') : '',
+              verificationPending: true,
+              lastVerificationError: failReason,
+            };
+          }
+          qAfterChild.childSubformsPending = addUniqueString(qAfterChild.childSubformsPending, childKey);
+          recordBlockedSchedule(qAfterChild, {
+            scheduleKey: childKey,
+            parentScheduleKey: parentKey || null,
+            reason: failReason,
+            scopedCount: childFill.scopedCount,
+            matchedCount: childFill.matchedCount,
+            wroteCount: childFill.wroteCount,
+            readbackVerifiedCount: childPostCheck ? childPostCheck.verifiedCount : 0,
+            unmatchedCount: childFill.unmatchedCount,
+            verificationFailedCount: childPostCheck ? childPostCheck.failedCount : 0,
+          });
+          writeQueueState(qAfterChild);
+          logEvent('schedule_verification_failed', {
+            schedule: childKey,
+            stage: nowAfterChildHash === preChildSaveHash && !returnedToParent ? 'child_post_save_readback' : 'child_post_save_unverified',
+            reason: failReason,
+            returnedToParent: returnedToParent,
+            failures: childPostCheck ? childPostCheck.failures : [],
+          });
+          currentStatusText = 'Child verification failed on ' + childKey + ' (' + failReason + ').';
+          updateHud();
+          return { ok: false, blocked: true, message: currentStatusText, queueState: qAfterChild, postSaveCheck: childPostCheck };
+        }
+
+        const completedFieldIds = Array.isArray(qAfterChild.completedChildFieldIds) ? qAfterChild.completedChildFieldIds.slice() : [];
+        for (let r = 0; r < childRecords.length; r++) {
+          if (completedFieldIds.indexOf(childRecords[r].fieldId) === -1) {
+            completedFieldIds.push(childRecords[r].fieldId);
+          }
+        }
+        qAfterChild.completedChildFieldIds = completedFieldIds;
+        qAfterChild.childSubformsPending = removeString(qAfterChild.childSubformsPending, childKey);
+        qAfterChild.childSubformsCompleted = addUniqueString(qAfterChild.childSubformsCompleted, childKey);
+        qAfterChild.pendingSubformFill = null;
+        qAfterChild.blockedSchedules = (Array.isArray(qAfterChild.blockedSchedules) ? qAfterChild.blockedSchedules : []).filter(
+          (b) => b && b.scheduleKey !== childKey,
+        );
+        logEvent('schedule_save_confirmed', {
+          schedule: childKey,
+          isChild: true,
+          returnedToParent: returnedToParent,
+          verificationMode: childVerificationMode,
+          verifiedCount: childPostCheck ? childPostCheck.verifiedCount : 0,
+        });
+        writeQueueState(qAfterChild);
+        currentStatusText = 'Saved & verified child subform ' + childKey + '.';
+        updateHud();
+
+        const confirmBtn = findActionButtonByLabel('confirm', '');
+        if (confirmBtn && confirmBtn !== childSaveBtn) {
           logEvent('parent_confirm_after_save', { id: confirmBtn.id || '' });
           confirmBtn.click();
           await waitForDomMutation(1200);
         }
         scheduleAutoResume();
-        return { ok: true, message: currentStatusText, queueState: readQueueState() };
+        return { ok: true, savedAndVerified: true, message: currentStatusText, queueState: readQueueState(), fillResult: childFill, postSaveCheck: childPostCheck };
       }
 
-      // Branch C: Open schedule view — uniform fill-first for populated vs zero-confirm for empty.
+      // Branch C: Open schedule view — strict separation between genuinely empty vs populated schedules.
+      const scheduleKey = page.activeScheduleKey || 'unknown';
+      const qVis = readQueueState();
+      recordVisitedSchedule(qVis, scheduleKey);
+      writeQueueState(qVis);
+
+      // If an unverified child subform is retained for this parent, fail closed without skipping entries or saving parent.
+      const retainedChild = qVis.pendingSubformFill;
+      if (
+        retainedChild &&
+        retainedChild.verificationPending &&
+        String(retainedChild.parentScheduleKey || '') === String(scheduleKey)
+      ) {
+        const qHold = readQueueState();
+        qHold.isRunning = false;
+        qHold.runOutcome = 'incomplete_blocked';
+        recordBlockedSchedule(qHold, {
+          scheduleKey: scheduleKey,
+          reason: 'parent_blocked_unresolved_child_verification',
+          scopedCount: 0,
+          matchedCount: 0,
+          wroteCount: 0,
+          readbackVerifiedCount: 0,
+          unmatchedCount: Array.isArray(retainedChild.entryFieldIds) ? retainedChild.entryFieldIds.length : 0,
+          verificationFailedCount: 1,
+        });
+        writeQueueState(qHold);
+        logEvent('schedule_verification_failed', {
+          schedule: scheduleKey,
+          stage: 'parent_resume_unresolved_child',
+          childKey: retainedChild.childKey || '',
+          reason: 'parent_blocked_unresolved_child_verification',
+        });
+        currentStatusText = 'Blocked ' + scheduleKey + ': unresolved child subform verification (' + (retainedChild.childKey || '') + ').';
+        updateHud();
+        return { ok: false, blocked: true, message: currentStatusText, queueState: qHold };
+      }
+
+      const scheduleMap = buildDynamicScheduleMap(payload);
+      const scheduleTok = toCanonicalScheduleToken(scheduleKey);
+      const directive = scheduleMap.directivesByToken[scheduleTok] || null;
+      const completedChildIds = Array.isArray(qVis.completedChildFieldIds) ? qVis.completedChildFieldIds : [];
+
       const allEntries = getUnifiedEntries(payload);
-      const scopedEntries = page.activeScheduleKey
+      const rawScopedEntries = page.activeScheduleKey
         ? filterEntriesForSchedule(allEntries, page.activeScheduleKey)
         : [];
-      const nonZeroEntries = scopedEntries.filter((e) => {
-        if (e.value === null || e.value === undefined || e.value === '') return false;
-        if (e.fieldType === 'currency' || e.fieldType === 'number') return Number(e.value) !== 0;
-        return true;
-      });
+      const remainingEntries = rawScopedEntries.filter((e) => !e || !e.fieldId || completedChildIds.indexOf(e.fieldId) === -1);
+      const nonZeroEntries = remainingEntries.filter(isPopulatedEntry);
+      const allCompletedViaChild =
+        rawScopedEntries.length > 0 &&
+        remainingEntries.length === 0 &&
+        rawScopedEntries.every((e) => completedChildIds.indexOf(e.fieldId) !== -1);
 
-      const forceEmpty =
-        (page.activeScheduleKey && isActiveEmptyScheduleKey(page.activeScheduleKey) && nonZeroEntries.length === 0) ||
-        (page.activeScheduleKey && nonZeroEntries.length === 0);
+      if (allCompletedViaChild) {
+        const hasBlockedChildOrParent = (Array.isArray(qVis.blockedSchedules) ? qVis.blockedSchedules : []).some(
+          (b) => b && (b.scheduleKey === scheduleKey || b.parentScheduleKey === scheduleKey),
+        );
+        if (hasBlockedChildOrParent) {
+          const qStillBlocked = readQueueState();
+          qStillBlocked.isRunning = false;
+          qStillBlocked.runOutcome = 'incomplete_blocked';
+          writeQueueState(qStillBlocked);
+          logEvent('schedule_verification_failed', {
+            schedule: scheduleKey,
+            stage: 'parent_pre_save_after_child',
+            reason: 'parent_or_child_still_blocked',
+          });
+          currentStatusText = 'Blocked ' + scheduleKey + ': unresolved blocked status prevents parent completion.';
+          updateHud();
+          return { ok: false, blocked: true, message: currentStatusText, queueState: qStillBlocked };
+        }
 
-      if (forceEmpty) {
-        await zeroFillBlankNumericInputs();
-        await sleep(300);
-        const confirmBtn = findActionButtonByLabel('confirm', '_save');
+        const parentSaveRes = findSaveButtonResolution(page.activeScheduleKey);
+        const parentSave = parentSaveRes.btn;
+        if (!parentSave) {
+          const failReason = parentSaveRes.reason === 'save_button_ambiguous'
+            ? 'parent_save_button_ambiguous_after_child'
+            : 'parent_save_button_missing_after_child';
+          const qNoSave = readQueueState();
+          qNoSave.isRunning = false;
+          qNoSave.runOutcome = 'incomplete_blocked';
+          recordBlockedSchedule(qNoSave, {
+            scheduleKey: scheduleKey,
+            reason: failReason,
+            scopedCount: rawScopedEntries.length,
+            matchedCount: 0,
+            wroteCount: 0,
+            readbackVerifiedCount: 0,
+            unmatchedCount: 0,
+            verificationFailedCount: 1,
+          });
+          writeQueueState(qNoSave);
+          logEvent('schedule_verification_failed', {
+            schedule: scheduleKey,
+            stage: parentSaveRes.reason === 'save_button_ambiguous' ? 'parent_save_ambiguous_after_child' : 'parent_save_missing_after_child',
+            reason: failReason,
+            candidateCount: parentSaveRes.matchCount,
+            candidateIds: parentSaveRes.candidateIds,
+          });
+          currentStatusText = 'Blocked ' + scheduleKey + ': ' + failReason + '.';
+          updateHud();
+          return { ok: false, blocked: true, message: currentStatusText, queueState: qNoSave };
+        }
+
+        const preParentSaveHash = String(window.location.hash || '');
+        logEvent('schedule_save_started', { schedule: scheduleKey, id: parentSave.id || '', completedViaChild: true });
+        parentSave.click();
+        await sleep(600);
+        const nowHashAfterParent = String(window.location.hash || '');
+        const banner = findExplicitSaveConfirmationBanner();
+        const qAfterParent = readQueueState();
+        const anyBlockedNow = (Array.isArray(qAfterParent.blockedSchedules) ? qAfterParent.blockedSchedules : []).some(
+          (b) => b && (b.scheduleKey === scheduleKey || b.parentScheduleKey === scheduleKey),
+        );
+
+        // Require explicit portal save confirmation banner OR independently verified persisted state.
+        // Neither staying on the same URL nor navigating away proves persistence by itself.
+        let parentPersistedCheck = { ok: false, verifiedCount: 0, failedCount: 0, missingCount: 0, recalculatedCount: 0, failures: [] };
+        if (!banner && nowHashAfterParent === preParentSaveHash) {
+          const parentRecords = rawScopedEntries.map((e) => ({
+            fieldId: e.fieldId,
+            fieldType: e.fieldType,
+            domId: e.fieldId,
+            name: '',
+            expectedValue: e.value,
+            el: null,
+          }));
+          parentPersistedCheck = verifyPersistedRecordsInDom(parentRecords);
+        }
+
+        const parentVerified = !anyBlockedNow && (Boolean(banner) || (nowHashAfterParent === preParentSaveHash && parentPersistedCheck.ok));
+        if (!parentVerified) {
+          const failReason = anyBlockedNow
+            ? 'parent_or_child_still_blocked'
+            : (nowHashAfterParent !== preParentSaveHash
+                ? 'parent_navigated_without_confirmation_after_child'
+                : 'parent_save_unconfirmed_after_child');
+          qAfterParent.isRunning = false;
+          qAfterParent.runOutcome = 'incomplete_blocked';
+          recordBlockedSchedule(qAfterParent, {
+            scheduleKey: scheduleKey,
+            reason: failReason,
+            scopedCount: rawScopedEntries.length,
+            matchedCount: 0,
+            wroteCount: 0,
+            readbackVerifiedCount: parentPersistedCheck.verifiedCount,
+            unmatchedCount: 0,
+            verificationFailedCount: parentPersistedCheck.failedCount,
+          });
+          writeQueueState(qAfterParent);
+          logEvent('schedule_verification_failed', {
+            schedule: scheduleKey,
+            stage: 'parent_post_save_after_child',
+            reason: failReason,
+            navigatedAway: nowHashAfterParent !== preParentSaveHash,
+            failures: parentPersistedCheck.failures,
+          });
+          currentStatusText = 'Blocked ' + scheduleKey + ': parent Save could not be verified (' + failReason + ').';
+          updateHud();
+          return { ok: false, blocked: true, message: currentStatusText, queueState: qAfterParent };
+        }
+
+        recordSavedVerifiedSchedule(qAfterParent, scheduleKey);
+        writeQueueState(qAfterParent);
+        logEvent('schedule_save_confirmed', {
+          schedule: scheduleKey,
+          verificationMode: banner ? 'portal_confirmation_after_child' : 'parent_persisted_readback_after_child',
+          verifiedCount: parentPersistedCheck.verifiedCount,
+        });
+        const confirmBtn = findActionButtonByLabel('confirm', '');
+        if (confirmBtn && confirmBtn !== parentSave) {
+          confirmBtn.click();
+          await waitForDomMutation(1200);
+        }
+        scheduleAutoResume();
+        return { ok: true, savedAndVerified: true, message: 'Completed parent schedule via child subforms: ' + scheduleKey, queueState: qAfterParent };
+      }
+
+      const isDirectivePopulated = Boolean(directive && directive.mode === 'populated');
+      const isTokenActiveInPayload = Boolean(scheduleTok && scheduleMap.activeTokens[scheduleTok]);
+      const isAllowlistedEmpty = Boolean(page.activeScheduleKey && isActiveEmptyScheduleKey(page.activeScheduleKey));
+      const isEmptySchedule =
+        page.activeScheduleKey &&
+        nonZeroEntries.length === 0 &&
+        !isDirectivePopulated &&
+        !isTokenActiveInPayload &&
+        (isAllowlistedEmpty || rawScopedEntries.length === 0);
+
+      if (isEmptySchedule) {
+        // Only zero-fill blank numeric inputs when this schedule is explicitly allowlisted as requiring zeros.
+        if (isAllowlistedEmpty) {
+          await zeroFillBlankNumericInputs();
+          await sleep(300);
+        }
+        const confirmBtn = findActionButtonByLabel('confirm', '');
         if (confirmBtn) {
-          logEvent('empty_schedule_confirm_clicked', { schedule: page.activeScheduleKey, id: confirmBtn.id || '' });
+          logEvent('empty_schedule_confirm_clicked', { schedule: page.activeScheduleKey, id: confirmBtn.id || '', zeroFilled: isAllowlistedEmpty });
           confirmBtn.click();
           const updated = readQueueState();
           updated.confirmedEmptySchedules = Number(updated.confirmedEmptySchedules || 0) + 1;
@@ -2888,27 +4531,174 @@ const CONTENT_SCRIPT_JS = `(() => {
         return { ok: true, message: currentStatusText, queueState: readQueueState() };
       }
 
-      // Populated schedule: expand accordions -> fill-first -> gate -> child save/return -> parent <Schedule>_save.
+      // Populated schedule: expand -> snapshot DOM -> strict match/write/readback -> block if ANY unresolved -> save -> post-save verify.
       const fillResult = await fillActivePage(false, payload);
       if (fillResult && fillResult.navigatedToChild) {
         // Defer parent <Schedule>_save until child sub-form finishes and returns to parent route.
         scheduleAutoResume();
-        return { ok: true, message: currentStatusText, queueState: readQueueState() };
+        return { ok: true, message: currentStatusText, queueState: readQueueState(), fillResult: fillResult };
       }
-      const saveBtn = findSaveButtonForSchedule(page.activeScheduleKey);
-      if (saveBtn) {
-        logEvent('schedule_save_clicked', { id: saveBtn.id || '', schedule: page.activeScheduleKey });
-        saveBtn.click();
-        await sleep(600);
+
+      if (fillResult.scopedCount > 0 && fillResult.wroteCount === 0) {
+        const qBlocked = readQueueState();
+        qBlocked.isRunning = false;
+        qBlocked.runOutcome = 'incomplete_blocked';
+        recordBlockedSchedule(qBlocked, {
+          scheduleKey: scheduleKey,
+          reason: 'zero_writes_on_populated_schedule',
+          scopedCount: fillResult.scopedCount,
+          matchedCount: fillResult.matchedCount,
+          wroteCount: 0,
+          readbackVerifiedCount: 0,
+          unmatchedCount: fillResult.unmatchedCount,
+          verificationFailedCount: fillResult.verificationFailedCount,
+        });
+        writeQueueState(qBlocked);
+        logEvent('schedule_verification_failed', {
+          schedule: scheduleKey,
+          stage: 'pre_save_zero_writes',
+          reason: 'zero_writes_on_populated_schedule',
+          scopedCount: fillResult.scopedCount,
+          matchedCount: fillResult.matchedCount,
+          wroteCount: 0,
+          unmatchedCount: fillResult.unmatchedCount,
+        });
+        currentStatusText = 'Blocked ' + scheduleKey + ': 0/' + fillResult.requiredCount + ' fields written. Save skipped.';
+        updateHud();
+        return { ok: false, blocked: true, message: currentStatusText, queueState: qBlocked, fillResult: fillResult };
       }
-      const confirmBtn = findActionButtonByLabel('confirm', '_save');
-      if (confirmBtn) {
+
+      if (
+        fillResult.unmatchedCount > 0 ||
+        fillResult.verificationFailedCount > 0 ||
+        fillResult.readbackVerifiedCount < fillResult.requiredCount
+      ) {
+        const qPartial = readQueueState();
+        qPartial.isRunning = false;
+        qPartial.runOutcome = 'incomplete_blocked';
+        recordBlockedSchedule(qPartial, {
+          scheduleKey: scheduleKey,
+          reason: fillResult.verificationFailedCount > 0 ? 'readback_verification_failed' : 'partial_unmatched_fields',
+          scopedCount: fillResult.scopedCount,
+          matchedCount: fillResult.matchedCount,
+          wroteCount: fillResult.wroteCount,
+          readbackVerifiedCount: fillResult.readbackVerifiedCount,
+          unmatchedCount: fillResult.unmatchedCount,
+          verificationFailedCount: fillResult.verificationFailedCount,
+        });
+        writeQueueState(qPartial);
+        logEvent('schedule_verification_failed', {
+          schedule: scheduleKey,
+          stage: 'pre_save_incomplete',
+          reason: fillResult.verificationFailedCount > 0 ? 'readback_verification_failed' : 'partial_unmatched_fields',
+          scopedCount: fillResult.scopedCount,
+          matchedCount: fillResult.matchedCount,
+          wroteCount: fillResult.wroteCount,
+          readbackVerifiedCount: fillResult.readbackVerifiedCount,
+          unmatchedCount: fillResult.unmatchedCount,
+          verificationFailedCount: fillResult.verificationFailedCount,
+        });
+        currentStatusText =
+          'Blocked ' + scheduleKey + ': ' + fillResult.readbackVerifiedCount + '/' + fillResult.requiredCount +
+          ' verified (' + fillResult.unmatchedCount + ' unmatched). Save skipped.';
+        updateHud();
+        return { ok: false, blocked: true, message: currentStatusText, queueState: qPartial, fillResult: fillResult };
+      }
+
+      const saveBtnRes = findSaveButtonResolution(page.activeScheduleKey);
+      const saveBtn = saveBtnRes.btn;
+      if (!saveBtn) {
+        const failReason = saveBtnRes.reason || 'save_button_not_found';
+        const qNoSave = readQueueState();
+        qNoSave.isRunning = false;
+        qNoSave.runOutcome = 'incomplete_blocked';
+        recordBlockedSchedule(qNoSave, {
+          scheduleKey: scheduleKey,
+          reason: failReason,
+          scopedCount: fillResult.scopedCount,
+          matchedCount: fillResult.matchedCount,
+          wroteCount: fillResult.wroteCount,
+          readbackVerifiedCount: fillResult.readbackVerifiedCount,
+          unmatchedCount: fillResult.unmatchedCount,
+          verificationFailedCount: fillResult.verificationFailedCount,
+        });
+        writeQueueState(qNoSave);
+        logEvent('schedule_verification_failed', {
+          schedule: scheduleKey,
+          stage: failReason === 'save_button_ambiguous' ? 'save_button_ambiguous' : 'save_button_missing',
+          reason: failReason,
+          candidateCount: saveBtnRes.matchCount,
+          candidateIds: saveBtnRes.candidateIds,
+        });
+        currentStatusText = 'Blocked ' + scheduleKey + ': ' + failReason + '.';
+        updateHud();
+        return { ok: false, blocked: true, message: currentStatusText, queueState: qNoSave, fillResult: fillResult };
+      }
+
+      const preSaveHash = String(window.location.hash || '');
+      logEvent('schedule_save_started', {
+        schedule: scheduleKey,
+        id: saveBtn.id || '',
+        requiredCount: fillResult.requiredCount,
+        readbackVerifiedCount: fillResult.readbackVerifiedCount,
+      });
+      saveBtn.click();
+      await sleep(600);
+
+      const postSave = verifyPostSaveState(fillResult.matchedRecords, preSaveHash);
+      if (!postSave.ok) {
+        const qPostFail = readQueueState();
+        qPostFail.isRunning = false;
+        qPostFail.runOutcome = 'incomplete_blocked';
+        const failReason = postSave.navigatedAway
+          ? 'navigated_away_without_post_save_verification'
+          : (postSave.recalculatedCount > 0 ? 'post_save_value_recalculated_or_mismatch' : 'post_save_readback_failed');
+        recordBlockedSchedule(qPostFail, {
+          scheduleKey: scheduleKey,
+          reason: failReason,
+          scopedCount: fillResult.scopedCount,
+          matchedCount: fillResult.matchedCount,
+          wroteCount: fillResult.wroteCount,
+          readbackVerifiedCount: postSave.verifiedCount,
+          unmatchedCount: fillResult.unmatchedCount,
+          verificationFailedCount: postSave.failedCount,
+        });
+        writeQueueState(qPostFail);
+        logEvent('schedule_verification_failed', {
+          schedule: scheduleKey,
+          stage: 'post_save',
+          reason: failReason,
+          navigatedAway: postSave.navigatedAway,
+          verifiedCount: postSave.verifiedCount,
+          failedCount: postSave.failedCount,
+          missingCount: postSave.missingCount,
+          recalculatedCount: postSave.recalculatedCount,
+          failures: postSave.failures,
+        });
+        currentStatusText = 'Post-save verification failed on ' + scheduleKey + ' (' + failReason + ').';
+        updateHud();
+        return { ok: false, blocked: true, message: currentStatusText, queueState: qPostFail, fillResult: fillResult, postSaveCheck: postSave };
+      }
+
+      const qVerified = readQueueState();
+      recordSavedVerifiedSchedule(qVerified, scheduleKey);
+      writeQueueState(qVerified);
+      logEvent('schedule_save_confirmed', {
+        schedule: scheduleKey,
+        verificationMode: postSave.navigatedAway ? 'portal_confirmation_after_navigation' : 'post_save_readback',
+        verifiedCount: postSave.verifiedCount,
+      });
+      currentStatusText = 'Saved & verified ' + scheduleKey + ' (' + fillResult.readbackVerifiedCount + '/' + fillResult.requiredCount + ').';
+      updateHud();
+
+      const confirmBtn = findActionButtonByLabel('confirm', '');
+      if (confirmBtn && confirmBtn !== saveBtn) {
         logEvent('schedule_confirm_clicked', { id: confirmBtn.id || '', schedule: page.activeScheduleKey });
         confirmBtn.click();
         await waitForDomMutation(1200);
       }
       scheduleAutoResume();
-      return { ok: true, message: currentStatusText, queueState: readQueueState() };
+      return { ok: true, savedAndVerified: true, message: currentStatusText, queueState: readQueueState(), fillResult: fillResult, postSaveCheck: postSave };
     } finally {
       stepInFlight = false;
     }
@@ -3002,6 +4792,12 @@ const CONTENT_SCRIPT_JS = `(() => {
     writesSpan.className = 'stat-val';
     verifiedWrap.appendChild(writesSpan);
 
+    const blockedWrap = document.createElement('span');
+    blockedWrap.textContent = 'Blocked';
+    const blockedSpan = document.createElement('span');
+    blockedSpan.className = 'stat-val';
+    blockedWrap.appendChild(blockedSpan);
+
     const emptyWrap = document.createElement('span');
     emptyWrap.textContent = 'Empty';
     const emptySpan = document.createElement('span');
@@ -3009,12 +4805,19 @@ const CONTENT_SCRIPT_JS = `(() => {
     emptyWrap.appendChild(emptySpan);
 
     stats.appendChild(verifiedWrap);
+    stats.appendChild(blockedWrap);
     stats.appendChild(emptyWrap);
+
+    const subStats = document.createElement('div');
+    subStats.className = 'stats';
+    subStats.style.fontSize = '11px';
+    subStats.style.marginBottom = '6px';
 
     const statusDiv = document.createElement('div');
     statusDiv.className = 'status';
 
     card.appendChild(stats);
+    card.appendChild(subStats);
     card.appendChild(statusDiv);
 
     const btns = document.createElement('div');
@@ -3027,6 +4830,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       const q = readQueueState();
       if (q.isRunning) {
         q.isRunning = false;
+        q.runOutcome = 'paused';
         writeQueueState(q);
         currentStatusText = 'Auto-Pilot paused.';
         updateHud();
@@ -3058,7 +4862,14 @@ const CONTENT_SCRIPT_JS = `(() => {
     shadow.appendChild(panel);
     document.body.appendChild(host);
 
-    hudRefs = { writesSpan: writesSpan, emptySpan: emptySpan, statusDiv: statusDiv, toggleBtn: toggleBtn };
+    hudRefs = {
+      writesSpan: writesSpan,
+      blockedSpan: blockedSpan,
+      emptySpan: emptySpan,
+      subStats: subStats,
+      statusDiv: statusDiv,
+      toggleBtn: toggleBtn,
+    };
     updateHud();
   }
 
@@ -3066,7 +4877,17 @@ const CONTENT_SCRIPT_JS = `(() => {
     if (!hudRefs) return;
     const q = readQueueState();
     hudRefs.writesSpan.textContent = ' ' + String(q.verifiedCount || 0);
+    if (hudRefs.blockedSpan) {
+      hudRefs.blockedSpan.textContent = ' ' + String(Array.isArray(q.blockedSchedules) ? q.blockedSchedules.length : 0);
+    }
     hudRefs.emptySpan.textContent = ' ' + String(q.confirmedEmptySchedules || 0);
+    if (hudRefs.subStats) {
+      hudRefs.subStats.textContent =
+        'Visited ' + String(Array.isArray(q.visitedSchedules) ? q.visitedSchedules.length : 0) +
+        ' · Saved ' + String(Array.isArray(q.savedVerifiedSchedules) ? q.savedVerifiedSchedules.length : 0) +
+        ' · M/W/F ' + String(q.fieldsMatchedCount || 0) + '/' + String(q.fieldsWrittenCount || 0) + '/' + String(q.fieldsFailedCount || 0) +
+        ' · Sub ' + String(Array.isArray(q.childSubformsPending) ? q.childSubformsPending.length : 0) + 'p/' + String(Array.isArray(q.childSubformsCompleted) ? q.childSubformsCompleted.length : 0) + 'd';
+    }
     hudRefs.statusDiv.textContent = currentStatusText;
     if (hudRefs.toggleBtn) {
       if (q.isRunning) {
