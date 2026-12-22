@@ -820,6 +820,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       childSubformsPending: [],
       childSubformsCompleted: [],
       completedChildFieldIds: [],
+      verifiedChildRecords: [],
       runOutcome: 'idle',
     });
     delete sessionStore['TAX_CALC_AUTOPILOT_QUEUE_V5'];
@@ -1462,7 +1463,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
         sliceBetween(contentJs, 'function nearestSectionText(', '// 3. Section-Targeted Gate Clicker'),
         sliceBetween(contentJs, 'async function clickGateAndWait(', 'function triggerDownloadLog()'),
         sliceBetween(contentJs, 'function isPopulatedEntry(', 'function undoLastWrites()'),
-        'return { runAutoPilotStep, fillActivePage, resolveStrictControlForEntry, verifyReadbackValue, captureLiveScheduleDomSnapshot, buildDiagnosticReportJson, readQueueState, writeQueueState, resetQueueForNewRun, detectSubformRoute, findSaveButtonResolution, areScheduleTokensCompatible };',
+        'return { runAutoPilotStep, fillActivePage, resolveStrictControlForEntry, verifyReadbackValue, captureLiveScheduleDomSnapshot, buildDiagnosticReportJson, readQueueState, writeQueueState, resetQueueForNewRun, detectSubformRoute, findSaveButtonResolution, areScheduleTokensCompatible, verifyPersistedRecordsInDom };',
       ].join('\n');
 
       const api = new Function(
@@ -1487,6 +1488,15 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
         detectSubformRoute: () => string | null;
         findSaveButtonResolution: (k: string) => { btn: unknown; reason: string | null; matchCount: number; candidateIds: string[] };
         areScheduleTokensCompatible: (a: string, b: string) => boolean;
+        verifyPersistedRecordsInDom: (records: Array<Record<string, unknown>>) => {
+          ok: boolean;
+          verifiedCount: number;
+          failedCount: number;
+          missingCount: number;
+          recalculatedCount: number;
+          ambiguousCount: number;
+          failures: Array<Record<string, unknown>>;
+        };
       };
 
       return { body, fakeWindow, traceEvents, api };
@@ -1692,11 +1702,21 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
           h.fakeWindow.location.hash = '#/foreturns-ay26/fo-itr3-ay2026/SaleofLandBuildDtls.0';
         },
       });
+      const persistedChildInput = makeEl('input', { id: childEntry.fieldId, value: '8500000' });
+      const editChildTrigger = makeEl('button', {
+        id: 'SaleofLandBuildDtls_edit',
+        text: 'Edit',
+        onClick: () => {
+          h.body.appendChild(persistedChildInput);
+        },
+      });
       const parentSave = makeEl('button', {
         id: 'ScheduleCGFor23_save',
         text: 'Save',
         onClick: () => {
           h.body.appendChild(makeEl('div', { text: 'Details saved successfully', role: 'alert' }));
+          // Keep persisted value readable after parent Save.
+          if (!h.body.contains(persistedChildInput)) h.body.appendChild(persistedChildInput);
         },
       });
       h.body.appendChild(addGate);
@@ -1709,7 +1729,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       assert.equal(parentSave.clicks, 0);
       assert.ok(h.api.readQueueState().pendingSubformFill);
 
-      // Step 2 on child subform: fills child input, saves child WITH explicit confirmation banner, clears pending, returns to parent
+      // Step 2 on child subform: fills child input, saves child WITH confirmation banner AND unique Edit reopen returning persisted value
       h.body.children = [];
       const childInput = makeEl('input', { id: childEntry.fieldId });
       const childSave = makeEl('button', {
@@ -1719,6 +1739,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
           h.body.children = [];
           h.fakeWindow.location.hash = '#/foreturns-ay26/fo-itr3-ay2026/schedulecgfor23';
           h.body.appendChild(makeEl('div', { text: 'Details saved successfully', role: 'alert' }));
+          h.body.appendChild(editChildTrigger);
         },
       });
       h.body.appendChild(childInput);
@@ -1728,10 +1749,11 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       assert.equal(step2.savedAndVerified, true);
       assert.equal(childInput.value, '8500000');
       assert.equal(childSave.clicks, 1);
+      assert.equal(editChildTrigger.clicks, 1);
       assert.equal(h.api.readQueueState().pendingSubformFill, null);
       assert.ok((h.api.readQueueState().completedChildFieldIds as string[]).includes(childEntry.fieldId));
 
-      // Step 3 back on parent: does NOT falsely block on child-handled field, saves parent cleanly WITH explicit confirmation
+      // Step 3 back on parent: verifies persisted values independently alongside confirmation banner
       h.body.children = [];
       h.body.appendChild(parentSave);
       const step3 = await h.api.runAutoPilotStep(pl);
@@ -2034,6 +2056,303 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       const scopedRes = h.api.resolveStrictControlForEntry(pl.entries[0] as Record<string, unknown>, []);
       assert.equal(scopedRes.matched, true);
       assert.equal(scopedRes.strategy, 'exact_leaf_key');
+    }
+
+    // 14. Regression: Child save banner + wiped child values MUST be blocked (even after navigation + reopen).
+    {
+      const childEntry = {
+        scheduleKey: 'ScheduleCGFor23',
+        fieldId: 'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.FullConsideration',
+        label: 'Property Full Consideration',
+        value: 8500000,
+        fieldType: 'currency',
+      };
+      const pl = makeSignedPayload('ITR-3', [childEntry]);
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/SaleofLandBuildDtls.0');
+      const childInput = makeEl('input', { id: childEntry.fieldId });
+      const reopenedWiped = makeEl('input', { id: childEntry.fieldId, value: '0' });
+      const editBtn = makeEl('button', {
+        id: 'SaleofLandBuildDtls_edit',
+        text: 'Edit',
+        onClick: () => {
+          h.body.appendChild(reopenedWiped);
+        },
+      });
+      const childSave = makeEl('button', {
+        id: 'SaleofLandBuildDtls_save',
+        text: 'Save',
+        onClick: () => {
+          h.body.children = [];
+          h.fakeWindow.location.hash = '#/foreturns-ay26/fo-itr3-ay2026/schedulecgfor23';
+          h.body.appendChild(makeEl('div', { text: 'Details saved successfully', role: 'alert' }));
+          h.body.appendChild(editBtn);
+        },
+      });
+      h.body.appendChild(childInput);
+      h.body.appendChild(childSave);
+      h.api.resetQueueForNewRun(String(pl.checksum), true);
+      h.api.writeQueueState({
+        ...h.api.readQueueState(),
+        pendingSubformFill: {
+          parentScheduleKey: 'ScheduleCGFor23',
+          parentHash: '#/foreturns-ay26/fo-itr3-ay2026/schedulecgfor23',
+          childKey: 'SaleofLandBuildDtls.0',
+          entryFieldIds: [childEntry.fieldId],
+          gateId: '',
+        },
+      });
+      const res = await h.api.runAutoPilotStep(pl);
+      assert.equal(res.ok, false);
+      assert.equal(res.blocked, true);
+      assert.equal(editBtn.clicks, 1);
+      const q = h.api.readQueueState();
+      assert.equal((q.completedChildFieldIds as string[]).includes(childEntry.fieldId), false);
+      assert.ok(q.pendingSubformFill);
+      assert.ok(h.traceEvents.some((t) => t.event === 'schedule_verification_failed' && t.detail?.reason === 'child_post_save_verification_failed_despite_banner'));
+    }
+
+    // 15. Regression: Child save banner + recalculated child values MUST be blocked.
+    {
+      const childEntry = {
+        scheduleKey: 'ScheduleVDA',
+        fieldId: 'ScheduleVDA.ScheduleVDADtls.0.SaleConsideration',
+        label: 'VDA Sale Consideration',
+        value: 300000,
+        fieldType: 'currency',
+      };
+      const pl = makeSignedPayload('ITR-3', [childEntry]);
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/ScheduleVDADtls.0');
+      const inp = makeEl('input', { id: childEntry.fieldId });
+      const saveBtn = makeEl('button', {
+        id: 'ScheduleVDADtls_save',
+        text: 'Save',
+        onClick: () => {
+          inp.value = '250000'; // recalculated unexpectedly despite success banner
+          h.body.appendChild(makeEl('div', { text: 'Changes saved successfully', role: 'alert' }));
+        },
+      });
+      h.body.appendChild(inp);
+      h.body.appendChild(saveBtn);
+      h.api.resetQueueForNewRun(String(pl.checksum), true);
+      h.api.writeQueueState({
+        ...h.api.readQueueState(),
+        pendingSubformFill: {
+          parentScheduleKey: 'ScheduleVDA',
+          parentHash: '#/foreturns-ay26/fo-itr3-ay2026/schedulevda',
+          childKey: 'ScheduleVDADtls.0',
+          entryFieldIds: [childEntry.fieldId],
+          gateId: '',
+        },
+      });
+      const res = await h.api.runAutoPilotStep(pl);
+      assert.equal(res.ok, false);
+      assert.equal(res.blocked, true);
+      assert.equal((h.api.readQueueState().completedChildFieldIds as string[]).includes(childEntry.fieldId), false);
+      assert.equal((h.api.readQueueState().childSubformsCompleted as string[]).length, 0);
+    }
+
+    // 16. Regression: Child save banner + all values independently verified via unique Edit reopen IS accepted (and stores control identity without raw tax value).
+    {
+      const childEntry = {
+        scheduleKey: 'Schedule112A',
+        fieldId: 'Schedule112A.Schedule112ADtls.0.CostAcqWithoutIndx',
+        label: 'Cost of Acquisition',
+        value: 412345,
+        fieldType: 'currency',
+      };
+      const pl = makeSignedPayload('ITR-3', [childEntry]);
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/Schedule112ADtls.0');
+      const childInput = makeEl('input', { id: 'real_dom_cost_112a', name: 'Schedule112A.Schedule112ADtls.0.CostAcqWithoutIndx' });
+      const reopenedInput = makeEl('input', { id: 'real_dom_cost_112a', name: 'Schedule112A.Schedule112ADtls.0.CostAcqWithoutIndx', value: '412345' });
+      const editBtn = makeEl('button', {
+        id: 'Schedule112ADtls_edit',
+        text: 'Edit',
+        onClick: () => {
+          h.body.appendChild(reopenedInput);
+        },
+      });
+      const childSave = makeEl('button', {
+        id: 'Schedule112ADtls_save',
+        text: 'Save',
+        onClick: () => {
+          h.body.children = [];
+          h.fakeWindow.location.hash = '#/foreturns-ay26/fo-itr3-ay2026/schedule112a';
+          h.body.appendChild(makeEl('div', { text: 'Details saved successfully', role: 'alert' }));
+          h.body.appendChild(editBtn);
+        },
+      });
+      h.body.appendChild(childInput);
+      h.body.appendChild(childSave);
+      h.api.resetQueueForNewRun(String(pl.checksum), true);
+      h.api.writeQueueState({
+        ...h.api.readQueueState(),
+        pendingSubformFill: {
+          parentScheduleKey: 'Schedule112A',
+          parentHash: '#/foreturns-ay26/fo-itr3-ay2026/schedule112a',
+          childKey: 'Schedule112ADtls.0',
+          entryFieldIds: [childEntry.fieldId],
+          gateId: '',
+        },
+      });
+      const res = await h.api.runAutoPilotStep(pl);
+      assert.equal(res.ok, true);
+      assert.equal(res.savedAndVerified, true);
+      assert.equal(editBtn.clicks, 1);
+      const q = h.api.readQueueState();
+      assert.ok((q.completedChildFieldIds as string[]).includes(childEntry.fieldId));
+      const storedIdentities = q.verifiedChildRecords as Array<Record<string, unknown>>;
+      assert.equal(storedIdentities.length, 1);
+      assert.equal(storedIdentities[0].domId, 'real_dom_cost_112a');
+      assert.equal('expectedValue' in storedIdentities[0], false); // never persist raw tax values in queue state
+    }
+
+    // 17. Regression: Parent save banner + wiped parent values (and missing control identity) MUST be blocked.
+    {
+      const childEntry = {
+        scheduleKey: 'ScheduleCGFor23',
+        fieldId: 'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.FullConsideration',
+        label: 'Property Full Consideration',
+        value: 8500000,
+        fieldType: 'currency',
+      };
+      const pl = makeSignedPayload('ITR-3', [childEntry]);
+
+      // Case A: Banner present, real DOM control wiped to 0 -> BLOCKED.
+      const hWiped = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/schedulecgfor23');
+      const liveCtrl = makeEl('input', { id: 'real_cg_full_cons', value: '0' });
+      const schedWiped = makeEl('div', { attrs: { 'data-itd-schedule': 'ScheduleCGFor23' } });
+      schedWiped.appendChild(liveCtrl);
+      const pSaveWiped = makeEl('button', {
+        id: 'ScheduleCGFor23_save',
+        text: 'Save',
+        onClick: () => {
+          hWiped.body.appendChild(makeEl('div', { text: 'Details saved successfully', role: 'alert' }));
+          hWiped.body.appendChild(schedWiped);
+        },
+      });
+      hWiped.body.appendChild(pSaveWiped);
+      hWiped.api.resetQueueForNewRun(String(pl.checksum), true);
+      hWiped.api.writeQueueState({
+        ...hWiped.api.readQueueState(),
+        completedChildFieldIds: [childEntry.fieldId],
+        verifiedChildRecords: [{
+          fieldId: childEntry.fieldId,
+          fieldType: 'currency',
+          domId: 'real_cg_full_cons',
+          name: '',
+          scheduleKey: 'ScheduleCGFor23',
+          parentScheduleKey: 'ScheduleCGFor23',
+          childKey: 'SaleofLandBuildDtls.0',
+        }],
+      });
+      const wipedRes = await hWiped.api.runAutoPilotStep(pl);
+      assert.equal(wipedRes.ok, false);
+      assert.equal(wipedRes.blocked, true);
+      assert.equal((hWiped.api.readQueueState().savedVerifiedSchedules as string[]).includes('ScheduleCGFor23'), false);
+      assert.ok((wipedRes.missingEvidence as string[]).includes('matching_persisted_values'));
+
+      // Case B: Banner present, NO recorded matched control identity (even if a control happens to share id === fieldId) -> BLOCKED!
+      const hNoId = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/schedulecgfor23');
+      const fakeMatch = makeEl('input', { id: childEntry.fieldId, value: '8500000' });
+      const pSaveNoId = makeEl('button', {
+        id: 'ScheduleCGFor23_save',
+        text: 'Save',
+        onClick: () => {
+          hNoId.body.appendChild(makeEl('div', { text: 'Details saved successfully', role: 'alert' }));
+          hNoId.body.appendChild(fakeMatch);
+        },
+      });
+      hNoId.body.appendChild(pSaveNoId);
+      hNoId.api.resetQueueForNewRun(String(pl.checksum), true);
+      hNoId.api.writeQueueState({
+        ...hNoId.api.readQueueState(),
+        completedChildFieldIds: [childEntry.fieldId],
+        verifiedChildRecords: [], // no proven control identity!
+      });
+      const noIdRes = await hNoId.api.runAutoPilotStep(pl);
+      assert.equal(noIdRes.ok, false);
+      assert.equal(noIdRes.blocked, true);
+      assert.ok((noIdRes.missingEvidence as string[]).includes('matched_control_identity'));
+    }
+
+    // 18. Regression: Parent save banner + all values independently verified via recorded control identity IS accepted.
+    {
+      const childEntry = {
+        scheduleKey: 'ScheduleCGFor23',
+        fieldId: 'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.FullConsideration',
+        label: 'Property Full Consideration',
+        value: 8500000,
+        fieldType: 'currency',
+      };
+      const pl = makeSignedPayload('ITR-3', [childEntry]);
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/schedulecgfor23');
+      const liveCtrl = makeEl('input', { id: 'real_cg_full_cons', value: '8500000' });
+      const schedDiv = makeEl('div', { attrs: { 'data-itd-schedule': 'ScheduleCGFor23' } });
+      schedDiv.appendChild(liveCtrl);
+      const pSave = makeEl('button', {
+        id: 'ScheduleCGFor23_save',
+        text: 'Save',
+        onClick: () => {
+          h.body.appendChild(makeEl('div', { text: 'Details saved successfully', role: 'alert' }));
+          h.body.appendChild(schedDiv);
+        },
+      });
+      h.body.appendChild(pSave);
+      h.api.resetQueueForNewRun(String(pl.checksum), true);
+      h.api.writeQueueState({
+        ...h.api.readQueueState(),
+        completedChildFieldIds: [childEntry.fieldId],
+        verifiedChildRecords: [{
+          fieldId: childEntry.fieldId,
+          fieldType: 'currency',
+          domId: 'real_cg_full_cons',
+          name: '',
+          scheduleKey: 'ScheduleCGFor23',
+          parentScheduleKey: 'ScheduleCGFor23',
+          childKey: 'SaleofLandBuildDtls.0',
+        }],
+      });
+      const res = await h.api.runAutoPilotStep(pl);
+      assert.equal(res.ok, true);
+      assert.equal(res.savedAndVerified, true);
+      assert.ok((h.api.readQueueState().savedVerifiedSchedules as string[]).includes('ScheduleCGFor23'));
+    }
+
+    // 19. Regression: Duplicate control names in verifyPersistedRecordsInDom() reject as post_save_control_ambiguous; wrong-schedule name rejected.
+    {
+      const pl = makeSignedPayload('ITR-3', []);
+      const h = createHarness(pl, '#/foreturns-ay26/fo-itr3-ay2026/scheduleal');
+      const schedAL = makeEl('div', { attrs: { 'data-itd-schedule': 'ScheduleAL' } });
+      schedAL.appendChild(makeEl('input', { id: 'al_dup_1', name: 'shared_amount', value: '500000' }));
+      schedAL.appendChild(makeEl('input', { id: 'al_dup_2', name: 'shared_amount', value: '500000' }));
+      h.body.appendChild(schedAL);
+      const ambCheck = h.api.verifyPersistedRecordsInDom([{
+        fieldId: 'ScheduleAL.MovableAsset.DepositsInBank',
+        scheduleKey: 'ScheduleAL',
+        fieldType: 'currency',
+        domId: '',
+        name: 'shared_amount',
+        expectedValue: '500000',
+      }]);
+      assert.equal(ambCheck.ok, false);
+      assert.equal(ambCheck.ambiguousCount, 1);
+      assert.equal(ambCheck.failures[0].reason, 'post_save_control_ambiguous');
+
+      // Different schedule's control with the same name MUST NOT verify ScheduleAL!
+      h.body.children = [];
+      const schedHP = makeEl('div', { attrs: { 'data-itd-schedule': 'ScheduleHP' } });
+      schedHP.appendChild(makeEl('input', { id: 'hp_amt', name: 'shared_amount', value: '500000' }));
+      h.body.appendChild(schedHP);
+      const mismatchCheck = h.api.verifyPersistedRecordsInDom([{
+        fieldId: 'ScheduleAL.MovableAsset.DepositsInBank',
+        scheduleKey: 'ScheduleAL',
+        fieldType: 'currency',
+        domId: '',
+        name: 'shared_amount',
+        expectedValue: '500000',
+      }]);
+      assert.equal(mismatchCheck.ok, false);
+      assert.equal(mismatchCheck.failures[0].reason, 'post_save_control_schedule_mismatch');
     }
   });
 });

@@ -1010,6 +1010,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       childSubformsPending: [],
       childSubformsCompleted: [],
       completedChildFieldIds: [],
+      verifiedChildRecords: [],
       runOutcome: 'idle',
     };
   }
@@ -1036,6 +1037,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       childSubformsPending: Array.isArray(parsed && parsed.childSubformsPending) ? parsed.childSubformsPending : [],
       childSubformsCompleted: Array.isArray(parsed && parsed.childSubformsCompleted) ? parsed.childSubformsCompleted : [],
       completedChildFieldIds: Array.isArray(parsed && parsed.completedChildFieldIds) ? parsed.completedChildFieldIds : [],
+      verifiedChildRecords: Array.isArray(parsed && parsed.verifiedChildRecords) ? parsed.verifiedChildRecords : [],
       runOutcome: parsed && typeof parsed.runOutcome === 'string' && parsed.runOutcome ? parsed.runOutcome : 'idle',
     };
   }
@@ -1164,6 +1166,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       childSubformsPending: [],
       childSubformsCompleted: [],
       completedChildFieldIds: [],
+      verifiedChildRecords: [],
       runOutcome: isRunning ? 'running' : 'idle',
     });
   }
@@ -3397,33 +3400,128 @@ const CONTENT_SCRIPT_JS = `(() => {
     return '';
   }
 
-  function verifyPersistedRecordsInDom(matchedRecords) {
+  function isControlMountedInBody(el) {
+    if (!el || el.isConnected === false) return false;
+    if (document.body && typeof document.body.contains === 'function') {
+      return document.body.contains(el);
+    }
+    return el.isConnected === true;
+  }
+
+  function isControlCompatibleWithRecord(el, rec, scheduleMap) {
+    if (!el || !rec) return false;
+    const fieldId = String(rec.fieldId || '').trim();
+    const entryRoot = fieldId.includes('.') ? fieldId.split('.')[0] : '';
+    const entryTok = toCanonicalScheduleToken(rec.scheduleKey || entryRoot);
+    const ctrlTok = extractControlScheduleToken(el, scheduleMap);
+
+    if (ctrlTok) {
+      return Boolean(entryTok) && areScheduleTokensCompatible(entryTok, ctrlTok);
+    }
+    // When control schedule metadata is missing, allow ONLY if an explicit attribute on the
+    // control establishes the exact full dot-delimited field path matching entryTok.
+    if (!fieldId.includes('.') || !entryTok) return false;
+    const normTarget = normalizeIndexedPath(fieldId);
+    const compactTarget = compactToken(fieldId);
+    const attrs = [
+      String(el.id || ''),
+      String((el.getAttribute && el.getAttribute('name')) || el.name || ''),
+      String((el.getAttribute && el.getAttribute('formcontrolname')) || ''),
+      String((el.getAttribute && el.getAttribute('data-itd-field')) || ''),
+    ];
+    for (let i = 0; i < attrs.length; i++) {
+      const a = attrs[i].trim();
+      if (!a) continue;
+      if (a === fieldId || normalizeIndexedPath(a) === normTarget || compactToken(a) === compactTarget) {
+        return areScheduleTokensCompatible(entryTok, toCanonicalScheduleToken(fieldId.split('.')[0]));
+      }
+    }
+    return false;
+  }
+
+  function verifyPersistedRecordsInDom(matchedRecords, scheduleMap) {
+    const map = scheduleMap || buildDynamicScheduleMap(activePayload);
     let verifiedCount = 0;
     let failedCount = 0;
     let missingCount = 0;
     let recalculatedCount = 0;
+    let ambiguousCount = 0;
     const failures = [];
     const records = Array.isArray(matchedRecords) ? matchedRecords : [];
 
     for (let i = 0; i < records.length; i++) {
       const rec = records[i];
+      if (!rec) {
+        failedCount++;
+        missingCount++;
+        failures.push({ fieldId: '', domId: '', reason: 'post_save_control_missing' });
+        continue;
+      }
+      if (rec.missingControlIdentity) {
+        missingCount++;
+        failedCount++;
+        failures.push({ fieldId: rec.fieldId || '', domId: '', reason: 'missing_matched_control_identity' });
+        continue;
+      }
+
       let liveEl = null;
       if (rec.domId && typeof document.getElementById === 'function') {
-        liveEl = document.getElementById(rec.domId);
+        const byId = document.getElementById(rec.domId);
+        if (byId && isControlMountedInBody(byId)) {
+          if (!isControlCompatibleWithRecord(byId, rec, map)) {
+            failedCount++;
+            failures.push({ fieldId: rec.fieldId, domId: rec.domId, reason: 'post_save_control_schedule_mismatch' });
+            continue;
+          }
+          liveEl = byId;
+        }
       }
-      if (!liveEl && rec.el && rec.el.isConnected !== false) {
-        const stillMounted = document.body && typeof document.body.contains === 'function'
-          ? document.body.contains(rec.el)
-          : rec.el.isConnected === true;
-        if (stillMounted) liveEl = rec.el;
+      if (!liveEl && rec.el && isControlMountedInBody(rec.el)) {
+        if (!isControlCompatibleWithRecord(rec.el, rec, map)) {
+          failedCount++;
+          failures.push({ fieldId: rec.fieldId, domId: rec.domId || '', reason: 'post_save_control_schedule_mismatch' });
+          continue;
+        }
+        liveEl = rec.el;
       }
       if (!liveEl && rec.name) {
         const byName = document.querySelectorAll('input, textarea, select, mat-select');
+        const eligibleNameMatches = [];
+        let incompatibleNameMatches = 0;
         for (let j = 0; j < byName.length; j++) {
-          if (String((byName[j].getAttribute && byName[j].getAttribute('name')) || byName[j].name || '') === rec.name) {
-            liveEl = byName[j];
-            break;
+          const cand = byName[j];
+          if (!isControlMountedInBody(cand)) continue;
+          const candName = String((cand.getAttribute && cand.getAttribute('name')) || cand.name || '');
+          if (candName !== rec.name) continue;
+          if (isControlCompatibleWithRecord(cand, rec, map)) {
+            eligibleNameMatches.push(cand);
+          } else {
+            incompatibleNameMatches++;
           }
+        }
+        if (eligibleNameMatches.length > 1) {
+          ambiguousCount++;
+          failedCount++;
+          failures.push({
+            fieldId: rec.fieldId,
+            domId: rec.domId || '',
+            name: rec.name,
+            reason: 'post_save_control_ambiguous',
+            candidateCount: eligibleNameMatches.length,
+          });
+          continue;
+        }
+        if (eligibleNameMatches.length === 1) {
+          liveEl = eligibleNameMatches[0];
+        } else if (incompatibleNameMatches > 0) {
+          failedCount++;
+          failures.push({
+            fieldId: rec.fieldId,
+            domId: rec.domId || '',
+            name: rec.name,
+            reason: 'post_save_control_schedule_mismatch',
+          });
+          continue;
         }
       }
       if (!liveEl) {
@@ -3455,6 +3553,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       failedCount: failedCount,
       missingCount: missingCount,
       recalculatedCount: recalculatedCount,
+      ambiguousCount: ambiguousCount,
       failures: failures,
     };
   }
@@ -3491,9 +3590,9 @@ const CONTENT_SCRIPT_JS = `(() => {
   async function tryReopenChildAndVerify(childKey, childRecords, scheduleMap) {
     const records = Array.isArray(childRecords) ? childRecords : [];
     if (records.length === 0) {
-      return { ok: false, mode: 'no_child_records', verifiedCount: 0, failedCount: 0, missingCount: 0, recalculatedCount: 0, failures: [] };
+      return { ok: false, mode: 'no_child_records', verifiedCount: 0, failedCount: 0, missingCount: 0, recalculatedCount: 0, ambiguousCount: 0, failures: [] };
     }
-    const inlineCheck = verifyPersistedRecordsInDom(records);
+    const inlineCheck = verifyPersistedRecordsInDom(records, scheduleMap);
     if (inlineCheck.ok) {
       return {
         ok: true,
@@ -3502,6 +3601,24 @@ const CONTENT_SCRIPT_JS = `(() => {
         failedCount: inlineCheck.failedCount,
         missingCount: inlineCheck.missingCount,
         recalculatedCount: inlineCheck.recalculatedCount,
+        ambiguousCount: inlineCheck.ambiguousCount,
+        failures: inlineCheck.failures,
+      };
+    }
+    // If any control is ALREADY mounted and failed value/ambiguity/schedule check, fail immediately
+    // rather than trying to click a reopen trigger.
+    const hasNonMissingFailure = inlineCheck.failures.some(
+      (f) => f && f.reason !== 'post_save_control_missing',
+    );
+    if (hasNonMissingFailure) {
+      return {
+        ok: false,
+        mode: 'inline_readback_failed',
+        verifiedCount: inlineCheck.verifiedCount,
+        failedCount: inlineCheck.failedCount,
+        missingCount: inlineCheck.missingCount,
+        recalculatedCount: inlineCheck.recalculatedCount,
+        ambiguousCount: inlineCheck.ambiguousCount,
         failures: inlineCheck.failures,
       };
     }
@@ -3514,6 +3631,7 @@ const CONTENT_SCRIPT_JS = `(() => {
         failedCount: inlineCheck.failedCount,
         missingCount: inlineCheck.missingCount,
         recalculatedCount: inlineCheck.recalculatedCount,
+        ambiguousCount: inlineCheck.ambiguousCount,
         failures: inlineCheck.failures,
       };
     }
@@ -3522,7 +3640,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     await waitForDomMutation(2000);
     const snap = captureLiveScheduleDomSnapshot(childKey, scheduleMap);
     logEvent('schedule_dom_snapshot', snap.snapshot);
-    const reopenedCheck = verifyPersistedRecordsInDom(records);
+    const reopenedCheck = verifyPersistedRecordsInDom(records, scheduleMap);
     return {
       ok: reopenedCheck.ok,
       mode: reopenedCheck.ok ? 'reopened_persisted_readback' : 'reopened_readback_failed',
@@ -3530,11 +3648,12 @@ const CONTENT_SCRIPT_JS = `(() => {
       failedCount: reopenedCheck.failedCount,
       missingCount: reopenedCheck.missingCount,
       recalculatedCount: reopenedCheck.recalculatedCount,
+      ambiguousCount: reopenedCheck.ambiguousCount,
       failures: reopenedCheck.failures,
     };
   }
 
-  function verifyPostSaveState(matchedRecords, preSaveHash) {
+  function verifyPostSaveState(matchedRecords, preSaveHash, scheduleMap) {
     const nowHash = String(window.location.hash || '');
     const nowPage = detectCurrentPage();
     const banner = findExplicitSaveConfirmationBanner();
@@ -3547,12 +3666,13 @@ const CONTENT_SCRIPT_JS = `(() => {
         failedCount: 0,
         missingCount: 0,
         recalculatedCount: 0,
+        ambiguousCount: 0,
         failures: [],
       };
     }
 
     const records = Array.isArray(matchedRecords) ? matchedRecords : [];
-    const domCheck = verifyPersistedRecordsInDom(records);
+    const domCheck = verifyPersistedRecordsInDom(records, scheduleMap);
     // When records exist, require EVERY control to pass readback (banner cannot override wiped/recalculated values).
     // When no records exist, fail closed unless an explicit portal confirmation banner is visible.
     const ok = records.length > 0 ? domCheck.ok : Boolean(banner);
@@ -3565,6 +3685,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       failedCount: domCheck.failedCount,
       missingCount: domCheck.missingCount,
       recalculatedCount: domCheck.recalculatedCount,
+      ambiguousCount: domCheck.ambiguousCount,
       failures: domCheck.failures,
     };
   }
@@ -4198,48 +4319,42 @@ const CONTENT_SCRIPT_JS = `(() => {
         let childPostCheck = null;
 
         if (nowAfterChildHash === preChildSaveHash && !returnedToParent) {
-          childPostCheck = verifyPostSaveState(childRecords, preChildSaveHash);
+          // Always verify every child record against its expected value, even if a confirmation banner appeared.
+          childPostCheck = verifyPostSaveState(childRecords, preChildSaveHash, childScheduleMap);
           if (childPostCheck.ok) {
             childVerified = true;
             childVerificationMode = childPostCheck.confirmationBanner ? 'portal_confirmation_and_readback' : 'post_save_readback';
           }
-        } else if (bannerAfterChild) {
-          childVerified = true;
-          childVerificationMode = 'portal_confirmation_after_navigation';
-          childPostCheck = {
-            ok: true,
-            navigatedAway: true,
-            confirmationBanner: bannerAfterChild,
-            verifiedCount: 0,
-            failedCount: 0,
-            missingCount: 0,
-            recalculatedCount: 0,
-            failures: [],
-          };
         } else {
-          // Route changed (including returning to parent) without an explicit confirmation banner.
-          // Attempt non-destructive inline readback or unique Edit/View re-open; fail closed if unverified.
+          // Route changed (including returning to parent). A confirmation banner NEVER bypasses
+          // independent field value verification: verify inline if controls remain mounted, or
+          // use the unique Edit/View reopen trigger if navigation detached them.
           const reopenCheck = await tryReopenChildAndVerify(childKey, childRecords, childScheduleMap);
           childPostCheck = {
             ok: reopenCheck.ok,
             navigatedAway: true,
-            confirmationBanner: '',
+            confirmationBanner: bannerAfterChild,
             verifiedCount: reopenCheck.verifiedCount,
             failedCount: reopenCheck.failedCount,
             missingCount: reopenCheck.missingCount,
             recalculatedCount: reopenCheck.recalculatedCount,
+            ambiguousCount: reopenCheck.ambiguousCount,
             failures: reopenCheck.failures,
           };
           if (reopenCheck.ok) {
             childVerified = true;
-            childVerificationMode = reopenCheck.mode;
+            childVerificationMode = bannerAfterChild
+              ? ('portal_confirmation_and_' + reopenCheck.mode)
+              : reopenCheck.mode;
           }
         }
 
         if (!childVerified) {
-          const failReason = returnedToParent
-            ? 'child_returned_without_confirmation_or_readback'
-            : (nowAfterChildHash === preChildSaveHash ? 'child_post_save_verification_failed' : 'child_navigated_without_confirmation_or_readback');
+          const failReason = bannerAfterChild
+            ? 'child_post_save_verification_failed_despite_banner'
+            : (returnedToParent
+                ? 'child_returned_without_confirmation_or_readback'
+                : (nowAfterChildHash === preChildSaveHash ? 'child_post_save_verification_failed' : 'child_navigated_without_confirmation_or_readback'));
           // Fail closed: DO NOT add child fields to completedChildFieldIds, DO NOT clear pendingSubformFill,
           // and DO NOT move childKey to childSubformsCompleted.
           qAfterChild.isRunning = false;
@@ -4277,6 +4392,7 @@ const CONTENT_SCRIPT_JS = `(() => {
             schedule: childKey,
             stage: nowAfterChildHash === preChildSaveHash && !returnedToParent ? 'child_post_save_readback' : 'child_post_save_unverified',
             reason: failReason,
+            bannerPresent: Boolean(bannerAfterChild),
             returnedToParent: returnedToParent,
             failures: childPostCheck ? childPostCheck.failures : [],
           });
@@ -4286,12 +4402,31 @@ const CONTENT_SCRIPT_JS = `(() => {
         }
 
         const completedFieldIds = Array.isArray(qAfterChild.completedChildFieldIds) ? qAfterChild.completedChildFieldIds.slice() : [];
+        const storedRecords = Array.isArray(qAfterChild.verifiedChildRecords) ? qAfterChild.verifiedChildRecords.slice() : [];
         for (let r = 0; r < childRecords.length; r++) {
-          if (completedFieldIds.indexOf(childRecords[r].fieldId) === -1) {
-            completedFieldIds.push(childRecords[r].fieldId);
+          const rec = childRecords[r];
+          if (completedFieldIds.indexOf(rec.fieldId) === -1) {
+            completedFieldIds.push(rec.fieldId);
+          }
+          // Store ONLY structural control identity (never raw tax values) for later parent post-save verification.
+          const existingIdx = storedRecords.findIndex((sr) => sr && sr.fieldId === rec.fieldId);
+          const identityEntry = {
+            fieldId: rec.fieldId,
+            fieldType: rec.fieldType || '',
+            domId: rec.domId || '',
+            name: rec.name || '',
+            scheduleKey: rec.scheduleKey || parentKey || childKey,
+            parentScheduleKey: parentKey || null,
+            childKey: childKey,
+          };
+          if (existingIdx >= 0) {
+            storedRecords[existingIdx] = identityEntry;
+          } else {
+            storedRecords.push(identityEntry);
           }
         }
         qAfterChild.completedChildFieldIds = completedFieldIds;
+        qAfterChild.verifiedChildRecords = storedRecords;
         qAfterChild.childSubformsPending = removeString(qAfterChild.childSubformsPending, childKey);
         qAfterChild.childSubformsCompleted = addUniqueString(qAfterChild.childSubformsCompleted, childKey);
         qAfterChild.pendingSubformFill = null;
@@ -4302,6 +4437,7 @@ const CONTENT_SCRIPT_JS = `(() => {
           schedule: childKey,
           isChild: true,
           returnedToParent: returnedToParent,
+          bannerPresent: Boolean(bannerAfterChild),
           verificationMode: childVerificationMode,
           verifiedCount: childPostCheck ? childPostCheck.verifiedCount : 0,
         });
@@ -4435,28 +4571,122 @@ const CONTENT_SCRIPT_JS = `(() => {
           (b) => b && (b.scheduleKey === scheduleKey || b.parentScheduleKey === scheduleKey),
         );
 
-        // Require explicit portal save confirmation banner OR independently verified persisted state.
-        // Neither staying on the same URL nor navigating away proves persistence by itself.
-        let parentPersistedCheck = { ok: false, verifiedCount: 0, failedCount: 0, missingCount: 0, recalculatedCount: 0, failures: [] };
-        if (!banner && nowHashAfterParent === preParentSaveHash) {
-          const parentRecords = rawScopedEntries.map((e) => ({
+        // A confirmation banner NEVER alone proves parent persistence.
+        // Build verification records ONLY from reliable matched control identities recorded during
+        // child/parent execution (NEVER fabricate domId: e.fieldId).
+        const knownIdentities = Array.isArray(qAfterParent.verifiedChildRecords) ? qAfterParent.verifiedChildRecords : [];
+        const parentRecords = rawScopedEntries.map((e) => {
+          const idMeta = knownIdentities.find((rec) => rec && rec.fieldId === e.fieldId) || null;
+          if (!idMeta || (!idMeta.domId && !idMeta.name)) {
+            return {
+              fieldId: e.fieldId,
+              scheduleKey: e.scheduleKey || scheduleKey,
+              fieldType: e.fieldType,
+              domId: '',
+              name: '',
+              expectedValue: e.value,
+              el: null,
+              childKey: idMeta && idMeta.childKey ? idMeta.childKey : '',
+              missingControlIdentity: true,
+            };
+          }
+          return {
             fieldId: e.fieldId,
-            fieldType: e.fieldType,
-            domId: e.fieldId,
-            name: '',
+            scheduleKey: idMeta.scheduleKey || e.scheduleKey || scheduleKey,
+            fieldType: e.fieldType || idMeta.fieldType,
+            domId: idMeta.domId || '',
+            name: idMeta.name || '',
             expectedValue: e.value,
             el: null,
-          }));
-          parentPersistedCheck = verifyPersistedRecordsInDom(parentRecords);
+            childKey: idMeta.childKey || '',
+            missingControlIdentity: false,
+          };
+        });
+
+        let parentVerifiedCount = 0;
+        let parentFailedCount = 0;
+        const parentFailures = [];
+        let parentVerificationMode = '';
+
+        const inlineParentCheck = verifyPersistedRecordsInDom(parentRecords, scheduleMap);
+        if (inlineParentCheck.ok) {
+          parentVerifiedCount = inlineParentCheck.verifiedCount;
+          parentFailedCount = 0;
+          parentVerificationMode = banner ? 'portal_confirmation_and_inline_readback_after_child' : 'parent_persisted_readback_after_child';
+        } else {
+          // If controls are missing (not wiped/ambiguous/identity-missing), try unique Edit/View reopen per childKey.
+          const missingIdentities = inlineParentCheck.failures.filter((f) => f && f.reason === 'missing_matched_control_identity');
+          const valueOrAmbiguousFailures = inlineParentCheck.failures.filter(
+            (f) => f && f.reason !== 'post_save_control_missing' && f.reason !== 'missing_matched_control_identity',
+          );
+          if (missingIdentities.length > 0 || valueOrAmbiguousFailures.length > 0) {
+            parentVerifiedCount = inlineParentCheck.verifiedCount;
+            parentFailedCount = inlineParentCheck.failedCount;
+            for (let f = 0; f < inlineParentCheck.failures.length; f++) parentFailures.push(inlineParentCheck.failures[f]);
+          } else {
+            // Group missing records by childKey and verify each via unique Edit/View reopen where feasible.
+            const recordsByChild = {};
+            const ungrouped = [];
+            for (let r = 0; r < parentRecords.length; r++) {
+              const rec = parentRecords[r];
+              if (rec.childKey) {
+                if (!recordsByChild[rec.childKey]) recordsByChild[rec.childKey] = [];
+                recordsByChild[rec.childKey].push(rec);
+              } else {
+                ungrouped.push(rec);
+              }
+            }
+            let totalVerified = 0;
+            let totalFailed = 0;
+            const childKeys = Object.keys(recordsByChild);
+            for (let ck = 0; ck < childKeys.length; ck++) {
+              const cKey = childKeys[ck];
+              const cCheck = await tryReopenChildAndVerify(cKey, recordsByChild[cKey], scheduleMap);
+              totalVerified += cCheck.verifiedCount;
+              totalFailed += cCheck.failedCount;
+              if (!cCheck.ok) {
+                for (let f = 0; f < cCheck.failures.length; f++) parentFailures.push(cCheck.failures[f]);
+              }
+            }
+            if (ungrouped.length > 0) {
+              const uCheck = verifyPersistedRecordsInDom(ungrouped, scheduleMap);
+              totalVerified += uCheck.verifiedCount;
+              totalFailed += uCheck.failedCount;
+              for (let f = 0; f < uCheck.failures.length; f++) parentFailures.push(uCheck.failures[f]);
+            }
+            parentVerifiedCount = totalVerified;
+            parentFailedCount = totalFailed;
+            if (totalFailed === 0 && totalVerified === parentRecords.length && parentRecords.length > 0) {
+              parentVerificationMode = banner
+                ? 'portal_confirmation_and_reopened_readback_after_child'
+                : 'reopened_persisted_readback_after_child';
+            }
+          }
         }
 
-        const parentVerified = !anyBlockedNow && (Boolean(banner) || (nowHashAfterParent === preParentSaveHash && parentPersistedCheck.ok));
+        const missingEvidence = [];
+        if (anyBlockedNow) missingEvidence.push('unresolved_blocked_state');
+        if (parentFailures.some((f) => f && f.reason === 'missing_matched_control_identity')) missingEvidence.push('matched_control_identity');
+        if (parentFailures.some((f) => f && f.reason === 'post_save_control_missing')) missingEvidence.push('persisted_dom_controls');
+        if (parentFailures.some((f) => f && f.reason === 'post_save_control_schedule_mismatch')) missingEvidence.push('compatible_schedule_control');
+        if (parentFailures.some((f) => f && f.reason === 'post_save_control_ambiguous')) missingEvidence.push('unambiguous_control_readback');
+        if (parentFailures.some((f) => f && (f.reason === 'post_save_value_recalculated_or_mismatch' || f.reason === 'readback_mismatch'))) missingEvidence.push('matching_persisted_values');
+        if (!banner && nowHashAfterParent !== preParentSaveHash) missingEvidence.push('portal_save_confirmation_banner');
+
+        const parentVerified =
+          !anyBlockedNow &&
+          parentRecords.length > 0 &&
+          parentFailedCount === 0 &&
+          parentVerifiedCount === parentRecords.length;
+
         if (!parentVerified) {
           const failReason = anyBlockedNow
             ? 'parent_or_child_still_blocked'
-            : (nowHashAfterParent !== preParentSaveHash
-                ? 'parent_navigated_without_confirmation_after_child'
-                : 'parent_save_unconfirmed_after_child');
+            : (banner
+                ? 'parent_post_save_verification_failed_despite_banner'
+                : (nowHashAfterParent !== preParentSaveHash
+                    ? 'parent_navigated_without_persisted_verification_after_child'
+                    : 'parent_save_unconfirmed_after_child'));
           qAfterParent.isRunning = false;
           qAfterParent.runOutcome = 'incomplete_blocked';
           recordBlockedSchedule(qAfterParent, {
@@ -4465,29 +4695,32 @@ const CONTENT_SCRIPT_JS = `(() => {
             scopedCount: rawScopedEntries.length,
             matchedCount: 0,
             wroteCount: 0,
-            readbackVerifiedCount: parentPersistedCheck.verifiedCount,
+            readbackVerifiedCount: parentVerifiedCount,
             unmatchedCount: 0,
-            verificationFailedCount: parentPersistedCheck.failedCount,
+            verificationFailedCount: parentFailedCount,
           });
           writeQueueState(qAfterParent);
           logEvent('schedule_verification_failed', {
             schedule: scheduleKey,
             stage: 'parent_post_save_after_child',
             reason: failReason,
+            bannerPresent: Boolean(banner),
             navigatedAway: nowHashAfterParent !== preParentSaveHash,
-            failures: parentPersistedCheck.failures,
+            missingEvidence: missingEvidence,
+            failures: parentFailures,
           });
           currentStatusText = 'Blocked ' + scheduleKey + ': parent Save could not be verified (' + failReason + ').';
           updateHud();
-          return { ok: false, blocked: true, message: currentStatusText, queueState: qAfterParent };
+          return { ok: false, blocked: true, message: currentStatusText, queueState: qAfterParent, missingEvidence: missingEvidence };
         }
 
         recordSavedVerifiedSchedule(qAfterParent, scheduleKey);
         writeQueueState(qAfterParent);
         logEvent('schedule_save_confirmed', {
           schedule: scheduleKey,
-          verificationMode: banner ? 'portal_confirmation_after_child' : 'parent_persisted_readback_after_child',
-          verifiedCount: parentPersistedCheck.verifiedCount,
+          bannerPresent: Boolean(banner),
+          verificationMode: parentVerificationMode,
+          verifiedCount: parentVerifiedCount,
         });
         const confirmBtn = findActionButtonByLabel('confirm', '');
         if (confirmBtn && confirmBtn !== parentSave) {
