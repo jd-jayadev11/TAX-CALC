@@ -11,6 +11,44 @@ import { downloadZipArchive, type ZipFileEntry } from '../utils/zipBuilder';
  * with dynamic data, and zero window.location URL mutations.
  */
 
+export const EXTENSION_VERSION = '5.0.3';
+
+/**
+ * Pure ES2020 mirror of computePayloadChecksum() in src/extension/autofillEngine.ts.
+ * Embedded verbatim into both popup.js and contentScript.js so key ordering and
+ * dual FNV-1a + DJB2-XOR hashing can never drift.
+ */
+const CANONICAL_CHECKSUM_JS = `function computeChecksum(payload) {
+    const obj = {
+      magic: payload.magic,
+      version: payload.version,
+      profileName: payload.profileName,
+      itrForm: payload.itrForm,
+    };
+    if (payload.formCode) obj.formCode = payload.formCode;
+    obj.regime = payload.regime;
+    obj.optingOutNewRegime = payload.optingOutNewRegime;
+    obj.activeScheduleCount = payload.activeScheduleCount;
+    if (payload.entries) obj.entries = payload.entries;
+    if (payload.scheduleDirectives) obj.scheduleDirectives = payload.scheduleDirectives;
+    if (payload.oracleAssertions) obj.oracleAssertions = payload.oracleAssertions;
+    if (payload.employerRows) obj.employerRows = payload.employerRows;
+    if (payload.propertyRows) obj.propertyRows = payload.propertyRows;
+    if (payload.deduction80DBuckets) obj.deduction80DBuckets = payload.deduction80DBuckets;
+    obj.schedules = payload.schedules;
+
+    const canonical = JSON.stringify(obj);
+    let fnv = 0x811c9dc5;
+    let djb = 5381;
+    for (let i = 0; i < canonical.length; i++) {
+      const code = canonical.charCodeAt(i);
+      fnv ^= code;
+      fnv = Math.imul(fnv, 0x01000193) >>> 0;
+      djb = (((djb << 5) + djb) ^ code) >>> 0;
+    }
+    return fnv.toString(16).padStart(8, '0') + djb.toString(16).padStart(8, '0');
+  }`;
+
 const VALID_MV3_MATCH_PATTERNS = [
   'https://incometax.gov.in/*',
   'https://*.incometax.gov.in/*',
@@ -25,7 +63,7 @@ const MANIFEST_JSON = JSON.stringify(
   {
     manifest_version: 3,
     name: 'TAX CALC. Portal Autofill Bridge',
-    version: '5.0.3',
+    version: EXTENSION_VERSION,
     description:
       'Live DOM Introspection Engine for deterministic TAX CALC. ITR-1/2/3/4 autofill on eportal.incometax.gov.in. Zero AI, zero network egress.',
     permissions: ['storage', 'activeTab', 'scripting'],
@@ -294,36 +332,7 @@ const POPUP_JS = `(() => {
     }
   }
 
-  function computeChecksum(payload) {
-    const obj = {
-      magic: payload.magic,
-      version: payload.version,
-      profileName: payload.profileName,
-      itrForm: payload.itrForm,
-    };
-    if (payload.formCode) obj.formCode = payload.formCode;
-    obj.regime = payload.regime;
-    obj.optingOutNewRegime = payload.optingOutNewRegime;
-    obj.activeScheduleCount = payload.activeScheduleCount;
-    if (payload.entries) obj.entries = payload.entries;
-    if (payload.scheduleDirectives) obj.scheduleDirectives = payload.scheduleDirectives;
-    if (payload.oracleAssertions) obj.oracleAssertions = payload.oracleAssertions;
-    if (payload.employerRows) obj.employerRows = payload.employerRows;
-    if (payload.propertyRows) obj.propertyRows = payload.propertyRows;
-    if (payload.deduction80DBuckets) obj.deduction80DBuckets = payload.deduction80DBuckets;
-    obj.schedules = payload.schedules;
-
-    const canonical = JSON.stringify(obj);
-    let fnv = 0x811c9dc5;
-    let djb = 5381;
-    for (let i = 0; i < canonical.length; i++) {
-      const code = canonical.charCodeAt(i);
-      fnv ^= code;
-      fnv = Math.imul(fnv, 0x01000193) >>> 0;
-      djb = (((djb << 5) + djb) ^ code) >>> 0;
-    }
-    return fnv.toString(16).padStart(8, '0') + djb.toString(16).padStart(8, '0');
-  }
+  ${CANONICAL_CHECKSUM_JS}
 
   function verifyPayload(candidate) {
     if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
@@ -896,36 +905,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     return clean;
   }
 
-  function computeChecksum(payload) {
-    const obj = {
-      magic: payload.magic,
-      version: payload.version,
-      profileName: payload.profileName,
-      itrForm: payload.itrForm,
-    };
-    if (payload.formCode) obj.formCode = payload.formCode;
-    obj.regime = payload.regime;
-    obj.optingOutNewRegime = payload.optingOutNewRegime;
-    obj.activeScheduleCount = payload.activeScheduleCount;
-    if (payload.entries) obj.entries = payload.entries;
-    if (payload.scheduleDirectives) obj.scheduleDirectives = payload.scheduleDirectives;
-    if (payload.oracleAssertions) obj.oracleAssertions = payload.oracleAssertions;
-    if (payload.employerRows) obj.employerRows = payload.employerRows;
-    if (payload.propertyRows) obj.propertyRows = payload.propertyRows;
-    if (payload.deduction80DBuckets) obj.deduction80DBuckets = payload.deduction80DBuckets;
-    obj.schedules = payload.schedules;
-
-    const canonical = JSON.stringify(obj);
-    let fnv = 0x811c9dc5;
-    let djb = 5381;
-    for (let i = 0; i < canonical.length; i++) {
-      const code = canonical.charCodeAt(i);
-      fnv ^= code;
-      fnv = Math.imul(fnv, 0x01000193) >>> 0;
-      djb = (((djb << 5) + djb) ^ code) >>> 0;
-    }
-    return fnv.toString(16).padStart(8, '0') + djb.toString(16).padStart(8, '0');
-  }
+  ${CANONICAL_CHECKSUM_JS}
 
   function verifyPayload(candidate) {
     if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {

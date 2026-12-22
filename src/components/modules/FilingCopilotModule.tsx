@@ -31,7 +31,10 @@ import {
   buildItdMirrorSteps,
   buildSignedAutofillPayload,
 } from '../../extension/autofillEngine';
-import { downloadChromeExtensionZip } from '../../extension/extensionPackager';
+import {
+  downloadChromeExtensionZip,
+  EXTENSION_VERSION,
+} from '../../extension/extensionPackager';
 import { formatINR } from '../../utils/formatters';
 import { MockItdPortalSandbox } from '../MockItdPortalSandbox';
 
@@ -207,7 +210,7 @@ export function FilingCopilotModule({
   const handleDownloadExtension = () => {
     downloadChromeExtensionZip();
     setBridgeFeedback(
-      'Downloaded TAX_CALC_ITD_Autofill_Extension_MV3.zip — unzip and load via chrome://extensions -> Load Unpacked.',
+      `Downloaded TAX_CALC_ITD_Autofill_Extension_MV3.zip (v${EXTENSION_VERSION}) — unzip and reload via chrome://extensions -> Load Unpacked.`,
     );
   };
 
@@ -222,7 +225,7 @@ export function FilingCopilotModule({
 
   return (
     <div className="space-y-5 max-w-full overflow-x-hidden">
-      {/* Zero-Click Tab Sync Payload Bridge for TAX CALC. Companion Extension v4.0.1 */}
+      {/* Zero-Click Tab Sync Payload Bridge for TAX CALC. Companion Extension v5.0.3 */}
       <script
         type="application/json"
         id="tax-calc-live-bridge-payload"
@@ -922,7 +925,7 @@ export function FilingCopilotModule({
               {/* Mobile/Tablet Collapsed Helper (<1024px) */}
               <details className="lg:hidden">
                 <summary className="cursor-pointer list-none font-display text-[12px] font-bold tracking-wider text-[var(--accent)] uppercase min-h-[40px] flex items-center justify-between gap-2">
-                  <span>Desktop Companion Extension (.ZIP)</span>
+                  <span>Desktop Companion Extension v{EXTENSION_VERSION} (.ZIP)</span>
                   <span className="text-[10px] font-semibold text-[var(--text-secondary)]">Tap to expand</span>
                 </summary>
                 <div className="mt-3 space-y-3 border-t border-[var(--border)] pt-3">
@@ -946,15 +949,15 @@ export function FilingCopilotModule({
               <div className="hidden lg:flex lg:flex-col lg:justify-between lg:h-full">
                 <div>
                   <div className="micro-label text-[10px] text-[var(--accent)]">
-                    STEP 2 · MANIFEST V3 EXTENSION v4.0.1
+                    STEP 2 · MANIFEST V3 EXTENSION v{EXTENSION_VERSION}
                   </div>
                   <h3 className="mt-1 font-display text-[15px] font-extrabold text-[var(--text-primary)]">
                     Download Chrome / Edge Extension (.ZIP)
                   </h3>
                   <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-                    Hands-free Auto-Pilot v4.0.1 with 4-form orchestration for{' '}
-                    <strong className="text-[var(--text-primary)]">ITR-1/2/3/4</strong>, ScheduleEA10_13A HRA
-                    formula inputs, mandatory 80C ID fill, roll-up confirmation chain, hard GTI confirm guard,
+                    Hands-free Auto-Pilot v{EXTENSION_VERSION} with Live DOM Introspection for{' '}
+                    <strong className="text-[var(--text-primary)]">ITR-1/2/3/4</strong>, MAIN-world iframe SYNC TAB,
+                    strict schedule &amp; field-type writing, two-step Save/Confirm orchestration,
                     and zero URL-tampering session kill-switch.
                   </p>
 
@@ -995,7 +998,7 @@ export function FilingCopilotModule({
           {/* Pre-Launch Portal Checklist for Safe Live Auto-Pilot */}
           <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
             <div className="micro-label text-[10px] text-[var(--text-secondary)]">
-              PRE-LAUNCH PORTAL CHECKLIST (LIVE ITD AUTO-PILOT V4.0.1)
+              PRE-LAUNCH PORTAL CHECKLIST (LIVE ITD AUTO-PILOT V{EXTENSION_VERSION})
             </div>
             <div className="mt-2.5 grid grid-cols-1 gap-2.5 md:grid-cols-3 text-[12px]">
               <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3">
