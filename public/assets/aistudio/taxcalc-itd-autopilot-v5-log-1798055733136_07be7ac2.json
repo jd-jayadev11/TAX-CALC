@@ -1,0 +1,370 @@
+{
+  "version": "5.1.0",
+  "timestamp": "2026-12-23T19:55:33.129Z",
+  "summary": {
+    "runOutcome": "complete",
+    "schedulesVisited": 1,
+    "schedulesSavedAndVerified": 0,
+    "schedulesBlocked": 0,
+    "schedulesSkipped": 0,
+    "emptySchedulesConfirmed": 1,
+    "fieldsMatched": 0,
+    "fieldsWritten": 0,
+    "fieldsReadbackVerified": 0,
+    "fieldsFailed": 0,
+    "childSubformsPending": 0,
+    "childSubformsCompleted": 0,
+    "liveDomSnapshotsCount": 1,
+    "visitedSchedules": [
+      "PartB_TTI"
+    ],
+    "savedVerifiedSchedules": [],
+    "blockedSchedules": [],
+    "skippedSchedules": [],
+    "healedErrorSignatures": [],
+    "priorityScheduleTokens": []
+  },
+  "pageDetection": {
+    "isReturnSummary": true,
+    "isSubform": false,
+    "subformId": null,
+    "activeScheduleKey": null,
+    "summaryCardCount": 5,
+    "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+    "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary"
+  },
+  "queueState": {
+    "isRunning": false,
+    "attemptedCardKeys": [
+      "0_4"
+    ],
+    "confirmedEmptySchedules": 1,
+    "verifiedCount": 0,
+    "pendingSubformFill": null,
+    "pendingSubformStack": [],
+    "lastPayloadChecksum": "06311036e3e8d09e",
+    "visitedSchedules": [
+      "PartB_TTI"
+    ],
+    "savedVerifiedSchedules": [],
+    "blockedSchedules": [],
+    "fieldsMatchedCount": 0,
+    "fieldsWrittenCount": 0,
+    "fieldsReadbackVerifiedCount": 0,
+    "fieldsFailedCount": 0,
+    "childSubformsPending": [],
+    "childSubformsCompleted": [],
+    "completedChildFieldIds": [],
+    "verifiedChildRecords": [],
+    "healedErrorSignatures": [],
+    "priorityScheduleTokens": [],
+    "skippedSchedules": [],
+    "runOutcome": "complete"
+  },
+  "payloadSummary": {
+    "profileName": "SELF",
+    "itrForm": "ITR-1 (Sahaj)",
+    "regime": "new",
+    "entryCount": 27,
+    "checksum": "06311036e3e8d09e"
+  },
+  "visibleInputsSnapshot": [
+    {
+      "domRef": "dom-0",
+      "tag": "MAT-SELECT",
+      "type": "",
+      "id": "langMatSelect",
+      "name": "",
+      "formcontrolname": "",
+      "placeholder": "",
+      "associatedLabel": "",
+      "accessibleLabel": "english selected under language",
+      "disabled": false,
+      "readOnly": false,
+      "visible": true,
+      "containerLabel": "",
+      "sectionContext": "",
+      "isFormula": false
+    }
+  ],
+  "visibleButtonsSnapshot": [
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "call call us expand_more",
+      "ariaExpanded": "false",
+      "disabled": false
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "muthukumaran ja... expand_more individual",
+      "ariaExpanded": "false",
+      "disabled": false
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "proceed to verification",
+      "ariaExpanded": "",
+      "disabled": false
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "back",
+      "ariaExpanded": "",
+      "disabled": false
+    }
+  ],
+  "executionTrace": [
+    {
+      "ts": "2026-12-23T19:55:07.400Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "event": "storage_change_synced",
+      "detail": {
+        "profile": "SELF",
+        "itrForm": "ITR-1 (Sahaj)"
+      }
+    },
+    {
+      "ts": "2026-12-23T19:55:07.407Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "event": "autopilot_step",
+      "detail": {
+        "page": {
+          "isReturnSummary": true,
+          "isSubform": false,
+          "subformId": null,
+          "activeScheduleKey": null,
+          "summaryCardCount": 5,
+          "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+          "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary"
+        },
+        "queueState": {
+          "isRunning": true,
+          "attemptedCardKeys": [
+            "0_4"
+          ],
+          "confirmedEmptySchedules": 0,
+          "verifiedCount": 0,
+          "pendingSubformFill": null,
+          "pendingSubformStack": [],
+          "lastPayloadChecksum": "06311036e3e8d09e",
+          "visitedSchedules": [],
+          "savedVerifiedSchedules": [],
+          "blockedSchedules": [],
+          "fieldsMatchedCount": 0,
+          "fieldsWrittenCount": 0,
+          "fieldsReadbackVerifiedCount": 0,
+          "fieldsFailedCount": 0,
+          "childSubformsPending": [],
+          "childSubformsCompleted": [],
+          "completedChildFieldIds": [],
+          "verifiedChildRecords": [],
+          "healedErrorSignatures": [],
+          "priorityScheduleTokens": [],
+          "skippedSchedules": [],
+          "runOutcome": "running"
+        }
+      }
+    },
+    {
+      "ts": "2026-12-23T19:55:07.410Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "event": "summary_card_clicked",
+      "detail": {
+        "title": "₹ 0",
+        "cardKey": "0_4",
+        "scheduleToken": "",
+        "needsConfirmation": true,
+        "actionText": "Provide your confirmation",
+        "clickTag": "P"
+      }
+    },
+    {
+      "ts": "2026-12-23T19:55:08.166Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/total_tax_liability",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/total_tax_liability",
+      "event": "autopilot_step",
+      "detail": {
+        "page": {
+          "isReturnSummary": false,
+          "isSubform": false,
+          "subformId": null,
+          "activeScheduleKey": "PartB_TTI",
+          "summaryCardCount": 0,
+          "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/total_tax_liability",
+          "hash": "#/foreturns-ay26/fo-itr1-ay2026/total_tax_liability"
+        },
+        "queueState": {
+          "isRunning": true,
+          "attemptedCardKeys": [
+            "0_4"
+          ],
+          "confirmedEmptySchedules": 0,
+          "verifiedCount": 0,
+          "pendingSubformFill": null,
+          "pendingSubformStack": [],
+          "lastPayloadChecksum": "06311036e3e8d09e",
+          "visitedSchedules": [],
+          "savedVerifiedSchedules": [],
+          "blockedSchedules": [],
+          "fieldsMatchedCount": 0,
+          "fieldsWrittenCount": 0,
+          "fieldsReadbackVerifiedCount": 0,
+          "fieldsFailedCount": 0,
+          "childSubformsPending": [],
+          "childSubformsCompleted": [],
+          "completedChildFieldIds": [],
+          "verifiedChildRecords": [],
+          "healedErrorSignatures": [],
+          "priorityScheduleTokens": [],
+          "skippedSchedules": [],
+          "runOutcome": "running"
+        }
+      }
+    },
+    {
+      "ts": "2026-12-23T19:55:08.477Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/total_tax_liability",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/total_tax_liability",
+      "event": "empty_schedule_confirm_clicked",
+      "detail": {
+        "schedule": "PartB_TTI",
+        "id": "Total_Tax_Liability_save",
+        "action": "confirm",
+        "zeroFilled": true
+      }
+    },
+    {
+      "ts": "2026-12-23T19:55:09.228Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "event": "autopilot_step",
+      "detail": {
+        "page": {
+          "isReturnSummary": true,
+          "isSubform": false,
+          "subformId": null,
+          "activeScheduleKey": null,
+          "summaryCardCount": 5,
+          "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+          "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary"
+        },
+        "queueState": {
+          "isRunning": false,
+          "attemptedCardKeys": [
+            "0_4"
+          ],
+          "confirmedEmptySchedules": 1,
+          "verifiedCount": 0,
+          "pendingSubformFill": null,
+          "pendingSubformStack": [],
+          "lastPayloadChecksum": "06311036e3e8d09e",
+          "visitedSchedules": [
+            "PartB_TTI"
+          ],
+          "savedVerifiedSchedules": [],
+          "blockedSchedules": [],
+          "fieldsMatchedCount": 0,
+          "fieldsWrittenCount": 0,
+          "fieldsReadbackVerifiedCount": 0,
+          "fieldsFailedCount": 0,
+          "childSubformsPending": [],
+          "childSubformsCompleted": [],
+          "completedChildFieldIds": [],
+          "verifiedChildRecords": [],
+          "healedErrorSignatures": [],
+          "priorityScheduleTokens": [],
+          "skippedSchedules": [],
+          "runOutcome": "complete"
+        }
+      }
+    },
+    {
+      "ts": "2026-12-23T19:55:09.231Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "event": "autopilot_complete",
+      "detail": {
+        "isRunning": false,
+        "attemptedCardKeys": [
+          "0_4"
+        ],
+        "confirmedEmptySchedules": 1,
+        "verifiedCount": 0,
+        "pendingSubformFill": null,
+        "pendingSubformStack": [],
+        "lastPayloadChecksum": "06311036e3e8d09e",
+        "visitedSchedules": [
+          "PartB_TTI"
+        ],
+        "savedVerifiedSchedules": [],
+        "blockedSchedules": [],
+        "fieldsMatchedCount": 0,
+        "fieldsWrittenCount": 0,
+        "fieldsReadbackVerifiedCount": 0,
+        "fieldsFailedCount": 0,
+        "childSubformsPending": [],
+        "childSubformsCompleted": [],
+        "completedChildFieldIds": [],
+        "verifiedChildRecords": [],
+        "healedErrorSignatures": [],
+        "priorityScheduleTokens": [],
+        "skippedSchedules": [],
+        "runOutcome": "complete"
+      }
+    },
+    {
+      "ts": "2026-12-23T19:55:23.773Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "event": "fill_active_page_start",
+      "detail": {
+        "dryRun": true,
+        "page": {
+          "isReturnSummary": true,
+          "isSubform": false,
+          "subformId": null,
+          "activeScheduleKey": null,
+          "summaryCardCount": 5,
+          "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+          "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary"
+        }
+      }
+    },
+    {
+      "ts": "2026-12-23T19:55:23.774Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "event": "schedule_dom_snapshot",
+      "detail": {
+        "scheduleKey": null,
+        "controlCount": 1,
+        "controls": [
+          {
+            "domRef": "dom-0",
+            "tag": "MAT-SELECT",
+            "type": "",
+            "id": "langMatSelect",
+            "name": "",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "",
+            "accessibleLabel": "english selected under language",
+            "disabled": false,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          }
+        ]
+      }
+    }
+  ]
+}

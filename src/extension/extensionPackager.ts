@@ -1569,11 +1569,12 @@ const CONTENT_SCRIPT_JS = `(() => {
       c === 'partageneral' ||
       c === 'partageneralinformation' ||
       c === 'personalinformation' ||
-      c === 'personalinfo'
+      c === 'personalinfo' ||
+      c === 'pinfo'
     ) return 'partagen1';
     if (c === 'grosstotalincome' || c === 'gti') return 'grosstotalincome';
     if (c === 'disclosureexemptincome' || c === 'dei') return 'dei';
-    if (c === 'totaltaxliability' || c === 'partbtti') return 'partbtti';
+    if (c === 'totaltaxliability' || c === 'partbtti' || c === 'taxliab') return 'partbtti';
     if (c === 'partbti') return 'partbti';
     if (c === 'manufacturing' || c === 'manufacturingaccount') return 'manufacturingaccount';
     if (c === 'trading' || c === 'tradingaccount') return 'tradingaccount';
@@ -1581,10 +1582,11 @@ const CONTENT_SCRIPT_JS = `(() => {
     if (c === 'schedule112a' || c === 'ltcg112a' || c === '112a') return '112a';
     if (c === 'schedulevda' || c === 'vda') return 'vda';
     if (c === 'othersources' || c === 'scheduleos') return 'os';
-    if (c === 'deductionsvia' || c === 'schedulevia' || c === 'totaldeductions' || c === 'via' || c === 'chaptervia') return 'via';
+    if (c === 'deductionsvia' || c === 'schedulevia' || c === 'totaldeductions' || c === 'tot' || c === 'totdeduct' || c === 'via' || c === 'chaptervia') return 'via';
     if (
       c === 'taxpaid' ||
       c === 'taxespaid' ||
+      c === 'tp' ||
       c === 'scheduletcs' ||
       c === 'scheduleit' ||
       c.startsWith('scheduletds') ||
@@ -2028,17 +2030,45 @@ const CONTENT_SCRIPT_JS = `(() => {
       .trim();
   }
 
-  function extractCardTitle(cardEl) {
-    if (!cardEl) return '';
-    const titleNode = cardEl.querySelector('h2, h3, h4, .card-title, .schedule-name, .schedule-title, strong');
-    const raw = titleNode ? (titleNode.innerText || titleNode.textContent || '') : (cardEl.innerText || cardEl.textContent || '');
-    const cleaned = normalizeText(normalizeActionText(raw))
+  function isPlaceholderCardTitle(text) {
+    const s = String(text || '').trim();
+    if (!s || s.length < 2) return true;
+    // Currency / numeric / dash-only placeholders (e.g. "₹ 0", "₹ 40,008", "rs. 0", "0", "-")
+    if (/^(?:₹|rs\\.?|inr|\\$)?\\s*[\\d,.\\s-]+$/i.test(s)) return true;
+    // Bare PAN identifier (e.g. "AIIPJ6450F")
+    if (/^[a-z]{5}\\d{4}[a-z]$/i.test(s)) return true;
+    // Action / status-only strings
+    if (/^(provide your confirmation|modify if required|confirmed|pending|mandatory|done|view|edit)$/i.test(s)) return true;
+    return false;
+  }
+
+  function cleanCardTitleText(raw) {
+    return normalizeText(normalizeActionText(raw))
       .replace(/provide your confirmation/gi, '')
       .replace(/modify if required/gi, '')
-      .replace(/pending/gi, '')
+      .replace(/\\(mandatory\\)/gi, '')
+      .replace(/\\bmandatory\\b/gi, '')
+      .replace(/\\bconfirmed\\b/gi, '')
+      .replace(/\\bpending\\b/gi, '')
       .replace(/\\s+/g, ' ')
-      .trim();
-    return cleaned.slice(0, 80);
+      .trim()
+      .slice(0, 80);
+  }
+
+  function extractCardTitle(cardEl) {
+    if (!cardEl) return '';
+    const titleNodes = cardEl.querySelectorAll('h2, h3, h4, .card-title, .schedule-name, .schedule-title, strong');
+    for (let i = 0; i < titleNodes.length; i++) {
+      const candidate = cleanCardTitleText(titleNodes[i].innerText || titleNodes[i].textContent || '');
+      if (candidate && !isPlaceholderCardTitle(candidate) && !isForbiddenButtonText(candidate)) {
+        return candidate;
+      }
+    }
+    const fallback = cleanCardTitleText(cardEl.innerText || cardEl.textContent || '');
+    if (fallback && !isPlaceholderCardTitle(fallback)) {
+      return fallback;
+    }
+    return '';
   }
 
   function extractCardBadge(cardEl, triggerEl) {
@@ -2093,7 +2123,8 @@ const CONTENT_SCRIPT_JS = `(() => {
       matchedTriggers.push({ el: el, actionText: actionText });
     }
 
-    // Pass 2: walk up up to 6 ancestors to find the row containing both title text and exactly 1 trigger.
+    // Pass 2: anchor on the full card row (.list-group-item / [role="listitem"] / mat-card) when possible,
+    // otherwise walk up up to 6 ancestors while refusing placeholder-only wrappers ("₹ 0", bare PANs).
     const results = [];
     const seenAncestors = [];
     const seenKeys = {};
@@ -2103,28 +2134,49 @@ const CONTENT_SCRIPT_JS = `(() => {
       let chosenCard = null;
       let chosenTitle = '';
       let chosenStatusText = '';
-      let anc = trig.el.parentElement;
-      let depth = 0;
 
-      while (anc && anc !== document.body && anc !== document.documentElement && depth < 6) {
-        let triggerCount = 0;
+      const rowContainer =
+        typeof trig.el.closest === 'function'
+          ? trig.el.closest('.list-group-item, [role="listitem"], mat-card')
+          : null;
+      if (rowContainer && rowContainer !== document.body && rowContainer !== document.documentElement) {
+        let rowTriggerCount = 0;
         for (let t = 0; t < matchedTriggers.length; t++) {
-          if (anc.contains(matchedTriggers[t].el)) triggerCount++;
+          if (rowContainer.contains(matchedTriggers[t].el)) rowTriggerCount++;
         }
-        if (triggerCount > 1) break;
-
-        const ancText = normalizeActionText(anc.innerText || anc.textContent || '');
-        if (isForbiddenButtonText(ancText)) break;
-
-        const title = extractCardTitle(anc);
-        if (title && title.length >= 2 && !isForbiddenButtonText(title)) {
-          chosenCard = anc;
-          chosenTitle = title;
-          chosenStatusText = ancText;
-          break;
+        const rowText = normalizeActionText(rowContainer.innerText || rowContainer.textContent || '');
+        const rowTitle = extractCardTitle(rowContainer);
+        if (rowTriggerCount === 1 && rowTitle && !isForbiddenButtonText(rowTitle)) {
+          chosenCard = rowContainer;
+          chosenTitle = rowTitle;
+          chosenStatusText = rowText;
         }
-        anc = anc.parentElement;
-        depth++;
+      }
+
+      if (!chosenCard) {
+        let anc = trig.el.parentElement;
+        let depth = 0;
+
+        while (anc && anc !== document.body && anc !== document.documentElement && depth < 6) {
+          let triggerCount = 0;
+          for (let t = 0; t < matchedTriggers.length; t++) {
+            if (anc.contains(matchedTriggers[t].el)) triggerCount++;
+          }
+          if (triggerCount > 1) break;
+
+          const ancText = normalizeActionText(anc.innerText || anc.textContent || '');
+          if (isForbiddenButtonText(ancText)) break;
+
+          const title = extractCardTitle(anc);
+          if (title && title.length >= 2 && !isPlaceholderCardTitle(title) && !isForbiddenButtonText(title)) {
+            chosenCard = anc;
+            chosenTitle = title;
+            chosenStatusText = ancText;
+            break;
+          }
+          anc = anc.parentElement;
+          depth++;
+        }
       }
 
       if (!chosenCard) continue;
@@ -2147,7 +2199,9 @@ const CONTENT_SCRIPT_JS = `(() => {
       if (isForbiddenButtonText(clickLabel)) continue;
 
       const badgeCode = extractCardBadge(chosenCard, trig.el);
-      const scheduleToken = resolveCardScheduleToken(badgeCode, chosenTitle, scheduleMap);
+      const scheduleToken =
+        resolveCardScheduleToken(badgeCode, chosenTitle, scheduleMap) ||
+        resolveCardScheduleToken(badgeCode, chosenStatusText, scheduleMap);
       const resolvedScheduleKey = scheduleToken ? (scheduleMap.tokenToKey[scheduleToken] || scheduleToken) : '';
 
       const baseKey = compactToken(chosenTitle);

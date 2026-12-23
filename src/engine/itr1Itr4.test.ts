@@ -26,7 +26,7 @@ import {
   STATE_CODE_OPTIONS,
 } from './itdPortalOptions';
 
-function loadContentScriptHelpers() {
+function loadContentScriptHelpers(options?: { mockDoc?: any; activePayload?: any }) {
   const files = buildExtensionPackageFiles();
   const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
   const popupJs = String(files.find((f) => f.path.endsWith('popup.js'))!.content);
@@ -41,6 +41,11 @@ function loadContentScriptHelpers() {
       toCanonicalScheduleToken,
       resolveCardScheduleToken,
       buildDynamicScheduleMap,
+      isPlaceholderCardTitle,
+      cleanCardTitleText,
+      findReturnSummaryCards,
+      isCardActiveInPayload,
+      setActivePayload: function (p) { activePayload = p; },
       pickUniqueSelectOption,
       scoreControlMatch,
       checkSemanticTypeCompatibility,
@@ -57,9 +62,11 @@ function loadContentScriptHelpers() {
     HTMLInputElement: class {},
     HTMLTextAreaElement: class {},
     addEventListener: () => {},
+    getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }),
   };
-  const mockDoc = {
+  const mockDoc = options?.mockDoc ?? {
     body: { querySelectorAll: () => [], click: () => {} },
+    documentElement: {},
     querySelector: () => null,
     querySelectorAll: () => [],
     getElementById: () => null,
@@ -68,6 +75,7 @@ function loadContentScriptHelpers() {
   const mockStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
   const fn = new Function('window', 'document', 'sessionStorage', 'localStorage', 'chrome', 'MutationObserver', 'console', instrumented);
   const api = fn(mockWindow, mockDoc, mockStorage, mockStorage, undefined, undefined, console);
+  if (options?.activePayload) api.setActivePayload(options.activePayload);
   return { api, contentJs, popupJs };
 }
 
@@ -260,6 +268,154 @@ describe('AY 2026-27 ITR-1 & ITR-4 Zero-Hallucination Verification Suite', () =>
     assert.ok(
       contentJs.includes('const canConfirmParent =') && contentJs.includes('parentEntriesRemaining.length === 0'),
       'Branch B must guard parent Confirm behind empty stack, empty pending children, and zero remaining parent entries',
+    );
+  });
+
+  it('discovers all 5 live AY 2026-27 ITR-1 Return Summary cards without stopping at ₹ 0 or bare PAN columns', () => {
+    type MockNode = {
+      tagName: string;
+      classes: string[];
+      innerText: string;
+      textContent: string;
+      children: MockNode[];
+      parentElement: MockNode | null;
+      disabled?: boolean;
+      getBoundingClientRect: () => { width: number; height: number };
+      getAttribute: (name: string) => string | null;
+      matches: (sel: string) => boolean;
+      closest: (sel: string) => MockNode | null;
+      contains: (other: MockNode) => boolean;
+      querySelector: (sel: string) => MockNode | null;
+      querySelectorAll: (sel: string) => MockNode[];
+    };
+
+    const matchesSingle = (node: MockNode, sel: string): boolean => {
+      const s = sel.trim();
+      if (s.startsWith('.')) return node.classes.includes(s.slice(1));
+      if (s.startsWith('[') && s.endsWith(']')) return false;
+      return node.tagName.toLowerCase() === s.toLowerCase();
+    };
+
+    const makeNode = (
+      tag: string,
+      opts: { cls?: string; text?: string; children?: MockNode[] } = {},
+    ): MockNode => {
+      const children = opts.children ?? [];
+      const classes = (opts.cls ?? '').split(/\s+/).filter(Boolean);
+      const node: MockNode = {
+        tagName: tag.toUpperCase(),
+        classes,
+        innerText: opts.text ?? '',
+        textContent: opts.text ?? '',
+        children,
+        parentElement: null,
+        getBoundingClientRect: () => ({ width: 100, height: 24 }),
+        getAttribute: () => null,
+        matches: (sel) => sel.split(',').some((part) => matchesSingle(node, part)),
+        closest: (sel) => {
+          let cur: MockNode | null = node;
+          while (cur) {
+            if (cur.matches(sel)) return cur;
+            cur = cur.parentElement;
+          }
+          return null;
+        },
+        contains: (other) => {
+          let cur: MockNode | null = other;
+          while (cur) {
+            if (cur === node) return true;
+            cur = cur.parentElement;
+          }
+          return false;
+        },
+        querySelector: (sel) => node.querySelectorAll(sel)[0] ?? null,
+        querySelectorAll: (sel) => {
+          const out: MockNode[] = [];
+          const walk = (n: MockNode) => {
+            for (const c of n.children) {
+              if (c.matches(sel)) out.push(c);
+              walk(c);
+            }
+          };
+          walk(node);
+          return out;
+        },
+      };
+      for (const c of children) c.parentElement = node;
+      if (!opts.text && children.length > 0) {
+        const joined = children.map((c) => c.innerText).filter(Boolean).join(' ');
+        node.innerText = joined;
+        node.textContent = joined;
+      }
+      return node;
+    };
+
+    const makeCard = (badge: string, title: string, desc: string, rightVal: string, actionText: string, extraCls = '') =>
+      makeNode('div', {
+        cls: `list-group-item brb cursor ${extraCls}`.trim(),
+        children: [
+          makeNode('div', { cls: 'badge', text: badge }),
+          makeNode('div', {
+            children: [
+              makeNode('strong', { text: `${title} (Mandatory) Confirmed` }),
+              makeNode('p', { text: desc }),
+            ],
+          }),
+          // Right-hand summary column puts <strong>₹ 0</strong> / <strong>AIIPJ6450F</strong> directly above the trigger <p>.
+          makeNode('div', {
+            children: [
+              makeNode('strong', { text: rightVal }),
+              makeNode('p', { text: actionText }),
+            ],
+          }),
+        ],
+      });
+
+    const summaryRoot = makeNode('fo-schedules-summary', {
+      children: [
+        makeCard('P Info', 'Personal Information', 'Details of personal information, contact details, and bank account details', 'AIIPJ6450F', 'Modify if required'),
+        makeCard('GTI', 'Gross Total Income', 'Please verify your income sources as collected from various sources and proceed', '₹ 0', 'Modify if required'),
+        makeCard('Tot', 'Total Deductions', 'Please verify your deduction details and proceed further', '₹ 0', 'Modify if required'),
+        makeCard('TP', 'Tax Paid', 'Please verify details of taxes paid by you in the last financial year and proceed further', '₹ 0', 'Modify if required'),
+        makeCard('Tax Liab', 'Verify your tax liability details', 'Please verify your tax liability details and proceed further', '₹ 0', 'Provide your confirmation'),
+        makeCard('Locked', 'Locked Schedule', 'Disabled by portal', '₹ 0', 'Provide your confirmation', 'disabled-schedule-selection-item grayOn'),
+      ],
+    });
+
+    const p1 = buildSignedAutofillPayload(DEMO_PERSONAS[0].state, calculateTaxes(DEMO_PERSONAS[0].state), 'P1');
+    const mockDoc = {
+      body: summaryRoot,
+      documentElement: {},
+      querySelector: (sel: string) => (sel === 'fo-schedules-summary' ? summaryRoot : summaryRoot.querySelector(sel)),
+      querySelectorAll: (sel: string) => summaryRoot.querySelectorAll(sel),
+      getElementById: () => null,
+      addEventListener: () => {},
+    };
+    const { api } = loadContentScriptHelpers({ mockDoc, activePayload: p1 });
+
+    // Placeholder filter regexes must survive template literal escaping
+    assert.equal(api.isPlaceholderCardTitle('₹ 0'), true);
+    assert.equal(api.isPlaceholderCardTitle('₹ 40,008'), true);
+    assert.equal(api.isPlaceholderCardTitle('Rs. 1,250.50'), true);
+    assert.equal(api.isPlaceholderCardTitle('$0'), true);
+    assert.equal(api.isPlaceholderCardTitle('AIIPJ6450F'), true);
+    assert.equal(api.isPlaceholderCardTitle('Gross Total Income'), false);
+    assert.equal(api.isPlaceholderCardTitle('Personal Information'), false);
+    assert.equal(api.cleanCardTitleText('Gross Total Income (Mandatory) Confirmed'), 'gross total income');
+
+    const cards = api.findReturnSummaryCards();
+    assert.equal(cards.length, 5, 'Should discover 5 enabled cards and skip the disabled-schedule-selection-item card');
+    assert.deepEqual(
+      cards.map((c: any) => c.scheduleToken),
+      ['partagen1', 'grosstotalincome', 'via', 'taxpaid', 'partbtti'],
+    );
+    assert.equal(new Set(cards.map((c: any) => c.cardKey)).size, 5, 'All 5 cardKeys must be unique');
+    for (const c of cards) {
+      assert.equal(api.isPlaceholderCardTitle(c.title), false, `Card title must not be placeholder: ${c.title}`);
+    }
+    assert.deepEqual(
+      cards.map((c: any) => api.isCardActiveInPayload(c, p1)),
+      [true, true, true, true, false],
     );
   });
 });
