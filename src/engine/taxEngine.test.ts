@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateTaxes } from './taxEngine';
 import { createEmptyTaxState, DEMO_PERSONAS } from './presets';
+import {
+  getLegacySalariedZero,
+  getLegacyTechEquity28,
+  getLegacyFreelancerFno45,
+  getLegacyConsultant44ada24,
+} from './legacyTestFixtures';
 import { formatINR, formatINRCompact, numberToIndianWords } from '../utils/formatters';
 import { buildDraftItrJson } from '../exporters/itrExporter';
 
@@ -198,18 +204,23 @@ test('All 4 Demo Personas compute cleanly with valid ITR forms and consistent br
     assert.ok(Number.isFinite(res.oldRegime.totalTaxLiability));
     assert.ok(res.itr.reasons.length > 0);
   }
-  const salariedRes = calculateTaxes(DEMO_PERSONAS[0].state);
+  assert.equal(calculateTaxes(DEMO_PERSONAS[0].state).itr.form, 'ITR-1 (Sahaj)');
+  assert.equal(calculateTaxes(DEMO_PERSONAS[1].state).itr.form, 'ITR-2');
+  assert.equal(calculateTaxes(DEMO_PERSONAS[2].state).itr.form, 'ITR-3');
+  assert.equal(calculateTaxes(DEMO_PERSONAS[3].state).itr.form, 'ITR-4 (Sugam)');
+
+  const salariedRes = calculateTaxes(getLegacySalariedZero().state);
   assert.equal(salariedRes.newRegime.totalTaxLiability, 0);
-  const techRes = calculateTaxes(DEMO_PERSONAS[1].state);
+  const techRes = calculateTaxes(getLegacyTechEquity28().state);
   assert.equal(techRes.itr.form, 'ITR-2');
   assert.equal(techRes.recommendedRegime, 'old');
   assert.ok(
     techRes.oldRegime.effectiveTaxRate < techRes.newRegime.effectiveTaxRate,
     'Winning Old Regime must have a lower effective tax rate than New Regime',
   );
-  const freelancerRes = calculateTaxes(DEMO_PERSONAS[2].state);
+  const freelancerRes = calculateTaxes(getLegacyFreelancerFno45().state);
   assert.equal(freelancerRes.itr.form, 'ITR-3');
-  const consultantRes = calculateTaxes(DEMO_PERSONAS[3].state);
+  const consultantRes = calculateTaxes(getLegacyConsultant44ada24().state);
   assert.equal(consultantRes.itr.form, 'ITR-4 (Sugam)');
   assert.equal(consultantRes.newRegime.totalTaxLiability, 0);
 });
@@ -285,7 +296,7 @@ test('v3.4.0 ITR-4/ITR-3 eligibility respects min winning taxable income, turnov
 
 test('buildDraftItrJson emits exact ITR1, ITR2, ITR3, and ITR4 root envelopes with statutory schedules', () => {
   // ITR1
-  const itr1State = DEMO_PERSONAS[0].state;
+  const itr1State = getLegacySalariedZero().state;
   const itr1Json = buildDraftItrJson(itr1State, calculateTaxes(itr1State), 'Salaried') as {
     ITR: Record<string, Record<string, unknown>>;
   };
@@ -293,7 +304,7 @@ test('buildDraftItrJson emits exact ITR1, ITR2, ITR3, and ITR4 root envelopes wi
   assert.equal(itr1Json.ITR.ITR2, undefined);
 
   // ITR2 with ScheduleFA + ScheduleFSI + ScheduleTR1 + ScheduleAL
-  const itr2State = structuredClone(DEMO_PERSONAS[1].state);
+  const itr2State = structuredClone(getLegacyTechEquity28().state);
   itr2State.foreignAssets = [
     {
       id: 'fa-1',
@@ -341,7 +352,7 @@ test('buildDraftItrJson emits exact ITR1, ITR2, ITR3, and ITR4 root envelopes wi
   assert.ok(tti2.TaxPayableOnTI.Section90Relief > 0);
 
   // ITR3 with PARTA_PL & ITR3ScheduleBP
-  const itr3State = DEMO_PERSONAS[2].state;
+  const itr3State = getLegacyFreelancerFno45().state;
   const itr3Json = buildDraftItrJson(itr3State, calculateTaxes(itr3State), 'Freelancer') as {
     ITR: Record<string, Record<string, unknown>>;
   };
@@ -356,7 +367,7 @@ test('buildDraftItrJson emits exact ITR1, ITR2, ITR3, and ITR4 root envelopes wi
   assert.equal(cg3.LongTermCapGain23.RealEstatePurchaseCost, 45_00_000);
 
   // ITR4 with ScheduleBPForITR4
-  const itr4State = DEMO_PERSONAS[3].state;
+  const itr4State = getLegacyConsultant44ada24().state;
   const itr4Json = buildDraftItrJson(itr4State, calculateTaxes(itr4State), 'Consultant') as {
     ITR: Record<string, Record<string, unknown>>;
   };

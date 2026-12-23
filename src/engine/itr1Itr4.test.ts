@@ -1,0 +1,265 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEMO_PERSONAS } from './presets';
+import { calculateTaxes } from './taxEngine';
+import {
+  buildSignedAutofillPayload,
+  computePayloadChecksum,
+  normalizeItrFormCode,
+  verifySignedPayload,
+} from '../extension/autofillEngine';
+import { buildExtensionPackageFiles } from '../extension/extensionPackager';
+import { isReadonlyFormulaKey } from '../extension/itdSchemaRegistry';
+import {
+  BUSINESS_CODE_AD_OPTIONS,
+  BUSINESS_CODE_ADA_OPTIONS,
+  EMPLOYER_CATEGORY_OPTIONS,
+  EXEMPT_INCOME_CATEGORY_OPTIONS,
+  EXEMPT_INCOME_SUBCATEGORY_OPTIONS,
+  LOAN_TAKEN_FROM_OPTIONS,
+  OS_NATURE_OPTIONS,
+  OWNED_LEASED_HIRED_OPTIONS,
+  PROP_CO_OWNED_OPTIONS,
+  PROPERTY_OWNER_OPTIONS,
+  PROPERTY_USAGE_OPTIONS,
+  SEC10_ALLOWANCE_OPTIONS,
+  STATE_CODE_OPTIONS,
+} from './itdPortalOptions';
+
+function loadContentScriptHelpers() {
+  const files = buildExtensionPackageFiles();
+  const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
+  const popupJs = String(files.find((f) => f.path.endsWith('popup.js'))!.content);
+  // Syntax check
+  new Function(popupJs);
+  new Function(contentJs);
+
+  const instrumented = 'return ' + contentJs.replace(
+    /\n\s*loadTrace\(\);[\s\S]*\}\)\(\);?\s*$/,
+    `\n  return {
+      filterEntriesForSchedule,
+      toCanonicalScheduleToken,
+      resolveCardScheduleToken,
+      buildDynamicScheduleMap,
+      pickUniqueSelectOption,
+      scoreControlMatch,
+      checkSemanticTypeCompatibility,
+      isSafeEditableControl,
+      verifyReadbackValue,
+      SUBFORM_ROUTE_MARKERS,
+      defaultQueueState,
+      normalizeQueueState,
+    };\n})();`,
+  );
+
+  const mockWindow = {
+    location: { href: 'https://eportal.incometax.gov.in/#/fo-itr1-ay2026/gross_total_income', hash: '#/fo-itr1-ay2026/gross_total_income', pathname: '/' },
+    HTMLInputElement: class {},
+    HTMLTextAreaElement: class {},
+    addEventListener: () => {},
+  };
+  const mockDoc = {
+    body: { querySelectorAll: () => [], click: () => {} },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    getElementById: () => null,
+    addEventListener: () => {},
+  };
+  const mockStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  const fn = new Function('window', 'document', 'sessionStorage', 'localStorage', 'chrome', 'MutationObserver', 'console', instrumented);
+  const api = fn(mockWindow, mockDoc, mockStorage, mockStorage, undefined, undefined, console);
+  return { api, contentJs, popupJs };
+}
+
+describe('AY 2026-27 ITR-1 & ITR-4 Zero-Hallucination Verification Suite', () => {
+  it('parses popup.js and contentScript.js cleanly with zero syntax errors, zero innerHTML, zero window.location mutations', () => {
+    const { contentJs, popupJs } = loadContentScriptHelpers();
+    assert.ok(popupJs.length > 1000);
+    assert.ok(contentJs.length > 10000);
+    assert.equal(contentJs.includes('innerHTML'), false);
+    assert.equal(/(window\.)?location\.(hash|href|pathname)\s*=/.test(contentJs), false);
+    assert.ok(contentJs.includes("skipped_disabled_by_portal"));
+    assert.ok(contentJs.includes("disabled-schedule-selection-item"));
+    assert.ok(contentJs.includes("grayOn"));
+    assert.ok(contentJs.includes("pendingSubformStack"));
+    assert.ok(contentJs.includes("'back'"));
+  });
+
+  it('exposes exact verified AY 2026-27 dropdown counts with zero Aadhaar references', () => {
+    assert.equal(SEC10_ALLOWANCE_OPTIONS.length, 11);
+    assert.equal(PROPERTY_OWNER_OPTIONS.length, 4);
+    assert.equal(PROP_CO_OWNED_OPTIONS.length, 2);
+    assert.equal(PROPERTY_USAGE_OPTIONS.length, 3);
+    assert.equal(LOAN_TAKEN_FROM_OPTIONS.length, 2);
+    assert.equal(STATE_CODE_OPTIONS.length, 38);
+    assert.equal(BUSINESS_CODE_ADA_OPTIONS.length, 38);
+    assert.equal(BUSINESS_CODE_AD_OPTIONS.length, 29);
+    assert.equal(OWNED_LEASED_HIRED_OPTIONS.length, 3);
+    assert.equal(OS_NATURE_OPTIONS.length, 10);
+    assert.equal(EXEMPT_INCOME_CATEGORY_OPTIONS.length, 8);
+    assert.equal(EXEMPT_INCOME_SUBCATEGORY_OPTIONS.length, 38);
+    assert.ok(EMPLOYER_CATEGORY_OPTIONS.includes('Others'));
+  });
+
+  it('builds valid checksummed TAX_CALC_ITD_BRIDGE_V1 payloads for all 4 DEMO_PERSONAS with AY 2026-27, zero disabled formula keys, and zero Aadhaar', () => {
+    assert.equal(DEMO_PERSONAS.length, 4);
+    for (const persona of DEMO_PERSONAS) {
+      const result = calculateTaxes(persona.state);
+      const payload = buildSignedAutofillPayload(persona.state, result, persona.label);
+      assert.equal(verifySignedPayload(payload).ok, true, `Checksum failed for ${persona.id}`);
+      assert.equal(payload.checksum, computePayloadChecksum(payload));
+      assert.equal(payload.assessmentYear, '2026-27');
+
+      const form = normalizeItrFormCode(result.itr.form);
+      for (const entry of payload.entries ?? []) {
+        assert.equal(
+          isReadonlyFormulaKey(form, entry.fieldId),
+          false,
+          `Emitted disabled formula key ${entry.fieldId} on ${form} (${persona.id})`,
+        );
+        assert.equal(
+          /aadhaar/i.test(entry.fieldId) || /aadhaar/i.test(entry.label),
+          false,
+          `Aadhaar field leaked into payload: ${entry.fieldId}`,
+        );
+      }
+      const rawJson = JSON.stringify(payload);
+      assert.equal(/aadhaar/i.test(rawJson), false, `Aadhaar string leaked in ${persona.id}`);
+    }
+
+    // Verify balanced ITR-4 DEI particulars (E17 === E25) on ITR-4 persona (index 3)
+    const bp = DEMO_PERSONAS[3].state.business.businessParticulars!;
+    const e17 = bp.ownCapital + bp.securedLoans + bp.unsecuredLoans + bp.advances + bp.sundryCreditors + bp.otherLiabilities;
+    const e25 = bp.fixedAssets + bp.investments + bp.inventories + bp.sundryDebtors + bp.bankBalance + bp.cashInHand + bp.loansAndAdvances + bp.otherAssets;
+    assert.equal(e17, e25, `DEI unbalanced on ${DEMO_PERSONAS[3].id}: E17=${e17}, E25=${e25}`);
+
+    // Verify ITR-2 persona self-occupied HP 24(b) loss under Old Regime
+    const p2Res = calculateTaxes(DEMO_PERSONAS[1].state);
+    assert.equal(p2Res.itr.form, 'ITR-2');
+    assert.equal(p2Res.oldRegime.housePropertyNet, -2_00_000);
+  });
+
+  it('filterEntriesForSchedule returns non-empty matches for gross_total_income, disclosure_exempt_income, ltcg112a, total_deductions, and tax_paid', () => {
+    const { api } = loadContentScriptHelpers();
+
+    const p1 = buildSignedAutofillPayload(DEMO_PERSONAS[0].state, calculateTaxes(DEMO_PERSONAS[0].state), 'P1');
+    const p4 = buildSignedAutofillPayload(DEMO_PERSONAS[3].state, calculateTaxes(DEMO_PERSONAS[3].state), 'P4');
+
+    assert.ok(api.filterEntriesForSchedule(p1.entries, 'gross_total_income').length > 0, 'P1 gross_total_income empty');
+    assert.ok(api.filterEntriesForSchedule(p1.entries, 'total_deductions').length > 0, 'P1 total_deductions empty');
+    assert.ok(api.filterEntriesForSchedule(p1.entries, 'tax_paid').length > 0, 'P1 tax_paid empty');
+    assert.ok(api.filterEntriesForSchedule(p4.entries, 'gross_total_income').length > 0, 'P4 gross_total_income empty');
+    assert.ok(api.filterEntriesForSchedule(p4.entries, 'disclosure_exempt_income').length > 0, 'P4 DEI empty');
+    assert.ok(api.filterEntriesForSchedule(p4.entries, 'ltcg112a').length > 0, 'P4 ltcg112a empty');
+    assert.ok(api.filterEntriesForSchedule(p4.entries, 'tax_paid').length > 0, 'P4 tax_paid empty');
+
+    // Verify card title token resolution for AY 2026-27 ITR-1/ITR-4 cards
+    const map4 = api.buildDynamicScheduleMap(p4);
+    assert.equal(api.resolveCardScheduleToken('', 'Part A General - Personal Information', map4), 'partagen1');
+    assert.equal(api.resolveCardScheduleToken('', 'Disclosure Exempt Income', map4), 'dei');
+    assert.equal(api.resolveCardScheduleToken('', 'LTCG u/s 112A', map4), '112a');
+    assert.equal(api.resolveCardScheduleToken('', 'Verify Your Tax Liability Details', map4), 'partbtti');
+  });
+
+  it('supports radio inputs, mat-select _select suffix matching, single-match token fallback, and fail-closed ambiguity', () => {
+    const { api } = loadContentScriptHelpers();
+
+    // Radio semantic + score match
+    const radioMeta = {
+      tag: 'INPUT',
+      type: 'radio',
+      id: 'Personal_Information.FilingStatus.TaxRegimeDetails.Form10IEAEarlierAYOldRegime.N',
+      name: 'Personal_Information.FilingStatus.TaxRegimeDetails.Form10IEAEarlierAYOldRegime',
+      value: 'N',
+      formcontrolname: '',
+      dataField: '',
+      placeholder: '',
+      associatedLabel: '',
+      accessibleLabel: '',
+    };
+    const radioEntry = {
+      fieldId: 'Personal_Information.FilingStatus.TaxRegimeDetails.Form10IEAEarlierAYOldRegime',
+      value: 'N',
+      fieldType: 'radio',
+      label: 'Form 10-IEA Earlier AY',
+    };
+    assert.equal(api.checkSemanticTypeCompatibility(radioMeta, radioEntry).ok, true);
+    assert.equal(api.scoreControlMatch(radioMeta, radioEntry).score, 100);
+    assert.equal(api.verifyReadbackValue('N', 'N', 'radio').ok, true);
+    assert.equal(api.verifyReadbackValue('N', '', 'radio').ok, false);
+
+    // mat-select _select suffix match
+    const selMeta = {
+      tag: 'MAT-SELECT',
+      type: '',
+      id: 'Personal_Information.EmployerCategory_select',
+      name: '',
+      value: '',
+      formcontrolname: '',
+      dataField: '',
+      placeholder: '',
+      associatedLabel: '',
+      accessibleLabel: '',
+    };
+    const selEntry = {
+      fieldId: 'Personal_Information.EmployerCategory',
+      value: 'Others',
+      fieldType: 'select',
+      label: 'Employer Category',
+    };
+    assert.equal(api.scoreControlMatch(selMeta, selEntry).score, 99);
+
+    // Single-match token-contains fallback for uncaptured dropdowns
+    const tdsCandidates = [
+      { optText: '194a - interest other than securities', optVal: '194A' },
+      { optText: '194j - professional or technical services', optVal: '194J' },
+    ];
+    assert.equal(api.pickUniqueSelectOption(tdsCandidates, '194j').match?.optVal, '194J');
+
+    // Fail closed on ambiguous matches (>1 match)
+    const ambigCandidates = [
+      { optText: '194c - contractors', optVal: '194C_1' },
+      { optText: '194c - sub contractors', optVal: '194C_2' },
+    ];
+    assert.equal(api.pickUniqueSelectOption(ambigCandidates, '194c').reason, 'rejected_ambiguous_select_option');
+
+    // Queue state tracks 2-level pendingSubformStack
+    const q = api.normalizeQueueState({ pendingSubformFill: { childKey: 'PropertyDetails.0' } });
+    assert.equal(q.pendingSubformStack.length, 1);
+    assert.equal(q.pendingSubformStack[0].childKey, 'PropertyDetails.0');
+  });
+
+  it('registers all 21 verified ITR-1/ITR-4 subform markers and enforces Branch B parent Confirm save-order guard', () => {
+    const { api, contentJs } = loadContentScriptHelpers();
+    const requiredMarkers = [
+      'AllwncExemptUs10Dtls',
+      'PropertyDetails.0',
+      'ScheduleUs24BDtls',
+      'OthersIncDtlsOthSrc',
+      'Income_From_BP',
+      'NatOfBus44AD',
+      'NatOfBus44ADA',
+      'NatOfBus44AE',
+      'GoodsDtlsUs44AE',
+      'FinanclPartclrOfBusiness',
+      'TurnoverGrsRcptForGSTIN',
+      'ExemptUs10Dtls',
+      'Sec80CCD2',
+      'TDSonSalary',
+      'TDSonOthThanSal',
+      'TDS3Details',
+      'ScheduleTCS',
+      'TaxPayment',
+      'LTCG112A',
+      'Income_From_Salary',
+      'Income_From_HP',
+    ];
+    for (const marker of requiredMarkers) {
+      assert.ok(api.SUBFORM_ROUTE_MARKERS.includes(marker), `Missing subform marker: ${marker}`);
+    }
+    assert.ok(
+      contentJs.includes('const canConfirmParent =') && contentJs.includes('parentEntriesRemaining.length === 0'),
+      'Branch B must guard parent Confirm behind empty stack, empty pending children, and zero remaining parent entries',
+    );
+  });
+});

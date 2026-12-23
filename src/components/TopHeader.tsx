@@ -103,13 +103,21 @@ export function TopHeader({
   const renderPersonaMenuItems = () => (
     <div
       role="menu"
-      className="theme-surface absolute right-0 mt-1.5 w-72 max-w-[calc(100vw-24px)] rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-1.5 shadow-lg z-50"
+      className="theme-surface absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-24px)] rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-1.5 shadow-lg z-50"
     >
-      <div className="px-2.5 py-1.5 micro-label text-[10px] text-[var(--text-secondary)]">
-        Load Sample Profile
+      <div className="flex items-center justify-between px-2.5 py-1.5">
+        <span className="micro-label text-[10px] text-[var(--text-secondary)]">
+          Load Sample Profile
+        </span>
+        <span className="micro-label text-[9.5px] text-[var(--accent)] tabular-nums">
+          {DEMO_PERSONAS.length} FORM TYPES
+        </span>
       </div>
       {DEMO_PERSONAS.map((persona) => {
         const isActive = activePersonaId === persona.id;
+        const [formTag, ...rest] = persona.label.split(' · ');
+        const displayTitle = rest.length > 0 ? rest.join(' · ') : persona.label;
+        const hasFormTag = /^ITR-[1-4]$/i.test(formTag.trim());
         return (
           <button
             key={persona.id}
@@ -119,25 +127,29 @@ export function TopHeader({
               onLoadPersona(persona.id);
               setPersonaMenuOpen(false);
             }}
-            className={`w-full rounded-lg px-2.5 py-2 text-left transition-colors ${
+            className={`w-full rounded-lg px-2.5 py-2.5 text-left transition-colors ${
               isActive
                 ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
                 : 'hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-display text-xs font-bold tabular-nums">
-                {persona.label}
-              </span>
+              <div className="flex min-w-0 items-center gap-2">
+                {hasFormTag && (
+                  <span className="shrink-0 rounded border border-[var(--border)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-display text-[9.5px] font-bold tracking-wider text-[var(--accent)] tabular-nums">
+                    {formTag.trim()}
+                  </span>
+                )}
+                <span className="truncate font-display text-xs font-bold tabular-nums">
+                  {hasFormTag ? displayTitle : persona.label}
+                </span>
+              </div>
               {isActive && (
-                <span className="micro-label text-[10px] text-[var(--accent)]">
+                <span className="shrink-0 micro-label text-[9.5px] text-[var(--accent)]">
                   ACTIVE
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-secondary)]">
-              {persona.subtitle}
-            </p>
           </button>
         );
       })}

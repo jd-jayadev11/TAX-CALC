@@ -1,0 +1,5444 @@
+
+==================== FILE: fo-itr4-ay2026__personal_information-contact__20261222214055.json ====================
+{
+  "capturedAt": "2026-12-22T21:40:55.633Z",
+  "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr4-ay2026/personal_information/personal_information-contact",
+  "hash": "#/foreturns-ay26/fo-itr4-ay2026/personal_information/personal_information-contact",
+  "title": "Annual Information Statement (AIS)",
+  "scheduleCards": [],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "image",
+      "id": null,
+      "name": null,
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "langMatSelect",
+      "name": null,
+      "fcn": null,
+      "value": "English",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "English selected under language"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "data",
+      "name": "data",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signature",
+      "name": "signature",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signAnnualInfoStatement",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyAnnualInfoStatement",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataAnnualInfoStatement",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signECampaignNew",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyECampaignNew",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataECampaignNew",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signReportingPortal",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyReportingPortal",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataReportingPortal",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.ContactDetails.Phone.STDcode",
+      "name": "Personal_Information.Contact.ContactDetails.Phone.STDcode",
+      "fcn": null,
+      "value": "44",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "STD Code"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.ContactDetails.Phone.PhoneNo",
+      "name": "Personal_Information.Contact.ContactDetails.Phone.PhoneNo",
+      "fcn": null,
+      "value": "[MASKED:8]",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Residential/Office Phone Number"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.ContactDetails.EmailAddress",
+      "name": "Personal_Information.Contact.ContactDetails.EmailAddress",
+      "fcn": null,
+      "value": "[MASKED:26]",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Primary Email ID of the taxpayer *"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.ContactDetails.Mobile_No1.CountryCodeMobile",
+      "name": "Personal_Information.Contact.ContactDetails.Mobile_No1.CountryCodeMobile",
+      "fcn": null,
+      "value": "91",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Country code *"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.ContactDetails.Mobile_No1.MobileNo",
+      "name": "Personal_Information.Contact.ContactDetails.Mobile_No1.MobileNo",
+      "fcn": null,
+      "value": "[MASKED:10]",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Mobile No. *"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.ContactDetails.EmailAddressSec",
+      "name": "Personal_Information.Contact.ContactDetails.EmailAddressSec",
+      "fcn": null,
+      "value": "[MASKED:20]",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Secondary Email ID"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.ContactDetails.Mobile_No2.CountryCodeMobileNoSec",
+      "name": "Personal_Information.Contact.ContactDetails.Mobile_No2.CountryCodeMobileNoSec",
+      "fcn": null,
+      "value": "91",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Country code"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.ContactDetails.Mobile_No2.MobileNoSec",
+      "name": "Personal_Information.Contact.ContactDetails.Mobile_No2.MobileNoSec",
+      "fcn": null,
+      "value": "[MASKED:10]",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Mobile No."
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.Address.AddressDetails.ResidenceNo",
+      "name": "Personal_Information.Contact.Address.AddressDetails.ResidenceNo",
+      "fcn": null,
+      "value": "[MASKED:8]",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Flat/ Door/ Block No. *"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.Address.AddressDetails.ResidenceName",
+      "name": "Personal_Information.Contact.Address.AddressDetails.ResidenceName",
+      "fcn": null,
+      "value": "[MASKED:29]",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Name of Premises / Building / Village"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.Address.AddressDetails.RoadOrStreet",
+      "name": "Personal_Information.Contact.Address.AddressDetails.RoadOrStreet",
+      "fcn": null,
+      "value": "[MASKED:13]",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Road/ Street/Post Office"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.Address.AddressDetails.LocalityOrArea",
+      "name": "Personal_Information.Contact.Address.AddressDetails.LocalityOrArea",
+      "fcn": null,
+      "value": "[MASKED:9]",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Area/ Locality *"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.Address.AddressDetails.CityOrTownOrDistrict",
+      "name": "Personal_Information.Contact.Address.AddressDetails.CityOrTownOrDistrict",
+      "fcn": null,
+      "value": "[MASKED:11]",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Town/ City/ District *"
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "Personal_Information.Contact.Address.AddressDetails.StateCode_select",
+      "name": null,
+      "fcn": null,
+      "value": "[MASKED:13]",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "29-Tamil Nadu selected in State"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "Personal_Information.Contact.Address.AddressDetails.StateCode",
+      "name": "Personal_Information.Contact.Address.AddressDetails.StateCode",
+      "fcn": null,
+      "value": "29",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "Personal_Information.Contact.Address.AddressDetails.CountryCode_select",
+      "name": null,
+      "fcn": null,
+      "value": "[MASKED:8]",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "91-INDIA selected in Country/Region"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "Personal_Information.Contact.Address.AddressDetails.CountryCode",
+      "name": "Personal_Information.Contact.Address.AddressDetails.CountryCode",
+      "fcn": null,
+      "value": "91",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.Address.AddressDetails.PinCode",
+      "name": "Personal_Information.Contact.Address.AddressDetails.PinCode",
+      "fcn": null,
+      "value": "[MASKED:6]",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "PIN Code"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "Personal_Information.Contact.Address.SecondaryAdd.Y",
+      "name": "Personal_Information.Contact.Address.SecondaryAdd",
+      "fcn": null,
+      "value": "Y",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Yes"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "id": "Personal_Information.Contact.Address.SecondaryAdd.N",
+      "name": "Personal_Information.Contact.Address.SecondaryAdd",
+      "fcn": null,
+      "value": "N",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "No"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.ResidenceNo",
+      "name": "Personal_Information.Contact.Address.AlternateAddress.ResidenceNo",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Flat/ Door/ Block No."
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.ResidenceName",
+      "name": "Personal_Information.Contact.Address.AlternateAddress.ResidenceName",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Name of Premises / Building / Village"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.RoadOrStreet",
+      "name": "Personal_Information.Contact.Address.AlternateAddress.RoadOrStreet",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Road/ Street/Post Office"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.LocalityOrArea",
+      "name": "Personal_Information.Contact.Address.AlternateAddress.LocalityOrArea",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Area/ Locality"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.CityOrTownOrDistrict",
+      "name": "Personal_Information.Contact.Address.AlternateAddress.CityOrTownOrDistrict",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Town/ City/ District"
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.StateCode_select",
+      "name": null,
+      "fcn": null,
+      "value": "[MASKED:6]",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "select State"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.StateCode",
+      "name": "Personal_Information.Contact.Address.AlternateAddress.StateCode",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.CountryCode_select",
+      "name": null,
+      "fcn": null,
+      "value": "[MASKED:6]",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "select Country/Region"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.CountryCode",
+      "name": "Personal_Information.Contact.Address.AlternateAddress.CountryCode",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.PinCode",
+      "name": "Personal_Information.Contact.Address.AlternateAddress.PinCode",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "PIN Code"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.ZipCode",
+      "name": "Personal_Information.Contact.Address.AlternateAddress.ZipCode",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "ZIP Code"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "id": "no_zip_checkbox",
+      "name": null,
+      "fcn": null,
+      "value": "on",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "No Zip Code"
+    }
+  ],
+  "actions": [
+    {
+      "tag": "a",
+      "id": "skipToMainContent",
+      "cls": "skip-to-content-link",
+      "role": null,
+      "expanded": null,
+      "text": "Skip to main content"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "callUsBtn marTop1 paddButCallUs",
+      "role": null,
+      "expanded": "false",
+      "text": "call Call Us expand_more"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "mat-mdc-menu-trigger profileMenubtn mdc-icon-button mat-mdc-icon-button mat-unth",
+      "role": null,
+      "expanded": "false",
+      "text": "MUTHUKUMARAN JA... expand_more Individual"
+    },
+    {
+      "tag": "a",
+      "id": "Dashboard",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": "e-File",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more e-File"
+    },
+    {
+      "tag": "a",
+      "id": "Authorised Partners",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Authorised Partners"
+    },
+    {
+      "tag": "a",
+      "id": "Services",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Services"
+    },
+    {
+      "tag": "a",
+      "id": "AIS",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "AIS"
+    },
+    {
+      "tag": "a",
+      "id": "Pending Actions",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Pending Actions"
+    },
+    {
+      "tag": "a",
+      "id": "Grievances",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Grievances"
+    },
+    {
+      "tag": "a",
+      "id": "Help",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Help"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "e-file"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "Income Tax Return"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Select Status"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Filing Returns for A.Y. 2026-27"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "ITR"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Return Summary"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Part A General - Personal Information"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": null,
+      "expanded": null,
+      "text": "Contact"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.ContactDetails_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Details to be provided for communication purposes:"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.ContactDetails.Phone_lbl",
+      "cls": "d-inline",
+      "role": null,
+      "expanded": null,
+      "text": "Residential/Office Phone Number"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.ContactDetails.EmailAddress_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Primary Email ID of the taxpayer *"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.ContactDetails.Mobile_No1_lbl",
+      "cls": "d-inline",
+      "role": null,
+      "expanded": null,
+      "text": "Primary Mobile No."
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.ContactDetails.Mobile_No1.CountryCodeMobile_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Country code *"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.ContactDetails.Mobile_No1.MobileNo_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Mobile No. *"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.ContactDetails.EmailAddressSec_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Secondary Email ID"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.ContactDetails.Mobile_No2_lbl",
+      "cls": "d-inline",
+      "role": null,
+      "expanded": null,
+      "text": "Secondary Mobile No."
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.ContactDetails.Mobile_No2.CountryCodeMobileNoSec_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Country code"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.ContactDetails.Mobile_No2.MobileNoSec_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Mobile No."
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Addresses to be provided for communication purposes:"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AddressDetails_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Primary Address"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AddressDetails.ResidenceNo_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Flat/ Door/ Block No. *"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AddressDetails.ResidenceName_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Name of Premises / Building / Village"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AddressDetails.RoadOrStreet_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Road/ Street/Post Office"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AddressDetails.LocalityOrArea_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Area/ Locality *"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AddressDetails.CityOrTownOrDistrict_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Town/ City/ District *"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AddressDetails.StateCode_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "State *"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AddressDetails.CountryCode_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Country/Region *"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AddressDetails.PinCode_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "PIN Code"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.SecondaryAdd_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Is the secondary address same as primary address? *"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.SecondaryAdd.Y_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Yes"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.SecondaryAdd.N_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "No"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AlternateAddress_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Secondary Address:"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.ResidenceNo_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Flat/ Door/ Block No."
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.ResidenceName_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Name of Premises / Building / Village"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.RoadOrStreet_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Road/ Street/Post Office"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.LocalityOrArea_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Area/ Locality"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.CityOrTownOrDistrict_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Town/ City/ District"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.StateCode_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "State"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.CountryCode_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Country/Region"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.PinCode_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "PIN Code"
+    },
+    {
+      "tag": "label",
+      "id": "Personal_Information.Contact.Address.AlternateAddress.ZipCode_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "ZIP Code"
+    },
+    {
+      "tag": "label",
+      "id": "no_zip_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "No Zip Code"
+    },
+    {
+      "tag": "button",
+      "id": "Personal_Information.Contact_back",
+      "cls": "largeButton secondaryButton iconBefore previousIcon",
+      "role": null,
+      "expanded": null,
+      "text": "Back"
+    },
+    {
+      "tag": "button",
+      "id": "Personal_Information.Contact_save",
+      "cls": "largeButton primaryButton",
+      "role": null,
+      "expanded": null,
+      "text": "Save"
+    }
+  ]
+}
+
+==================== FILE: fo-itr4-ay2026__tax_paid__20261222221004.json ====================
+{
+  "capturedAt": "2026-12-22T22:10:04.142Z",
+  "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr4-ay2026/tax_paid",
+  "hash": "#/foreturns-ay26/fo-itr4-ay2026/tax_paid",
+  "title": "Annual Information Statement (AIS)",
+  "scheduleCards": [],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "image",
+      "id": null,
+      "name": null,
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "langMatSelect",
+      "name": null,
+      "fcn": null,
+      "value": "English",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "English selected under language"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "data",
+      "name": "data",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signature",
+      "name": "signature",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signAnnualInfoStatement",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyAnnualInfoStatement",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataAnnualInfoStatement",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signECampaignNew",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyECampaignNew",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataECampaignNew",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signReportingPortal",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyReportingPortal",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataReportingPortal",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    }
+  ],
+  "actions": [
+    {
+      "tag": "a",
+      "id": "skipToMainContent",
+      "cls": "skip-to-content-link",
+      "role": null,
+      "expanded": null,
+      "text": "Skip to main content"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "callUsBtn marTop1 paddButCallUs",
+      "role": null,
+      "expanded": "false",
+      "text": "call Call Us expand_more"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "mat-mdc-menu-trigger profileMenubtn mdc-icon-button mat-mdc-icon-button mat-unth",
+      "role": null,
+      "expanded": "false",
+      "text": "MUTHUKUMARAN JA... expand_more Individual"
+    },
+    {
+      "tag": "a",
+      "id": "Dashboard",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": "e-File",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more e-File"
+    },
+    {
+      "tag": "a",
+      "id": "Authorised Partners",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Authorised Partners"
+    },
+    {
+      "tag": "a",
+      "id": "Services",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Services"
+    },
+    {
+      "tag": "a",
+      "id": "AIS",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "AIS"
+    },
+    {
+      "tag": "a",
+      "id": "Pending Actions",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Pending Actions"
+    },
+    {
+      "tag": "a",
+      "id": "Grievances",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Grievances"
+    },
+    {
+      "tag": "a",
+      "id": "Help",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Help"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "e-file"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "Income Tax Return"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Return Summary"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": null,
+      "expanded": null,
+      "text": "Tax Paid"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "hyperLink button-ap-none",
+      "role": null,
+      "expanded": null,
+      "text": "Expand All"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "hyperLink button-ap-none",
+      "role": null,
+      "expanded": null,
+      "text": "Collapse All"
+    },
+    {
+      "tag": "mat-expansion-panel-header",
+      "id": "mat-expansion-panel-header-49",
+      "cls": "mat-expansion-panel-header mat-focus-indicator mat-expanded",
+      "role": "button",
+      "expanded": "true",
+      "text": "keyboard_arrow_down Sch TDS1 - Details of Tax Deducted at Source from Salary [As per FORM 16 issued by Employer(s)]"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonSalaries.TDSonSalary_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Sch TDS1 - Details of Tax Deducted at Source from Salary"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonSalaries.TDSonSalary_add_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Do you want to add more breakup values ?"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.TDSonSalaries.TDSonSalary_add_another",
+      "cls": "addDetailsButton",
+      "role": null,
+      "expanded": null,
+      "text": "Add Another"
+    },
+    {
+      "tag": "mat-expansion-panel-header",
+      "id": "mat-expansion-panel-header-50",
+      "cls": "mat-expansion-panel-header mat-focus-indicator mat-expanded",
+      "role": "button",
+      "expanded": "true",
+      "text": "keyboard_arrow_down Sch TDS2(i) - Details of Tax Deducted at Source on Income Other than Salary [As per Form 16 A issued"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Sch TDS2(i) - Details of Tax Deducted at Source on Income Other than Salary"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls_add_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Do you want to add more breakup values ?"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls_add_another",
+      "cls": "addDetailsButton",
+      "role": null,
+      "expanded": null,
+      "text": "Add Another"
+    },
+    {
+      "tag": "mat-expansion-panel-header",
+      "id": "mat-expansion-panel-header-51",
+      "cls": "mat-expansion-panel-header mat-focus-indicator mat-expanded",
+      "role": "button",
+      "expanded": "true",
+      "text": "keyboard_arrow_down Sch TDS 2(ii) - Details of Tax Deducted at Source [As per Form 16C / 16D furnished by Payer(s)]"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Sch TDS 2(ii) - Details of Tax Deducted at Source"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details_add_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Do you want to add more breakup values ?"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details_add_another",
+      "cls": "addDetailsButton",
+      "role": null,
+      "expanded": null,
+      "text": "Add Another"
+    },
+    {
+      "tag": "mat-expansion-panel-header",
+      "id": "mat-expansion-panel-header-52",
+      "cls": "mat-expansion-panel-header mat-focus-indicator mat-expanded",
+      "role": "button",
+      "expanded": "true",
+      "text": "keyboard_arrow_down Sch TCS Details of Tax Collected at Source [As per Form 27D issued by the Collector(s)]"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTCS.TCS_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Sch TCS Details of Tax Collected at Source"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTCS.TCS_add_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Do you want to add more breakup values ?"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.ScheduleTCS.TCS_add_another",
+      "cls": "addDetailsButton",
+      "role": null,
+      "expanded": null,
+      "text": "Add Another"
+    },
+    {
+      "tag": "mat-expansion-panel-header",
+      "id": "mat-expansion-panel-header-53",
+      "cls": "mat-expansion-panel-header mat-focus-indicator mat-expanded",
+      "role": "button",
+      "expanded": "true",
+      "text": "keyboard_arrow_down Advance Tax and Self Assessment Tax Payments"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleIT.TaxPayment_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Advance Tax and Self Assessment Tax Payments"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleIT.TaxPayment_add_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Do you want to add more breakup values ?"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.ScheduleIT.TaxPayment_add_another",
+      "cls": "addDetailsButton",
+      "role": null,
+      "expanded": null,
+      "text": "Add Another"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TotalTaxesPaid_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Total Taxes Paid"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid_back",
+      "cls": "largeButton secondaryButton iconBefore previousIcon",
+      "role": null,
+      "expanded": null,
+      "text": "Back To Summary"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid_save",
+      "cls": "largeButton primaryButton",
+      "role": null,
+      "expanded": null,
+      "text": "Confirm"
+    }
+  ]
+}
+
+==================== FILE: fo-itr4-ay2026__Tax_Paid_ScheduleIT_TaxPayment_0__20261222221103.json ====================
+{
+  "capturedAt": "2026-12-22T22:11:03.150Z",
+  "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr4-ay2026/tax_paid/tax_paid-scheduleit-taxpayment/Tax_Paid.ScheduleIT.TaxPayment.0",
+  "hash": "#/foreturns-ay26/fo-itr4-ay2026/tax_paid/tax_paid-scheduleit-taxpayment/Tax_Paid.ScheduleIT.TaxPayment.0",
+  "title": "Annual Information Statement (AIS)",
+  "scheduleCards": [],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "image",
+      "id": null,
+      "name": null,
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "langMatSelect",
+      "name": null,
+      "fcn": null,
+      "value": "English",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "English selected under language"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "data",
+      "name": "data",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signature",
+      "name": "signature",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signAnnualInfoStatement",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyAnnualInfoStatement",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataAnnualInfoStatement",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signECampaignNew",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyECampaignNew",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataECampaignNew",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signReportingPortal",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyReportingPortal",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataReportingPortal",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Tax_Paid.ScheduleIT.TaxPayment.0.BSRCode",
+      "name": "Tax_Paid.ScheduleIT.TaxPayment.0.BSRCode",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "BSR Code (Col 1) *"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Tax_Paid.ScheduleIT.TaxPayment.0.DateDep_input",
+      "name": null,
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Date of Deposit (Col 2) *"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "Tax_Paid.ScheduleIT.TaxPayment.0.DateDep",
+      "name": "Tax_Paid.ScheduleIT.TaxPayment.0.DateDep",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Tax_Paid.ScheduleIT.TaxPayment.0.SrlNoOfChaln",
+      "name": "Tax_Paid.ScheduleIT.TaxPayment.0.SrlNoOfChaln",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Challan No (Col 3) *"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.ScheduleIT.TaxPayment.0.Amt",
+      "name": "Tax_Paid.ScheduleIT.TaxPayment.0.Amt",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Tax paid (Col 4) *"
+    }
+  ],
+  "actions": [
+    {
+      "tag": "a",
+      "id": "skipToMainContent",
+      "cls": "skip-to-content-link",
+      "role": null,
+      "expanded": null,
+      "text": "Skip to main content"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "callUsBtn marTop1 paddButCallUs",
+      "role": null,
+      "expanded": "false",
+      "text": "call Call Us expand_more"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "mat-mdc-menu-trigger profileMenubtn mdc-icon-button mat-mdc-icon-button mat-unth",
+      "role": null,
+      "expanded": "false",
+      "text": "MUTHUKUMARAN JA... expand_more Individual"
+    },
+    {
+      "tag": "a",
+      "id": "Dashboard",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": "e-File",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more e-File"
+    },
+    {
+      "tag": "a",
+      "id": "Authorised Partners",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Authorised Partners"
+    },
+    {
+      "tag": "a",
+      "id": "Services",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Services"
+    },
+    {
+      "tag": "a",
+      "id": "AIS",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "AIS"
+    },
+    {
+      "tag": "a",
+      "id": "Pending Actions",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Pending Actions"
+    },
+    {
+      "tag": "a",
+      "id": "Grievances",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Grievances"
+    },
+    {
+      "tag": "a",
+      "id": "Help",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Help"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "e-file"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "Income Tax Return"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Return Summary"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Tax Paid"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": null,
+      "expanded": null,
+      "text": "Advance Tax and Self Assessment Tax Payments"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleIT.TaxPayment.0.BSRCode_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "BSR Code (Col 1) *"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleIT.TaxPayment.0.DateDep_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Date of Deposit (Col 2) *"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleIT.TaxPayment.0.SrlNoOfChaln_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Challan No (Col 3) *"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleIT.TaxPayment.0.Amt_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Tax paid (Col 4) *"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.ScheduleIT.TaxPayment.0_back",
+      "cls": "largeButton secondaryButton iconBefore previousIcon",
+      "role": null,
+      "expanded": null,
+      "text": "Back"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.ScheduleIT.TaxPayment.0_save",
+      "cls": "largeButton primaryButton",
+      "role": null,
+      "expanded": null,
+      "text": "Save"
+    }
+  ]
+}
+
+==================== FILE: fo-itr4-ay2026__Tax_Paid_ScheduleTCS_TCS_0__20261222221054.json ====================
+{
+  "capturedAt": "2026-12-22T22:10:54.341Z",
+  "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr4-ay2026/tax_paid/tax_paid-scheduletcs-tcs/Tax_Paid.ScheduleTCS.TCS.0",
+  "hash": "#/foreturns-ay26/fo-itr4-ay2026/tax_paid/tax_paid-scheduletcs-tcs/Tax_Paid.ScheduleTCS.TCS.0",
+  "title": "Annual Information Statement (AIS)",
+  "scheduleCards": [],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "image",
+      "id": null,
+      "name": null,
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "langMatSelect",
+      "name": null,
+      "fcn": null,
+      "value": "English",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "English selected under language"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "data",
+      "name": "data",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signature",
+      "name": "signature",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signAnnualInfoStatement",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyAnnualInfoStatement",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataAnnualInfoStatement",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signECampaignNew",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyECampaignNew",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataECampaignNew",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signReportingPortal",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyReportingPortal",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataReportingPortal",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Tax_Paid.ScheduleTCS.TCS.0.EmployerOrDeductorOrCollectDetl.TAN",
+      "name": "Tax_Paid.ScheduleTCS.TCS.0.EmployerOrDeductorOrCollectDetl.TAN",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Tax Collection Account Number of the Collector (Col 1) *"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Tax_Paid.ScheduleTCS.TCS.0.EmployerOrDeductorOrCollectDetl.EmployerOrDeductorOrCollecterName",
+      "name": "Tax_Paid.ScheduleTCS.TCS.0.EmployerOrDeductorOrCollectDetl.EmployerOrDeductorOrCollecterName",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Name of Collector (Col 2) *"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.ScheduleTCS.TCS.0.Amtfrom26AS",
+      "name": "Tax_Paid.ScheduleTCS.TCS.0.Amtfrom26AS",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Details of amount paid as mentioned in Form 26AS (Col 3) *"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.ScheduleTCS.TCS.0.TotalTCS",
+      "name": "Tax_Paid.ScheduleTCS.TCS.0.TotalTCS",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Tax Collected (Col 4) *"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.ScheduleTCS.TCS.0.AmtTCSClaimedThisYear",
+      "name": "Tax_Paid.ScheduleTCS.TCS.0.AmtTCSClaimedThisYear",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Amount out of Col (4) being claimed (Col(5)) *"
+    }
+  ],
+  "actions": [
+    {
+      "tag": "a",
+      "id": "skipToMainContent",
+      "cls": "skip-to-content-link",
+      "role": null,
+      "expanded": null,
+      "text": "Skip to main content"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "callUsBtn marTop1 paddButCallUs",
+      "role": null,
+      "expanded": "false",
+      "text": "call Call Us expand_more"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "mat-mdc-menu-trigger profileMenubtn mdc-icon-button mat-mdc-icon-button mat-unth",
+      "role": null,
+      "expanded": "false",
+      "text": "MUTHUKUMARAN JA... expand_more Individual"
+    },
+    {
+      "tag": "a",
+      "id": "Dashboard",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": "e-File",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more e-File"
+    },
+    {
+      "tag": "a",
+      "id": "Authorised Partners",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Authorised Partners"
+    },
+    {
+      "tag": "a",
+      "id": "Services",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Services"
+    },
+    {
+      "tag": "a",
+      "id": "AIS",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "AIS"
+    },
+    {
+      "tag": "a",
+      "id": "Pending Actions",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Pending Actions"
+    },
+    {
+      "tag": "a",
+      "id": "Grievances",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Grievances"
+    },
+    {
+      "tag": "a",
+      "id": "Help",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Help"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "e-file"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "Income Tax Return"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Return Summary"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Tax Paid"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": null,
+      "expanded": null,
+      "text": "Sch TCS Details of Tax Collected at Source"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTCS.TCS.0.EmployerOrDeductorOrCollectDetl.TAN_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Tax Collection Account Number of the Collector (Col 1) *"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTCS.TCS.0.EmployerOrDeductorOrCollectDetl.EmployerOrDeductorOrCollecterName_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Name of Collector (Col 2) *"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTCS.TCS.0.Amtfrom26AS_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Details of amount paid as mentioned in Form 26AS (Col 3) *"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTCS.TCS.0.TotalTCS_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Tax Collected (Col 4) *"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTCS.TCS.0.AmtTCSClaimedThisYear_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Amount out of Col (4) being claimed (Col(5)) *"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.ScheduleTCS.TCS.0_back",
+      "cls": "largeButton secondaryButton iconBefore previousIcon",
+      "role": null,
+      "expanded": null,
+      "text": "Back"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.ScheduleTCS.TCS.0_save",
+      "cls": "largeButton primaryButton",
+      "role": null,
+      "expanded": null,
+      "text": "Save"
+    }
+  ]
+}
+
+==================== FILE: fo-itr4-ay2026__Tax_Paid_ScheduleTDS3Dtls_TDS3Details_0__20261222221045.json ====================
+{
+  "capturedAt": "2026-12-22T22:10:45.646Z",
+  "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr4-ay2026/tax_paid/tax_paid-scheduletds3dtls-tds3details/Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0",
+  "hash": "#/foreturns-ay26/fo-itr4-ay2026/tax_paid/tax_paid-scheduletds3dtls-tds3details/Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0",
+  "title": "Annual Information Statement (AIS)",
+  "scheduleCards": [],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "image",
+      "id": null,
+      "name": null,
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "langMatSelect",
+      "name": null,
+      "fcn": null,
+      "value": "English",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "English selected under language"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "data",
+      "name": "data",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signature",
+      "name": "signature",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signAnnualInfoStatement",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyAnnualInfoStatement",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataAnnualInfoStatement",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signECampaignNew",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyECampaignNew",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataECampaignNew",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signReportingPortal",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyReportingPortal",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataReportingPortal",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.PANofTenant",
+      "name": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.PANofTenant",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "PAN of the Tenant / Deductor (Col 2) *"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.AadhaarofTenant",
+      "name": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.AadhaarofTenant",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Aadhaar No of the tenant / Deductor"
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.TDSSection_select",
+      "name": null,
+      "fcn": null,
+      "value": "Select",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "select 2a. Section under which TDS deducted"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.TDSSection",
+      "name": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.TDSSection",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp9.DeductedYr_select",
+      "name": null,
+      "fcn": null,
+      "value": "Select",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "select Fin. Year in which deducted (Col 3)"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp9.DeductedYr",
+      "name": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp9.DeductedYr",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp9.BroughtFwdTDSAmt",
+      "name": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp9.BroughtFwdTDSAmt",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "TDS b/f (Col 4)"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp10.TDSDeducted",
+      "name": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp10.TDSDeducted",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "TDS Deducted (Col 5)"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp11.TDSClaimed",
+      "name": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp11.TDSClaimed",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "TDS Claimed (Col 6) *"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp12.GrossAmount",
+      "name": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp12.GrossAmount",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Gross Amount (Col 7)"
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp12.HeadOfIncome_select",
+      "name": null,
+      "fcn": null,
+      "value": "Select",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "select Head of Income (Col 8)"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp12.HeadOfIncome",
+      "name": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp12.HeadOfIncome",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.TDSCreditCarriedFwd",
+      "name": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.TDSCreditCarriedFwd",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": true,
+      "label": "TDS credit being carried forward (Col 9)"
+    }
+  ],
+  "actions": [
+    {
+      "tag": "a",
+      "id": "skipToMainContent",
+      "cls": "skip-to-content-link",
+      "role": null,
+      "expanded": null,
+      "text": "Skip to main content"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "callUsBtn marTop1 paddButCallUs",
+      "role": null,
+      "expanded": "false",
+      "text": "call Call Us expand_more"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "mat-mdc-menu-trigger profileMenubtn mdc-icon-button mat-mdc-icon-button mat-unth",
+      "role": null,
+      "expanded": "false",
+      "text": "MUTHUKUMARAN JA... expand_more Individual"
+    },
+    {
+      "tag": "a",
+      "id": "Dashboard",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": "e-File",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more e-File"
+    },
+    {
+      "tag": "a",
+      "id": "Authorised Partners",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Authorised Partners"
+    },
+    {
+      "tag": "a",
+      "id": "Services",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Services"
+    },
+    {
+      "tag": "a",
+      "id": "AIS",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "AIS"
+    },
+    {
+      "tag": "a",
+      "id": "Pending Actions",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Pending Actions"
+    },
+    {
+      "tag": "a",
+      "id": "Grievances",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Grievances"
+    },
+    {
+      "tag": "a",
+      "id": "Help",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Help"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "e-file"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "Income Tax Return"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Return Summary"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Tax Paid"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": null,
+      "expanded": null,
+      "text": "Sch TDS 2(ii) - Details of Tax Deducted at Source"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.PANofTenant_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "PAN of the Tenant / Deductor (Col 2) *"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.AadhaarofTenant_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Aadhaar No of the tenant / Deductor"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.TDSSection_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "2a. Section under which TDS deducted *"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp9.DeductedYr_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Fin. Year in which deducted (Col 3)"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp9.BroughtFwdTDSAmt_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "TDS b/f (Col 4)"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp10.TDSDeducted_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "TDS Deducted (Col 5)"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp11.TDSClaimed_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "TDS Claimed (Col 6) *"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp12.GrossAmount_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Gross Amount (Col 7)"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.Grp12.HeadOfIncome_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Head of Income (Col 8)"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0.TDSCreditCarriedFwd_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "TDS credit being carried forward (Col 9)"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0_back",
+      "cls": "largeButton secondaryButton iconBefore previousIcon",
+      "role": null,
+      "expanded": null,
+      "text": "Back"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.ScheduleTDS3Dtls.TDS3Details.0_save",
+      "cls": "largeButton primaryButton",
+      "role": null,
+      "expanded": null,
+      "text": "Save"
+    }
+  ]
+}
+
+==================== FILE: fo-itr4-ay2026__Tax_Paid_TDSonOthThanSals_TDSonOthThanSalDtls_0__20261222221036.json ====================
+{
+  "capturedAt": "2026-12-22T22:10:36.823Z",
+  "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr4-ay2026/tax_paid/tax_paid-tdsonoththansals-tdsonoththansaldtls/Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0",
+  "hash": "#/foreturns-ay26/fo-itr4-ay2026/tax_paid/tax_paid-tdsonoththansals-tdsonoththansaldtls/Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0",
+  "title": "Annual Information Statement (AIS)",
+  "scheduleCards": [],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "image",
+      "id": null,
+      "name": null,
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "langMatSelect",
+      "name": null,
+      "fcn": null,
+      "value": "English",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "English selected under language"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "data",
+      "name": "data",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signature",
+      "name": "signature",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signAnnualInfoStatement",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyAnnualInfoStatement",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataAnnualInfoStatement",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signECampaignNew",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyECampaignNew",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataECampaignNew",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signReportingPortal",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyReportingPortal",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataReportingPortal",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.TANOfDeductor",
+      "name": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.TANOfDeductor",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Tax Deduction Account Number (TAN) of the Deductor (Col 2) *"
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.TDSSection_select",
+      "name": null,
+      "fcn": null,
+      "value": "Select",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "select 2a. Section under which TDS deducted"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.TDSSection",
+      "name": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.TDSSection",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp5.DeductedYr_select",
+      "name": null,
+      "fcn": null,
+      "value": "Select",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "select Fin. Year in which TDS is deducted (Col 3)"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp5.DeductedYr",
+      "name": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp5.DeductedYr",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp5.BroughtFwdTDSAmt",
+      "name": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp5.BroughtFwdTDSAmt",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "TDS b/f (Col 4)"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp6.TDSDeducted",
+      "name": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp6.TDSDeducted",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "TDS Deducted (Col 5)"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp7.TDSClaimed",
+      "name": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp7.TDSClaimed",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "TDS Claimed (Col 6) *"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp8.GrossAmount",
+      "name": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp8.GrossAmount",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Gross Amount (Col 7)"
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp8.HeadOfIncome_select",
+      "name": null,
+      "fcn": null,
+      "value": "Select",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "select Head of Income (Col 8)"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp8.HeadOfIncome",
+      "name": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp8.HeadOfIncome",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.TDSCreditCarriedFwd",
+      "name": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.TDSCreditCarriedFwd",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": true,
+      "label": "TDS credit being carried forward (Col 9)"
+    }
+  ],
+  "actions": [
+    {
+      "tag": "a",
+      "id": "skipToMainContent",
+      "cls": "skip-to-content-link",
+      "role": null,
+      "expanded": null,
+      "text": "Skip to main content"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "callUsBtn marTop1 paddButCallUs",
+      "role": null,
+      "expanded": "false",
+      "text": "call Call Us expand_more"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "mat-mdc-menu-trigger profileMenubtn mdc-icon-button mat-mdc-icon-button mat-unth",
+      "role": null,
+      "expanded": "false",
+      "text": "MUTHUKUMARAN JA... expand_more Individual"
+    },
+    {
+      "tag": "a",
+      "id": "Dashboard",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": "e-File",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more e-File"
+    },
+    {
+      "tag": "a",
+      "id": "Authorised Partners",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Authorised Partners"
+    },
+    {
+      "tag": "a",
+      "id": "Services",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Services"
+    },
+    {
+      "tag": "a",
+      "id": "AIS",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "AIS"
+    },
+    {
+      "tag": "a",
+      "id": "Pending Actions",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Pending Actions"
+    },
+    {
+      "tag": "a",
+      "id": "Grievances",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Grievances"
+    },
+    {
+      "tag": "a",
+      "id": "Help",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Help"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "e-file"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "Income Tax Return"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Return Summary"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Tax Paid"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": null,
+      "expanded": null,
+      "text": "Sch TDS2(i) - Details of Tax Deducted at Source on Income Other than Salary"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.TANOfDeductor_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Tax Deduction Account Number (TAN) of the Deductor (Col 2) *"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.TDSSection_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "2a. Section under which TDS deducted *"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp5.DeductedYr_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Fin. Year in which TDS is deducted (Col 3)"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp5.BroughtFwdTDSAmt_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "TDS b/f (Col 4)"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp6.TDSDeducted_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "TDS Deducted (Col 5)"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp7.TDSClaimed_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "TDS Claimed (Col 6) *"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp8.GrossAmount_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Gross Amount (Col 7)"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.Grp8.HeadOfIncome_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Head of Income (Col 8)"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0.TDSCreditCarriedFwd_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "TDS credit being carried forward (Col 9)"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0_back",
+      "cls": "largeButton secondaryButton iconBefore previousIcon",
+      "role": null,
+      "expanded": null,
+      "text": "Back"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.0_save",
+      "cls": "largeButton primaryButton",
+      "role": null,
+      "expanded": null,
+      "text": "Save"
+    }
+  ]
+}
+
+==================== FILE: fo-itr4-ay2026__Tax_Paid_TDSonSalaries_TDSonSalary_0__20261222221016.json ====================
+{
+  "capturedAt": "2026-12-22T22:10:16.789Z",
+  "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr4-ay2026/tax_paid/tax_paid-tdsonsalaries-tdsonsalary/Tax_Paid.TDSonSalaries.TDSonSalary.0",
+  "hash": "#/foreturns-ay26/fo-itr4-ay2026/tax_paid/tax_paid-tdsonsalaries-tdsonsalary/Tax_Paid.TDSonSalaries.TDSonSalary.0",
+  "title": "Annual Information Statement (AIS)",
+  "scheduleCards": [],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "image",
+      "id": null,
+      "name": null,
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "langMatSelect",
+      "name": null,
+      "fcn": null,
+      "value": "English",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "English selected under language"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "data",
+      "name": "data",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signature",
+      "name": "signature",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signAnnualInfoStatement",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyAnnualInfoStatement",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataAnnualInfoStatement",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signECampaignNew",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyECampaignNew",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataECampaignNew",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signReportingPortal",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyReportingPortal",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataReportingPortal",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Tax_Paid.TDSonSalaries.TDSonSalary.0.EmployerOrDeductorOrCollectDetl.TAN",
+      "name": "Tax_Paid.TDSonSalaries.TDSonSalary.0.EmployerOrDeductorOrCollectDetl.TAN",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Tax Deduction Account Number (TAN) (Col 1)"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "id": "Tax_Paid.TDSonSalaries.TDSonSalary.0.EmployerOrDeductorOrCollectDetl.EmployerOrDeductorOrCollecterName",
+      "name": "Tax_Paid.TDSonSalaries.TDSonSalary.0.EmployerOrDeductorOrCollectDetl.EmployerOrDeductorOrCollecterName",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Name of the Employer (Col 2)"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.TDSonSalaries.TDSonSalary.0.IncChrgSal",
+      "name": "Tax_Paid.TDSonSalaries.TDSonSalary.0.IncChrgSal",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Income under Salary (Col 3) *"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Tax_Paid.TDSonSalaries.TDSonSalary.0.TotalTDSSal",
+      "name": "Tax_Paid.TDSonSalaries.TDSonSalary.0.TotalTDSSal",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Tax deducted (Col 4) *"
+    }
+  ],
+  "actions": [
+    {
+      "tag": "a",
+      "id": "skipToMainContent",
+      "cls": "skip-to-content-link",
+      "role": null,
+      "expanded": null,
+      "text": "Skip to main content"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "callUsBtn marTop1 paddButCallUs",
+      "role": null,
+      "expanded": "false",
+      "text": "call Call Us expand_more"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "mat-mdc-menu-trigger profileMenubtn mdc-icon-button mat-mdc-icon-button mat-unth",
+      "role": null,
+      "expanded": "false",
+      "text": "MUTHUKUMARAN JA... expand_more Individual"
+    },
+    {
+      "tag": "a",
+      "id": "Dashboard",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": "e-File",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more e-File"
+    },
+    {
+      "tag": "a",
+      "id": "Authorised Partners",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Authorised Partners"
+    },
+    {
+      "tag": "a",
+      "id": "Services",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Services"
+    },
+    {
+      "tag": "a",
+      "id": "AIS",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "AIS"
+    },
+    {
+      "tag": "a",
+      "id": "Pending Actions",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Pending Actions"
+    },
+    {
+      "tag": "a",
+      "id": "Grievances",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Grievances"
+    },
+    {
+      "tag": "a",
+      "id": "Help",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Help"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "e-file"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "Income Tax Return"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Return Summary"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Tax Paid"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": null,
+      "expanded": null,
+      "text": "Sch TDS1 - Details of Tax Deducted at Source from Salary"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonSalaries.TDSonSalary.0.EmployerOrDeductorOrCollectDetl.TAN_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Tax Deduction Account Number (TAN) (Col 1)"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonSalaries.TDSonSalary.0.EmployerOrDeductorOrCollectDetl.EmployerOrDeductorOrCollecterName_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Name of the Employer (Col 2)"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonSalaries.TDSonSalary.0.IncChrgSal_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Income under Salary (Col 3) *"
+    },
+    {
+      "tag": "label",
+      "id": "Tax_Paid.TDSonSalaries.TDSonSalary.0.TotalTDSSal_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Tax deducted (Col 4) *"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.TDSonSalaries.TDSonSalary.0_back",
+      "cls": "largeButton secondaryButton iconBefore previousIcon",
+      "role": null,
+      "expanded": null,
+      "text": "Back"
+    },
+    {
+      "tag": "button",
+      "id": "Tax_Paid.TDSonSalaries.TDSonSalary.0_save",
+      "cls": "largeButton primaryButton",
+      "role": null,
+      "expanded": null,
+      "text": "Save"
+    }
+  ]
+}
+
+==================== FILE: fo-itr4-ay2026__total_deductions__20261222220647.json ====================
+{
+  "capturedAt": "2026-12-22T22:06:47.954Z",
+  "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr4-ay2026/total_deductions",
+  "hash": "#/foreturns-ay26/fo-itr4-ay2026/total_deductions",
+  "title": "Annual Information Statement (AIS)",
+  "scheduleCards": [],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "image",
+      "id": null,
+      "name": null,
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "langMatSelect",
+      "name": null,
+      "fcn": null,
+      "value": "English",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "English selected under language"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "data",
+      "name": "data",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signature",
+      "name": "signature",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signAnnualInfoStatement",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyAnnualInfoStatement",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataAnnualInfoStatement",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signECampaignNew",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyECampaignNew",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataECampaignNew",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signReportingPortal",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyReportingPortal",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataReportingPortal",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    }
+  ],
+  "actions": [
+    {
+      "tag": "a",
+      "id": "skipToMainContent",
+      "cls": "skip-to-content-link",
+      "role": null,
+      "expanded": null,
+      "text": "Skip to main content"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "callUsBtn marTop1 paddButCallUs",
+      "role": null,
+      "expanded": "false",
+      "text": "call Call Us expand_more"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "mat-mdc-menu-trigger profileMenubtn mdc-icon-button mat-mdc-icon-button mat-unth",
+      "role": null,
+      "expanded": "false",
+      "text": "MUTHUKUMARAN JA... expand_more Individual"
+    },
+    {
+      "tag": "a",
+      "id": "Dashboard",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": "e-File",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more e-File"
+    },
+    {
+      "tag": "a",
+      "id": "Authorised Partners",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Authorised Partners"
+    },
+    {
+      "tag": "a",
+      "id": "Services",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Services"
+    },
+    {
+      "tag": "a",
+      "id": "AIS",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "AIS"
+    },
+    {
+      "tag": "a",
+      "id": "Pending Actions",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Pending Actions"
+    },
+    {
+      "tag": "a",
+      "id": "Grievances",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Grievances"
+    },
+    {
+      "tag": "a",
+      "id": "Help",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Help"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "e-file"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "Income Tax Return"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Return Summary"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": null,
+      "expanded": null,
+      "text": "Total Deductions"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "hyperLink button-ap-none",
+      "role": null,
+      "expanded": null,
+      "text": "Expand All"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "hyperLink button-ap-none",
+      "role": null,
+      "expanded": null,
+      "text": "Collapse All"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCD2_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "C5. 80CCD(2) - Contribution to pension scheme of Central Government by employer"
+    },
+    {
+      "tag": "button",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCD2_edit",
+      "cls": "editButton iconEdit",
+      "role": null,
+      "expanded": null,
+      "text": "Edit"
+    },
+    {
+      "tag": "button",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCD2_delete",
+      "cls": "deleteButton",
+      "role": null,
+      "expanded": null,
+      "text": "Delete"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Amount Of Investment"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCD2.SysSection80CCDEmployer_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Amount eligible for deduction under section 80CCD(2)"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCH_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "C18a. 80CCH - Contribution to Agnipath Scheme"
+    },
+    {
+      "tag": "button",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCH_edit",
+      "cls": "editButton iconEdit",
+      "role": null,
+      "expanded": null,
+      "text": "Edit"
+    },
+    {
+      "tag": "button",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCH_delete",
+      "cls": "deleteButton",
+      "role": null,
+      "expanded": null,
+      "text": "Delete"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCH.UsrSection80CCH_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Amount Of Contribution"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCH.SysSection80CCH_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Amount eligible for deduction under section 80CCH"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Deductions.ScheduleVIA.AnyOthDeduct_Dummy1_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "C18b. Any other deduction"
+    },
+    {
+      "tag": "button",
+      "id": "Total_Deductions.ScheduleVIA.AnyOthDeduct_Dummy1_edit",
+      "cls": "editButton iconEdit",
+      "role": null,
+      "expanded": null,
+      "text": "Edit"
+    },
+    {
+      "tag": "button",
+      "id": "Total_Deductions.ScheduleVIA.AnyOthDeduct_Dummy1_delete",
+      "cls": "deleteButton",
+      "role": null,
+      "expanded": null,
+      "text": "Delete"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Deductions.ScheduleVIA.AnyOthDeduct_Dummy1.UsrSection_Dummy1_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Amount of Investment"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Deductions.ScheduleVIA.AnyOthDeduct_Dummy1.SysSection_Dummy1_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Amount eligible for Any other deduction"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Deductions.TotChapVIADeduct_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "C19. Total Deductions (Add items C1 to C18b)"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Deductions.TotChapVIADeduct.UsrDeductUndChapVIA.TotalChapVIADeductions_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Amount of Deductions claimed"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Deductions.TotChapVIADeduct.DeductUndChapVIA.TotalChapVIADeductions_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Amount of Eligible Deductions"
+    },
+    {
+      "tag": "button",
+      "id": "Total_Deductions_back",
+      "cls": "largeButton secondaryButton iconBefore previousIcon",
+      "role": null,
+      "expanded": null,
+      "text": "Back To Summary"
+    },
+    {
+      "tag": "button",
+      "id": "Total_Deductions_save",
+      "cls": "largeButton primaryButton",
+      "role": null,
+      "expanded": null,
+      "text": "Confirm"
+    }
+  ]
+}
+
+==================== FILE: fo-itr4-ay2026__total_deductions-schedulevia-sec80ccd2__20261222220657.json ====================
+{
+  "capturedAt": "2026-12-22T22:06:57.106Z",
+  "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr4-ay2026/total_deductions/total_deductions-schedulevia-sec80ccd2",
+  "hash": "#/foreturns-ay26/fo-itr4-ay2026/total_deductions/total_deductions-schedulevia-sec80ccd2",
+  "title": "Annual Information Statement (AIS)",
+  "scheduleCards": [],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "image",
+      "id": null,
+      "name": null,
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "langMatSelect",
+      "name": null,
+      "fcn": null,
+      "value": "English",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "English selected under language"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "data",
+      "name": "data",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signature",
+      "name": "signature",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signAnnualInfoStatement",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyAnnualInfoStatement",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataAnnualInfoStatement",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signECampaignNew",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyECampaignNew",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataECampaignNew",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signReportingPortal",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyReportingPortal",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataReportingPortal",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer",
+      "name": "Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "Amount Of Investment *"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCD2.SysSection80CCDEmployer",
+      "name": "Total_Deductions.ScheduleVIA.Sec80CCD2.SysSection80CCDEmployer",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": true,
+      "label": "Amount eligible for deduction under section 80CCD(2)"
+    }
+  ],
+  "actions": [
+    {
+      "tag": "a",
+      "id": "skipToMainContent",
+      "cls": "skip-to-content-link",
+      "role": null,
+      "expanded": null,
+      "text": "Skip to main content"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "callUsBtn marTop1 paddButCallUs",
+      "role": null,
+      "expanded": "false",
+      "text": "call Call Us expand_more"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "mat-mdc-menu-trigger profileMenubtn mdc-icon-button mat-mdc-icon-button mat-unth",
+      "role": null,
+      "expanded": "false",
+      "text": "MUTHUKUMARAN JA... expand_more Individual"
+    },
+    {
+      "tag": "a",
+      "id": "Dashboard",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": "e-File",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more e-File"
+    },
+    {
+      "tag": "a",
+      "id": "Authorised Partners",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Authorised Partners"
+    },
+    {
+      "tag": "a",
+      "id": "Services",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Services"
+    },
+    {
+      "tag": "a",
+      "id": "AIS",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "AIS"
+    },
+    {
+      "tag": "a",
+      "id": "Pending Actions",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Pending Actions"
+    },
+    {
+      "tag": "a",
+      "id": "Grievances",
+      "cls": "mat-mdc-menu-trigger dropdown-content menuText cursorLink forMediumAndAboveDevic",
+      "role": "menuitem",
+      "expanded": "false",
+      "text": "expand_more Grievances"
+    },
+    {
+      "tag": "a",
+      "id": "Help",
+      "cls": "dropdown-content menuText cursorLink forMediumAndAboveDevices mdc-button mat-mdc",
+      "role": "link",
+      "expanded": null,
+      "text": "Help"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "e-file"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "Income Tax Return"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Return Summary"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Total Deductions"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": null,
+      "expanded": null,
+      "text": "C5. 80CCD(2) - Contribution to pension scheme of Central Government by employer"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Amount Of Investment *"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCD2.SysSection80CCDEmployer_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Amount eligible for deduction under section 80CCD(2)"
+    },
+    {
+      "tag": "button",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCD2_back",
+      "cls": "largeButton secondaryButton iconBefore previousIcon",
+      "role": null,
+      "expanded": null,
+      "text": "Back"
+    },
+    {
+      "tag": "button",
+      "id": "Total_Deductions.ScheduleVIA.Sec80CCD2_save",
+      "cls": "largeButton primaryButton",
+      "role": null,
+      "expanded": null,
+      "text": "Save"
+    }
+  ]
+}
+
+==================== FILE: fo-itr4-ay2026__total_tax_liability__20261222221120.json ====================
+{
+  "capturedAt": "2026-12-22T22:11:20.375Z",
+  "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr4-ay2026/total_tax_liability",
+  "hash": "#/foreturns-ay26/fo-itr4-ay2026/total_tax_liability",
+  "title": "Annual Information Statement (AIS)",
+  "scheduleCards": [],
+  "inputs": [
+    {
+      "tag": "input",
+      "type": "image",
+      "id": null,
+      "name": null,
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "mat-select",
+      "type": "combobox",
+      "id": "langMatSelect",
+      "name": null,
+      "fcn": null,
+      "value": "English",
+      "checked": null,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "English selected under language"
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "data",
+      "name": "data",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signature",
+      "name": "signature",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signAnnualInfoStatement",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyAnnualInfoStatement",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataAnnualInfoStatement",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signECampaignNew",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyECampaignNew",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataECampaignNew",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "signReportingPortal",
+      "name": "param1",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptkeyReportingPortal",
+      "name": "param2",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "hidden",
+      "id": "encryptDataReportingPortal",
+      "name": "param3",
+      "fcn": null,
+      "value": "",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.Tax_Pay_Tot_Inc.TotalTaxPayable",
+      "name": "Total_Tax_Liability.Computatin_of_Tax.Tax_Pay_Tot_Inc.TotalTaxPayable",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": true,
+      "label": "D1. Tax payable on total income (C20)"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.Section89",
+      "name": "Total_Tax_Liability.Computatin_of_Tax.Section89",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": false,
+      "readonly": false,
+      "visible": true,
+      "label": "D6. Relief u/s 89 (Please ensure to submit Form 10E to claim this relief) *"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.IntrstPayUs234A",
+      "name": "Total_Tax_Liability.Computatin_of_Tax.IntrstPayUs234A",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": true,
+      "label": "D8.Total Interest u/s 234A"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.IntrstPayUs234B",
+      "name": "Total_Tax_Liability.Computatin_of_Tax.IntrstPayUs234B",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": true,
+      "label": "D9.Total Interest u/s 234B"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.IntrstPayUs234C",
+      "name": "Total_Tax_Liability.Computatin_of_Tax.IntrstPayUs234C",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": true,
+      "label": "D10. Total Interest u/s 234C"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.LateFilingFee234F",
+      "name": "Total_Tax_Liability.Computatin_of_Tax.LateFilingFee234F",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": true,
+      "label": "D11. Fees u/s 234F"
+    },
+    {
+      "tag": "input",
+      "type": "number",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.FeeFurnish234I",
+      "name": "Total_Tax_Liability.Computatin_of_Tax.FeeFurnish234I",
+      "fcn": null,
+      "value": "0",
+      "checked": false,
+      "disabled": true,
+      "readonly": false,
+      "visible": true,
+      "label": "D11a. Fee for furnishing revised return of income (section 234-I)"
+    }
+  ],
+  "actions": [
+    {
+      "tag": "a",
+      "id": "skipToMainContent",
+      "cls": "skip-to-content-link",
+      "role": null,
+      "expanded": null,
+      "text": "Skip to main content"
+    },
+    {
+      "tag": "button",
+      "id": "hamburgerOpen",
+      "cls": "leftSideMenu focusBox menuToggleBtn",
+      "role": "button",
+      "expanded": "false",
+      "text": "menu"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "callUsBtn marTop1 paddButCallUs",
+      "role": null,
+      "expanded": "false",
+      "text": "call Call Us expand_more"
+    },
+    {
+      "tag": "button",
+      "id": null,
+      "cls": "mat-mdc-menu-trigger profileMenubtn mdc-icon-button mat-mdc-icon-button mat-unth",
+      "role": null,
+      "expanded": "false",
+      "text": "MUTHUKUMARAN JA... expand_more Individual"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Dashboard"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "e-file"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": "link",
+      "expanded": null,
+      "text": "Income Tax Return"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink",
+      "role": null,
+      "expanded": null,
+      "text": "Return Summary"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "hyperLink disabled",
+      "role": null,
+      "expanded": null,
+      "text": "Total Tax Liability"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computation_of_Income_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Computation of Income"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computation_of_Income.GrossTotIncome_Dummy1_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Gross Total Income"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computation_of_Income.SysTotalChapVIADeductions_Dummy1_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Total Deductions"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computation_of_Income.TotalIncome_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "C20. Taxable Total Income (B5 -C19) Note: The Total Income Field includes LTCG u/s 112A . However, no tax would be payab"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computatin_of_Tax_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Computation of Tax"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.Tax_Pay_Tot_Inc.TotalTaxPayable_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "D1. Tax payable on total income (C20)"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.Rebate87A_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "D2. Rebate u/s 87A (after Marginal Rebate, if any)"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.TaxPayableOnRebate_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "D3. Tax Payable after Rebate (D1-D2)"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.EducationCess_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "D4. Health and Education Cess @ 4% on (D3)"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.GrossTaxLiability_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "D5. Total Tax & Cess (D3+D4)"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.Section89_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "D6. Relief u/s 89 (Please ensure to submit Form 10E to claim this relief) *"
+    },
+    {
+      "tag": "a",
+      "id": null,
+      "cls": "schedule-routing-link",
+      "role": null,
+      "expanded": null,
+      "text": "Fill Form 10E to Claim Relief"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.NetTaxLiability_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "D7. Balance Tax After Relief (D5-D6)"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.IntrstPayUs234A_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "D8.Total Interest u/s 234A"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.IntrstPayUs234B_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "D9.Total Interest u/s 234B"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.IntrstPayUs234C_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "D10. Total Interest u/s 234C"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.LateFilingFee234F_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "D11. Fees u/s 234F"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Computatin_of_Tax.FeeFurnish234I_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "D11a. Fee for furnishing revised return of income (section 234-I)"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Total_Int_fee_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Total Interest and Fee Payable"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Total_Int_fee.IntrstPayUs234A_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Total Interest u/s 234A"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Total_Int_fee.IntrstPayUs234B_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Total Interest u/s 234B"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Total_Int_fee.IntrstPayUs234C_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Total Interest u/s 234C"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Total_Int_fee.LateFilingFee234F_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Fees u/s 234F"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Total_Int_fee.TotalIntrstPay_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Total Interest and Fee"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Total_Int_fee.FeeFurnish234I_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Fee for furnishing revised return of income (section 234-I)"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Total_Tax_Fee_Intrst_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "D12. Total Tax, Fee and Interest (D7+ D8 + D9 + D10 + D11 +D11a)"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Total_Tax_Fee_Intrst.NetTaxLiability_Dummy1_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Balance Tax After Relief"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Total_Tax_Fee_Intrst.TotalIntrstPay_Dummy1_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Total Interest and Fee Payable"
+    },
+    {
+      "tag": "label",
+      "id": "Total_Tax_Liability.Total_Tax_Fee_Intrst.TotTaxPlusIntrstPay_lbl",
+      "cls": "",
+      "role": null,
+      "expanded": null,
+      "text": "Total Tax, Fee and Interest"
+    },
+    {
+      "tag": "button",
+      "id": "Total_Tax_Liability_back",
+      "cls": "largeButton secondaryButton iconBefore previousIcon",
+      "role": null,
+      "expanded": null,
+      "text": "Back To Summary"
+    },
+    {
+      "tag": "button",
+      "id": "Total_Tax_Liability_save",
+      "cls": "largeButton primaryButton",
+      "role": null,
+      "expanded": null,
+      "text": "Confirm"
+    }
+  ]
+}

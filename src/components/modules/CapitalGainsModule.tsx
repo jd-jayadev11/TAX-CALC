@@ -152,6 +152,22 @@ export function CapitalGainsModule({
               value={capitalGains.fmv31Jan2018 ?? 0}
               onChange={(v) => onUpdate({ fmv31Jan2018: v })}
             />
+            <RupeeInput
+              id="cg-112a-tot-sale"
+              label="Total Sale Consideration (ITR-1 / ITR-4)"
+              sectionTag="LTCG112A"
+              hint="For exempt LTCG u/s 112A (gain ≤ ₹1.25L)"
+              value={capitalGains.ltcg112ATotalSaleConsideration ?? 0}
+              onChange={(v) => onUpdate({ ltcg112ATotalSaleConsideration: v })}
+            />
+            <RupeeInput
+              id="cg-112a-tot-cost"
+              label="Total Cost of Acquisition (ITR-1 / ITR-4)"
+              sectionTag="LTCG112A"
+              hint="For exempt LTCG u/s 112A (gain ≤ ₹1.25L)"
+              value={capitalGains.ltcg112ATotalCostOfAcquisition ?? 0}
+              onChange={(v) => onUpdate({ ltcg112ATotalCostOfAcquisition: v })}
+            />
           </div>
         </div>
       </section>

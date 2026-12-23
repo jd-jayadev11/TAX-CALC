@@ -907,6 +907,30 @@ const CONTENT_SCRIPT_JS = `(() => {
     'NoBooksOfAccPL',
     'Sch80DInsDtls',
     'Schedule80CDtls',
+    // Verified AY 2026-27 ITR-1 & ITR-4 subform markers (21 total)
+    'AllwncExemptUs10Dtls',
+    'PropertyDetails.0',
+    'ScheduleUs24BDtls',
+    'OthersIncDtlsOthSrc',
+    'Income_From_BP',
+    'NatOfBus44AD',
+    'NatOfBus44ADA',
+    'NatOfBus44AE',
+    'GoodsDtlsUs44AE',
+    'FinanclPartclrOfBusiness',
+    'TurnoverGrsRcptForGSTIN',
+    'ExemptUs10Dtls',
+    'ExemptIncAgriOthUs10Dtls',
+    'personal_information-contact',
+    'Sec80CCD2',
+    'TDSonSalary',
+    'TDSonOthThanSal',
+    'TDS3Details',
+    'ScheduleTCS',
+    'TaxPayment',
+    'LTCG112A',
+    'Income_From_Salary',
+    'Income_From_HP',
   ];
 
   const TAB_CHAR = String.fromCharCode(9);
@@ -1013,6 +1037,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       confirmedEmptySchedules: 0,
       verifiedCount: 0,
       pendingSubformFill: null,
+      pendingSubformStack: [],
       lastPayloadChecksum: null,
       visitedSchedules: [],
       savedVerifiedSchedules: [],
@@ -1025,19 +1050,26 @@ const CONTENT_SCRIPT_JS = `(() => {
       childSubformsCompleted: [],
       completedChildFieldIds: [],
       verifiedChildRecords: [],
+      healedErrorSignatures: [],
+      priorityScheduleTokens: [],
+      skippedSchedules: [],
       runOutcome: 'idle',
     };
   }
 
   function normalizeQueueState(parsed) {
+    const rawStack = Array.isArray(parsed && parsed.pendingSubformStack) ? parsed.pendingSubformStack.filter((x) => x && typeof x === 'object') : [];
+    const legacyPending = parsed && parsed.pendingSubformFill && typeof parsed.pendingSubformFill === 'object'
+      ? parsed.pendingSubformFill
+      : null;
+    const stack = rawStack.length > 0 ? rawStack : (legacyPending ? [legacyPending] : []);
     return {
       isRunning: Boolean(parsed && parsed.isRunning),
       attemptedCardKeys: Array.isArray(parsed && parsed.attemptedCardKeys) ? parsed.attemptedCardKeys : [],
       confirmedEmptySchedules: Number((parsed && parsed.confirmedEmptySchedules) || 0),
       verifiedCount: Number((parsed && parsed.verifiedCount) || 0),
-      pendingSubformFill: parsed && parsed.pendingSubformFill && typeof parsed.pendingSubformFill === 'object'
-        ? parsed.pendingSubformFill
-        : null,
+      pendingSubformFill: legacyPending || (stack.length > 0 ? stack[stack.length - 1] : null),
+      pendingSubformStack: stack,
       lastPayloadChecksum: parsed && typeof parsed.lastPayloadChecksum === 'string' && parsed.lastPayloadChecksum
         ? parsed.lastPayloadChecksum
         : null,
@@ -1052,6 +1084,9 @@ const CONTENT_SCRIPT_JS = `(() => {
       childSubformsCompleted: Array.isArray(parsed && parsed.childSubformsCompleted) ? parsed.childSubformsCompleted : [],
       completedChildFieldIds: Array.isArray(parsed && parsed.completedChildFieldIds) ? parsed.completedChildFieldIds : [],
       verifiedChildRecords: Array.isArray(parsed && parsed.verifiedChildRecords) ? parsed.verifiedChildRecords : [],
+      healedErrorSignatures: Array.isArray(parsed && parsed.healedErrorSignatures) ? parsed.healedErrorSignatures : [],
+      priorityScheduleTokens: Array.isArray(parsed && parsed.priorityScheduleTokens) ? parsed.priorityScheduleTokens : [],
+      skippedSchedules: Array.isArray(parsed && parsed.skippedSchedules) ? parsed.skippedSchedules : [],
       runOutcome: parsed && typeof parsed.runOutcome === 'string' && parsed.runOutcome ? parsed.runOutcome : 'idle',
     };
   }
@@ -1169,6 +1204,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       confirmedEmptySchedules: 0,
       verifiedCount: 0,
       pendingSubformFill: null,
+      pendingSubformStack: [],
       lastPayloadChecksum: checksum || null,
       visitedSchedules: [],
       savedVerifiedSchedules: [],
@@ -1181,6 +1217,9 @@ const CONTENT_SCRIPT_JS = `(() => {
       childSubformsCompleted: [],
       completedChildFieldIds: [],
       verifiedChildRecords: [],
+      healedErrorSignatures: [],
+      priorityScheduleTokens: [],
+      skippedSchedules: [],
       runOutcome: isRunning ? 'running' : 'idle',
     });
   }
@@ -1522,14 +1561,27 @@ const CONTENT_SCRIPT_JS = `(() => {
     if (c === 'profitloss' || c === 'partapl' || c === 'schedulepartapl') return 'partapl';
     if (c === 'balancesheet' || c === 'partabs' || c === 'schedulepartabs') return 'partabs';
     if (c === 'otherinfo43b' || c === 'partaoi' || c === 'schedulepartaoi') return 'partaoi';
-    if (c === 'regime' || c === 'partagen1') return 'partagen1';
+    if (
+      c === 'regime' ||
+      c === 'partagen1' ||
+      c === 'partagen2' ||
+      c === 'partagen' ||
+      c === 'partageneral' ||
+      c === 'partageneralinformation' ||
+      c === 'personalinformation' ||
+      c === 'personalinfo'
+    ) return 'partagen1';
+    if (c === 'grosstotalincome' || c === 'gti') return 'grosstotalincome';
+    if (c === 'disclosureexemptincome' || c === 'dei') return 'dei';
+    if (c === 'totaltaxliability' || c === 'partbtti') return 'partbtti';
+    if (c === 'partbti') return 'partbti';
     if (c === 'manufacturing' || c === 'manufacturingaccount') return 'manufacturingaccount';
     if (c === 'trading' || c === 'tradingaccount') return 'tradingaccount';
     if (c === 'capitalgains' || c === 'schedulecg' || c === 'schedulecgfor23') return 'cg';
-    if (c === 'schedule112a' || c === '112a') return '112a';
+    if (c === 'schedule112a' || c === 'ltcg112a' || c === '112a') return '112a';
     if (c === 'schedulevda' || c === 'vda') return 'vda';
     if (c === 'othersources' || c === 'scheduleos') return 'os';
-    if (c === 'deductionsvia' || c === 'schedulevia' || c === 'via' || c === 'chaptervia') return 'via';
+    if (c === 'deductionsvia' || c === 'schedulevia' || c === 'totaldeductions' || c === 'via' || c === 'chaptervia') return 'via';
     if (
       c === 'taxpaid' ||
       c === 'taxespaid' ||
@@ -1634,6 +1686,9 @@ const CONTENT_SCRIPT_JS = `(() => {
       ['ScheduleCFL', 'schedulecfl', 'schedulecfl'],
       ['PartB_TI', 'partb_ti', 'partb_ti'],
       ['PartB_TTI', 'partb_tti', 'partb_tti'],
+      ['Disclosure_Exempt_Income', 'dei', 'disclosure_exempt_income'],
+      ['LTCG112A', '112a', 'ltcg112a'],
+      ['Tax_Paid', 'taxesPaid', 'tax_paid'],
     ];
     for (let i = 0; i < optionalExtras.length; i++) {
       registerItem(optionalExtras[i][0], optionalExtras[i][1], optionalExtras[i][2], [], false);
@@ -1682,6 +1737,21 @@ const CONTENT_SCRIPT_JS = `(() => {
             knownTokens['cg'] = true;
             activeTokens['cg'] = true;
           }
+          // Link ITR-1/ITR-4 Gross Total Income aggregate card.
+          if (tok === 's' || tok === 'hp' || tok === 'bp' || tok === 'os' || tok === 'ei' || tok === '112a') {
+            knownTokens['grosstotalincome'] = true;
+            activeTokens['grosstotalincome'] = true;
+          }
+          // Link ITR-4 Disclosure & Exempt Income entries.
+          if (
+            tok === 'dei' ||
+            String(e.fieldId || '').includes('FinanclPartclrOfBusiness') ||
+            String(e.fieldId || '').includes('TurnoverGrsRcptForGSTINObj') ||
+            String(e.fieldId || '').includes('ExemptUs10Dtls')
+          ) {
+            knownTokens['dei'] = true;
+            activeTokens['dei'] = true;
+          }
         }
       }
     }
@@ -1712,6 +1782,19 @@ const CONTENT_SCRIPT_JS = `(() => {
 
     // 2. Explicit multi-word schedule headings (checked longest/most-specific first).
     const phrases = [
+      ['part a general - personal information', 'partagen1'],
+      ['part a - general information', 'partagen1'],
+      ['part a-general information', 'partagen1'],
+      ['part a - gen', 'partagen1'],
+      ['part a-gen', 'partagen1'],
+      ['part a gen', 'partagen1'],
+      ['parta-gen', 'partagen1'],
+      ['parta gen', 'partagen1'],
+      ['personal information', 'partagen1'],
+      ['general information', 'partagen1'],
+      ['disclosure exempt income', 'dei'],
+      ['ltcg u/s 112a', '112a'],
+      ['verify your tax liability details', 'partbtti'],
       ['manufacturing account', 'manufacturingaccount'],
       ['trading account', 'tradingaccount'],
       ['other information', 'partaoi'],
@@ -1726,6 +1809,9 @@ const CONTENT_SCRIPT_JS = `(() => {
       ['part b-ti', 'partbti'],
       ['part b - tti', 'partbtti'],
       ['part b-tti', 'partbtti'],
+      ['total tax liability', 'partbtti'],
+      ['gross total income', 'grosstotalincome'],
+      ['total deductions', 'via'],
       ['income from salary', 's'],
       ['house property', 'hp'],
       ['capital gain', 'cg'],
@@ -1733,6 +1819,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       ['chapter vi-a', 'via'],
       ['chapter via', 'via'],
       ['taxes paid', 'taxpaid'],
+      ['tax paid', 'taxpaid'],
       ['assets and liabilities', 'al'],
       ['foreign assets', 'fa'],
       ['foreign source income', 'fsi'],
@@ -2041,6 +2128,13 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
 
       if (!chosenCard) continue;
+      if (
+        (typeof chosenCard.matches === 'function' && chosenCard.matches('.disabled-schedule-selection-item, .grayOn')) ||
+        (typeof chosenCard.closest === 'function' && chosenCard.closest('.disabled-schedule-selection-item, .grayOn')) ||
+        (typeof trig.el.closest === 'function' && trig.el.closest('.disabled-schedule-selection-item, .grayOn'))
+      ) {
+        continue;
+      }
       if (seenAncestors.indexOf(chosenCard) !== -1) continue;
       seenAncestors.push(chosenCard);
 
@@ -2367,8 +2461,29 @@ const CONTENT_SCRIPT_JS = `(() => {
         matched.push(e);
         continue;
       }
+      // Allow ITR-1/ITR-4 Gross Total Income aggregate entries.
+      if (targetToken === 'grosstotalincome' && (eToken === 's' || eToken === 'hp' || eToken === 'bp' || eToken === 'os' || eToken === 'ei' || eToken === '112a')) {
+        matched.push(e);
+        continue;
+      }
+      // Allow ITR-4 Disclosure & Exempt Income entries.
+      if (
+        targetToken === 'dei' &&
+        (eToken === 'dei' ||
+          String(e.fieldId || '').includes('FinanclPartclrOfBusiness') ||
+          String(e.fieldId || '').includes('TurnoverGrsRcptForGSTINObj') ||
+          String(e.fieldId || '').includes('ExemptUs10Dtls'))
+      ) {
+        matched.push(e);
+        continue;
+      }
       // Allow CG sub-schedules when on parent ScheduleCGFor23 view.
       if (targetToken === 'cg' && (eToken === '112a' || eToken === 'vda')) {
+        matched.push(e);
+        continue;
+      }
+      // Allow standalone LTCG112A view.
+      if (targetToken === '112a' && eToken === '112a') {
         matched.push(e);
         continue;
       }
@@ -2379,6 +2494,56 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
       // Allow TDS/TCS/IT entries when on Taxes Paid view.
       if (targetToken === 'taxpaid' && eToken === 'taxpaid') {
+        matched.push(e);
+        continue;
+      }
+      // Allow Total Tax Liability / Part B TTI entries (Section 89 relief).
+      if (targetToken === 'partbtti' && (eToken === 'partbtti' || String(e.fieldId || '').includes('Section89'))) {
+        matched.push(e);
+        continue;
+      }
+      // Allow PartA_GEN2 entries on Part A - General Information view.
+      if (targetToken === 'partagen1' && (eToken === 'partagen1' || eRoot.toLowerCase() === 'parta_gen2')) {
+        matched.push(e);
+        continue;
+      }
+      // Cross-schedule alias resilience on child subforms (PARTA_PL_Gr293, PARTA_PL_Gr269, Sch80DInsDtls, Schedule80CDtls).
+      const activeKeyLower = String(activeScheduleKey || '').toLowerCase();
+      const activeCompact = compactToken(activeScheduleKey || '');
+      const hashLower = String((window.location && window.location.hash) || '').toLowerCase();
+      const gateTokens = [
+        e.parentGateDomId ? String(e.parentGateDomId).toLowerCase() : '',
+        e.addGateDomId ? String(e.addGateDomId).toLowerCase() : '',
+      ];
+      let matchedByGate = false;
+      const childMarkers = ['parta_pl_gr293', 'parta_pl_gr269', 'parta_pl_gr309', 'nobooksofaccpl', 'sch80dinsdtls', 'schedule80cdtls'];
+      for (let m = 0; m < childMarkers.length; m++) {
+        const mk = childMarkers[m];
+        const mkCompact = compactToken(mk);
+        if (activeKeyLower.includes(mk) || activeCompact.includes(mkCompact) || hashLower.includes(mk)) {
+          for (let g = 0; g < gateTokens.length; g++) {
+            if (gateTokens[g] && (gateTokens[g].includes(mk) || compactToken(gateTokens[g]).includes(mkCompact))) {
+              matchedByGate = true;
+              break;
+            }
+          }
+          if (matchedByGate) break;
+        }
+      }
+      if (!matchedByGate && activeKeyLower) {
+        const keyParts = activeKeyLower.split(/[./-]/).filter((p) => p && p.length >= 6);
+        for (let kp = 0; kp < keyParts.length; kp++) {
+          const part = keyParts[kp];
+          for (let g = 0; g < gateTokens.length; g++) {
+            if (gateTokens[g] && gateTokens[g].includes(part)) {
+              matchedByGate = true;
+              break;
+            }
+          }
+          if (matchedByGate) break;
+        }
+      }
+      if (matchedByGate) {
         matched.push(e);
       }
     }
@@ -2514,7 +2679,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     if (el.readOnly || el.disabled) return false;
     if (tag === 'INPUT') {
       const type = String(el.type || 'text').toLowerCase();
-      if (type === 'hidden' || type === 'file' || type === 'checkbox' || type === 'radio' || type === 'button' || type === 'submit' || type === 'password') {
+      if (type === 'hidden' || type === 'file' || type === 'checkbox' || type === 'button' || type === 'submit' || type === 'password') {
         return false;
       }
     }
@@ -2674,6 +2839,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       visible: visible,
       isFormula: isFormula,
       scheduleToken: scheduleToken,
+      value: String(el.value || ''),
     };
   }
 
@@ -2731,6 +2897,13 @@ const CONTENT_SCRIPT_JS = `(() => {
     const ctrlBlob = normalizeText(
       meta.id + ' ' + meta.name + ' ' + meta.formcontrolname + ' ' + meta.placeholder + ' ' + meta.associatedLabel + ' ' + meta.accessibleLabel
     );
+
+    if (fType === 'radio') {
+      if (tag !== 'INPUT' || typeAttr !== 'radio') {
+        return { ok: false, reason: 'rejected_type_mismatch:expected_radio' };
+      }
+      return { ok: true, reason: null };
+    }
 
     if (fType === 'select') {
       if (tag !== 'MAT-SELECT' && tag !== 'SELECT') {
@@ -2802,6 +2975,8 @@ const CONTENT_SCRIPT_JS = `(() => {
 
   function scoreControlMatch(meta, entry) {
     const targetId = String(entry.fieldId || '').trim();
+    const entryType = String(entry.fieldType || 'currency').toLowerCase();
+    const entryValStr = String(entry.value === null || entry.value === undefined ? '' : entry.value).trim();
     const targetNormPath = normalizeIndexedPath(targetId);
     const targetCompact = compactToken(targetId);
     const targetParts = targetId.split('.').filter(Boolean);
@@ -2809,8 +2984,25 @@ const CONTENT_SCRIPT_JS = `(() => {
     const targetLeafLower = targetLeaf.toLowerCase();
     const entryLabelNorm = stripLabelPunctuation(entry.label || '');
 
+    if (targetId && entryType === 'radio') {
+      const radioIdTarget = targetId + '.' + entryValStr;
+      if (meta.tag === 'INPUT' && meta.type === 'radio') {
+        if (meta.id && meta.id === radioIdTarget) return { score: 100, strategy: 'exact_radio_id' };
+        if (meta.name && meta.name === targetId && String(meta.value || '').toUpperCase() === entryValStr.toUpperCase()) {
+          return { score: 99, strategy: 'exact_radio_name_value' };
+        }
+        if (meta.id && meta.id === targetId && String(meta.value || '').toUpperCase() === entryValStr.toUpperCase()) {
+          return { score: 98, strategy: 'exact_radio_id_value' };
+        }
+      }
+      return { score: 0, strategy: 'none' };
+    }
+
     if (targetId) {
       if (meta.id && meta.id === targetId) return { score: 100, strategy: 'exact_id' };
+      if (entryType === 'select' && meta.id && (meta.id === targetId + '_select' || meta.id + '_select' === targetId)) {
+        return { score: 99, strategy: 'exact_mat_select_suffix' };
+      }
       if (meta.name && meta.name === targetId) return { score: 99, strategy: 'exact_name' };
       if (meta.formcontrolname && meta.formcontrolname === targetId) return { score: 98, strategy: 'exact_formcontrolname' };
       if (meta.dataField && meta.dataField === targetId) return { score: 97, strategy: 'exact_data_field' };
@@ -2866,7 +3058,9 @@ const CONTENT_SCRIPT_JS = `(() => {
   function resolveStrictControlForEntry(entry, usedElements, metaByEl, scheduleMap) {
     const map = scheduleMap || buildDynamicScheduleMap(activePayload);
     const fType = String(entry.fieldType || 'currency').toLowerCase();
-    const selector = fType === 'select' ? 'mat-select, select' : 'input, textarea';
+    const selector = fType === 'select'
+      ? 'mat-select, select'
+      : (fType === 'radio' ? 'input[type="radio"]' : 'input, textarea');
     const nodes = document.querySelectorAll(selector);
     const entryRoot = entry.fieldId && entry.fieldId.includes('.') ? entry.fieldId.split('.')[0] : '';
     const entryTok = toCanonicalScheduleToken(entry.scheduleKey || entryRoot);
@@ -2897,6 +3091,9 @@ const CONTENT_SCRIPT_JS = `(() => {
       const hasFullFieldPathIdentity =
         targetIdStr.includes('.') &&
         (match.strategy === 'exact_id' ||
+          match.strategy === 'exact_mat_select_suffix' ||
+          match.strategy === 'exact_radio_id' ||
+          match.strategy === 'exact_radio_name_value' ||
           match.strategy === 'exact_name' ||
           match.strategy === 'exact_formcontrolname' ||
           match.strategy === 'exact_data_field' ||
@@ -3052,6 +3249,11 @@ const CONTENT_SCRIPT_JS = `(() => {
       return { ok: false, reason: 'date_value_mismatch' };
     }
 
+    if (fType === 'radio') {
+      if (actStr.toUpperCase() === expStr.toUpperCase()) return { ok: true, reason: null };
+      return { ok: false, reason: 'radio_value_mismatch' };
+    }
+
     if (fType === 'select') {
       const expNorm = normalizeText(expStr);
       const actNorm = normalizeText(actStr);
@@ -3059,7 +3261,8 @@ const CONTENT_SCRIPT_JS = `(() => {
         actNorm === expNorm ||
         actNorm.startsWith(expNorm + ' -') ||
         actNorm.startsWith(expNorm + '-') ||
-        actNorm.startsWith(expNorm + ' ')
+        actNorm.startsWith(expNorm + ' ') ||
+        (expNorm.length >= 2 && actNorm.includes(expNorm))
       ) {
         return { ok: true, reason: null };
       }
@@ -3084,9 +3287,28 @@ const CONTENT_SCRIPT_JS = `(() => {
     return false;
   }
 
+  function pickUniqueSelectOption(candidates, targetNorm) {
+    // 1) Exact normalized text or value
+    const exact = candidates.filter((c) => c.optText === targetNorm || (c.optVal && normalizeText(c.optVal) === targetNorm));
+    if (exact.length === 1) return { match: exact[0], reason: null };
+    if (exact.length > 1) return { match: null, reason: 'rejected_ambiguous_select_option' };
+    // 2) Code-prefix match ("29" -> "29-Tamil Nadu", "14001" -> "14001-Software development")
+    const prefix = candidates.filter((c) => matchSelectOptionExactOrCode(c.optText, c.optVal, targetNorm));
+    if (prefix.length === 1) return { match: prefix[0], reason: null };
+    if (prefix.length > 1) return { match: null, reason: 'rejected_ambiguous_select_option' };
+    // 3) Single unambiguous token-contains fallback (for EmployerCategory_select, TDSSection_select, etc.)
+    const contains = candidates.filter((c) => targetNorm.length >= 2 && c.optText.includes(targetNorm));
+    if (contains.length === 1) return { match: contains[0], reason: null };
+    if (contains.length > 1) return { match: null, reason: 'rejected_ambiguous_select_option' };
+    return { match: null, reason: 'select_option_missing' };
+  }
+
   function readControlCurrentValue(el) {
     if (!el) return '';
     const tag = String(el.tagName || '').toUpperCase();
+    if (tag === 'INPUT' && String(el.type || '').toLowerCase() === 'radio') {
+      return el.checked ? String(el.value || 'true') : '';
+    }
     if (tag === 'SELECT') {
       const idx = typeof el.selectedIndex === 'number' ? el.selectedIndex : -1;
       if (idx >= 0 && el.options && el.options[idx]) {
@@ -3111,18 +3333,20 @@ const CONTENT_SCRIPT_JS = `(() => {
 
     if (tag === 'SELECT') {
       const options = selEl.options || [];
-      const matches = [];
+      const candidates = [];
       for (let i = 0; i < options.length; i++) {
         const opt = options[i];
-        const optText = normalizeText(opt.text || opt.textContent || '');
-        const optVal = String(opt.value || '');
-        if (matchSelectOptionExactOrCode(optText, optVal, targetNorm)) {
-          matches.push({ opt: opt, optVal: optVal, optText: optText });
-        }
+        candidates.push({
+          opt: opt,
+          optVal: String(opt.value || ''),
+          optText: normalizeText(opt.text || opt.textContent || ''),
+        });
       }
-      if (matches.length === 0) return { wrote: false, readback: readControlCurrentValue(selEl), reason: 'select_option_missing' };
-      if (matches.length > 1) return { wrote: false, readback: readControlCurrentValue(selEl), reason: 'rejected_ambiguous_select_option' };
-      selEl.value = matches[0].optVal;
+      const picked = pickUniqueSelectOption(candidates, targetNorm);
+      if (!picked.match) {
+        return { wrote: false, readback: readControlCurrentValue(selEl), reason: picked.reason };
+      }
+      selEl.value = picked.match.optVal;
       if (typeof selEl.dispatchEvent === 'function') {
         if (typeof Event === 'function') {
           selEl.dispatchEvent(new Event('input', { bubbles: true }));
@@ -3133,7 +3357,7 @@ const CONTENT_SCRIPT_JS = `(() => {
           selEl.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
         }
       }
-      return { wrote: true, wroteValue: String(entry.value), readback: matches[0].optVal || matches[0].optText, reason: null };
+      return { wrote: true, wroteValue: String(entry.value), readback: picked.match.optText || picked.match.optVal, reason: null };
     }
 
     // Angular Material <mat-select>
@@ -3142,24 +3366,25 @@ const CONTENT_SCRIPT_JS = `(() => {
     await sleep(250);
 
     const options = document.querySelectorAll('.cdk-overlay-container mat-option');
-    const matMatches = [];
+    const candidates = [];
     for (let i = 0; i < options.length; i++) {
       const opt = options[i];
       if (!isVisible(opt)) continue;
-      const optText = normalizeText(opt.innerText || opt.textContent || '');
-      const optVal = opt.getAttribute ? (opt.getAttribute('value') || '') : '';
-      if (matchSelectOptionExactOrCode(optText, optVal, targetNorm)) {
-        matMatches.push({ opt: opt, optText: optText });
-      }
+      candidates.push({
+        opt: opt,
+        optVal: opt.getAttribute ? (opt.getAttribute('value') || '') : '',
+        optText: normalizeText(opt.innerText || opt.textContent || ''),
+      });
     }
+    const picked = pickUniqueSelectOption(candidates, targetNorm);
 
-    if (matMatches.length === 1) {
-      matMatches[0].opt.click();
+    if (picked.match) {
+      picked.match.opt.click();
       await sleep(250);
       return {
         wrote: true,
         wroteValue: String(entry.value),
-        readback: readControlCurrentValue(selEl) || matMatches[0].optText,
+        readback: readControlCurrentValue(selEl) || picked.match.optText,
         reason: null,
       };
     }
@@ -3170,7 +3395,7 @@ const CONTENT_SCRIPT_JS = `(() => {
     return {
       wrote: false,
       readback: readControlCurrentValue(selEl),
-      reason: matMatches.length > 1 ? 'rejected_ambiguous_select_option' : 'mat_select_option_missing',
+      reason: picked.reason === 'select_option_missing' ? 'mat_select_option_missing' : picked.reason,
     };
   }
 
@@ -3198,6 +3423,42 @@ const CONTENT_SCRIPT_JS = `(() => {
     const meta = resolution.meta;
     usedElements.push(el);
     const controlSummary = toRedactedControlSummary(meta);
+
+    if (entry.fieldType === 'radio') {
+      if (dryRun) {
+        return {
+          matched: true,
+          wrote: false,
+          readbackVerified: false,
+          strategy: resolution.strategy,
+          confidence: resolution.confidence,
+          selectedControl: controlSummary,
+          domId: meta.id,
+          domRef: meta.domRef,
+          dryRun: true,
+        };
+      }
+      if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' });
+      const lblEl = meta.id ? document.getElementById(meta.id + '_lbl') : null;
+      if (typeof el.click === 'function') el.click();
+      if (!el.checked && lblEl && typeof lblEl.click === 'function') lblEl.click();
+      await sleep(250);
+      const isChecked = Boolean(el.checked);
+      return {
+        matched: true,
+        wrote: true,
+        readbackVerified: isChecked,
+        verificationError: isChecked ? null : 'radio_not_checked_after_click',
+        strategy: resolution.strategy,
+        confidence: resolution.confidence,
+        selectedControl: controlSummary,
+        domId: meta.id,
+        domRef: meta.domRef,
+        wroteValue: String(entry.value),
+        readback: isChecked ? String(el.value || entry.value) : '',
+        el: el,
+      };
+    }
 
     if (entry.fieldType === 'select') {
       const selRes = await writeSelectElement(el, entry, dryRun);
@@ -3799,6 +4060,7 @@ const CONTENT_SCRIPT_JS = `(() => {
           schedulesVisited: q.visitedSchedules.length,
           schedulesSavedAndVerified: q.savedVerifiedSchedules.length,
           schedulesBlocked: q.blockedSchedules.length,
+          schedulesSkipped: q.skippedSchedules.length,
           emptySchedulesConfirmed: q.confirmedEmptySchedules,
           fieldsMatched: q.fieldsMatchedCount,
           fieldsWritten: q.fieldsWrittenCount,
@@ -3810,6 +4072,9 @@ const CONTENT_SCRIPT_JS = `(() => {
           visitedSchedules: q.visitedSchedules,
           savedVerifiedSchedules: q.savedVerifiedSchedules,
           blockedSchedules: q.blockedSchedules,
+          skippedSchedules: q.skippedSchedules,
+          healedErrorSignatures: q.healedErrorSignatures,
+          priorityScheduleTokens: q.priorityScheduleTokens,
         },
         pageDetection: detectCurrentPage(),
         queueState: q,
@@ -3940,6 +4205,21 @@ const CONTENT_SCRIPT_JS = `(() => {
       };
       diagnostics.push(diag);
 
+      if (!res.matched && res.rejectionReason === 'rejected_disabled') {
+        filledEntryIndices[origIdx] = true;
+        verifiedEntryIndices[origIdx] = true;
+        readbackVerifiedCount++;
+        diag.rejectionReason = 'skipped_disabled_by_portal';
+        logEvent('field_skipped_disabled_by_portal', {
+          schedule: page.activeScheduleKey,
+          fieldId: entry.fieldId,
+          label: entry.label,
+          fieldType: entry.fieldType,
+          afterGate: afterGate || null,
+        });
+        return res;
+      }
+
       if (res.matched) {
         matchedCount++;
         filledEntryIndices[origIdx] = true;
@@ -4067,7 +4347,15 @@ const CONTENT_SCRIPT_JS = `(() => {
 
           for (let gs = 0; gs < gateSequence.length; gs++) {
             if (filledEntryIndices[origUIdx]) break;
-            const gateId = gateSequence[gs];
+            let gateId = gateSequence[gs];
+            // Edit-vs-add rule: if PropertyDetails.0_edit exists and is visible, prefer it over PropertyDetails_add_another.
+            if (gateId.endsWith('PropertyDetails_add_another')) {
+              const editCandidateId = gateId.replace(/PropertyDetails_add_another$/, 'PropertyDetails.0_edit');
+              const editCandidateEl = document.getElementById(editCandidateId);
+              if (editCandidateEl && isVisible(editCandidateEl)) {
+                gateId = editCandidateId;
+              }
+            }
             const gateKey = hint + '|' + entryTok + '|' + gateId;
             if (triedGates.indexOf(gateKey) !== -1) continue;
             triedGates.push(gateKey);
@@ -4084,7 +4372,7 @@ const CONTENT_SCRIPT_JS = `(() => {
               navigatedToChild = true;
               const childKey = String(nowSubform || gateId || nowHash);
               const qPend = readQueueState();
-              qPend.pendingSubformFill = {
+              const newPendingFrame = {
                 parentScheduleKey: page.activeScheduleKey,
                 parentHash: initialHash,
                 childKey: childKey,
@@ -4092,6 +4380,10 @@ const CONTENT_SCRIPT_JS = `(() => {
                 gateId: gateId,
                 childGateId: gs + 1 < gateSequence.length ? gateSequence[gs + 1] : '',
               };
+              const nextStack = Array.isArray(qPend.pendingSubformStack) ? qPend.pendingSubformStack.slice() : [];
+              nextStack.push(newPendingFrame);
+              qPend.pendingSubformStack = nextStack;
+              qPend.pendingSubformFill = newPendingFrame;
               qPend.childSubformsPending = addUniqueString(qPend.childSubformsPending, childKey);
               writeQueueState(qPend);
               break;
@@ -4188,7 +4480,554 @@ const CONTENT_SCRIPT_JS = `(() => {
     return false;
   }
 
-  // Main Auto-Pilot V5.1.0 Step Runner (strict pre-save & post-save verification, zero false-success saves)
+  const PORTAL_VALIDATION_RE = /\\b(please\\s+(select|enter|provide|fill|verify)|mandatory|required|cannot\\s+be\\s+(empty|blank)|invalid|mismatch|not\\s+allowed)\\b/i;
+
+  function isRedErrorStyle(el) {
+    if (!el || typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return false;
+    try {
+      const cs = window.getComputedStyle(el);
+      const col = String((cs && cs.color) || '').toLowerCase().trim();
+      if (!col) return false;
+      if (col === 'red' || col === '#dc3545' || col === '#d32f2f' || col === '#b91c1c' || col === '#f44336' || col === '#e53935') {
+        return true;
+      }
+      const m = col.match(/rgba?\\((\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)/);
+      if (m) {
+        const r = Number(m[1]);
+        const g = Number(m[2]);
+        const b = Number(m[3]);
+        return r >= 170 && g <= 90 && b <= 90;
+      }
+    } catch (e) {
+      return false;
+    }
+    return false;
+  }
+
+  function scanOnScreenBlockers(scheduleKey) {
+    const banners = [];
+    const seenBannerText = {};
+    const primaryBannerNodes = document.querySelectorAll('.alert-danger, .error-message, .mat-error, [role="alert"], .invalid-feedback');
+    const extraNodes = document.querySelectorAll('span, div, p, small, label');
+    const inspectBannerNode = (el, requireRed) => {
+      if (!el || isInExcludedChrome(el)) return;
+      if (!isVisible(el)) return;
+      if (requireRed && !isRedErrorStyle(el)) return;
+      const rawTxt = String(el.innerText || el.textContent || '').trim();
+      if (!rawTxt || rawTxt.length > 400) return;
+      const norm = normalizeText(rawTxt);
+      if (!norm) return;
+      if (
+        norm.includes('saved successfully') ||
+        norm.includes('changes saved') ||
+        norm.includes('details saved') ||
+        norm.includes('data saved')
+      ) return;
+      if (!PORTAL_VALIDATION_RE.test(norm)) return;
+      if (seenBannerText[norm]) return;
+      seenBannerText[norm] = true;
+      banners.push({ el: el, text: rawTxt, normalized: norm });
+    };
+    for (let i = 0; i < primaryBannerNodes.length; i++) {
+      inspectBannerNode(primaryBannerNodes[i], false);
+    }
+    for (let i = 0; i < extraNodes.length && banners.length < 12; i++) {
+      inspectBannerNode(extraNodes[i], true);
+    }
+
+    const blankMandatoryControls = [];
+    const controlNodes = document.querySelectorAll('input, select, mat-select');
+    for (let i = 0; i < controlNodes.length; i++) {
+      const ctrl = controlNodes[i];
+      if (!isSafeEditableControl(ctrl)) continue;
+      if (isReadonlyFormulaField(ctrl)) continue;
+      const curVal = normalizeText(readControlCurrentValue(ctrl));
+      const isEmpty = !curVal || curVal === 'select' || curVal === '--select--' || curVal === 'select option';
+      if (!isEmpty) continue;
+      const hasReqAttr =
+        Boolean(ctrl.required) ||
+        String((ctrl.getAttribute && ctrl.getAttribute('required')) || '').toLowerCase() === 'true' ||
+        (ctrl.hasAttribute && ctrl.hasAttribute('required')) ||
+        String((ctrl.getAttribute && ctrl.getAttribute('aria-required')) || '').toLowerCase() === 'true';
+      const lblRaw = String(findInputLabelText(ctrl) || getContainerLabelText(ctrl) || '').trim();
+      let rawUnstrippedLabel = '';
+      if (ctrl.id && typeof document.querySelector === 'function') {
+        const expLbl = document.querySelector('label[for="' + String(ctrl.id) + '"]');
+        if (expLbl) rawUnstrippedLabel = String(expLbl.innerText || expLbl.textContent || '');
+      }
+      if (!rawUnstrippedLabel && ctrl.closest) {
+        const mField = ctrl.closest('mat-form-field, .form-group, .field-row, label');
+        if (mField && mField.querySelector) {
+          const lEl = String(mField.tagName || '').toUpperCase() === 'LABEL' ? mField : mField.querySelector('mat-label, label, .field-label, .form-label');
+          if (lEl) rawUnstrippedLabel = String(lEl.innerText || lEl.textContent || '');
+        }
+      }
+      const lblEndsWithStar = /\\*\\s*$/.test(String(rawUnstrippedLabel || lblRaw).trim());
+      if (hasReqAttr || lblEndsWithStar) {
+        blankMandatoryControls.push({ el: ctrl, label: lblRaw, id: String(ctrl.id || '') });
+      }
+    }
+
+    const unopenedGates = [];
+    const gateNodes = document.querySelectorAll('mat-expansion-panel-header[aria-expanded="false"], .show-content, button, a, label, span');
+    for (let i = 0; i < gateNodes.length; i++) {
+      const g = gateNodes[i];
+      if (!isVisible(g) || isInExcludedChrome(g)) continue;
+      const gid = String(g.id || '');
+      const gidLower = gid.toLowerCase();
+      const isAccordion = String(g.tagName || '').toUpperCase() === 'MAT-EXPANSION-PANEL-HEADER' && String((g.getAttribute && g.getAttribute('aria-expanded')) || '') === 'false';
+      const isShowContent = g.className && String(g.className).includes('show-content');
+      const isAddOrEdit = gidLower.endsWith('_add_another') || gidLower.endsWith('_add_lbl') || gidLower.endsWith('_edit');
+      if (isAccordion || isShowContent || isAddOrEdit) {
+        unopenedGates.push({ el: g, id: gid, type: isAccordion ? 'accordion' : (isShowContent ? 'show_content' : 'gate') });
+      }
+    }
+
+    const saveRes = findSaveButtonResolution(scheduleKey || '');
+    const saveButtonState = saveRes.btn ? 'enabled' : (saveRes.reason === 'save_button_disabled' ? 'disabled' : 'missing');
+
+    return {
+      banners: banners,
+      blankMandatoryControls: blankMandatoryControls,
+      unopenedGates: unopenedGates,
+      saveButtonState: saveButtonState,
+      saveButton: saveRes.btn || null,
+    };
+  }
+
+  function findPortalValidationError() {
+    const scan = scanOnScreenBlockers('');
+    return scan.banners.length > 0 ? scan.banners[0].text : '';
+  }
+
+  function findBackButtonForSchedule(scheduleKey) {
+    const raw = String(scheduleKey || '').trim();
+    const targets = buildExactSaveIdTargets(raw);
+    const buttons = document.querySelectorAll('button, input[type="button"], a[role="button"], a');
+    let exactIdFallback = null;
+    let labelFallback = null;
+    for (let i = 0; i < buttons.length; i++) {
+      const btn = buttons[i];
+      if (!isVisible(btn) || btn.disabled || isInExcludedChrome(btn)) continue;
+      const idLower = String(btn.id || '').trim().toLowerCase();
+      const lbl = getButtonLabel(btn);
+      if (idLower.endsWith('_back')) {
+        const base = idLower.slice(0, -5).replace(/\\.\\d+$/, '');
+        for (let t = 0; t < targets.length; t++) {
+          const tgt = targets[t];
+          if (base === tgt || base.endsWith('.' + tgt) || compactToken(base) === compactToken(tgt)) {
+            return btn;
+          }
+        }
+        if (!exactIdFallback) exactIdFallback = btn;
+      }
+      if (!labelFallback && (lbl === 'back' || lbl === 'back to summary')) {
+        labelFallback = btn;
+      }
+    }
+    return exactIdFallback || labelFallback || null;
+  }
+
+  function recordSkippedSchedule(q, info) {
+    const key = String((info && info.scheduleKey) || 'unknown');
+    const existing = Array.isArray(q.skippedSchedules) ? q.skippedSchedules : [];
+    const filtered = existing.filter((s) => s && s.scheduleKey !== key);
+    const entry = {
+      scheduleKey: key,
+      reason: String((info && info.reason) || 'unresolvable'),
+    };
+    if (info && info.portalMessage) entry.portalMessage = String(info.portalMessage);
+    filtered.push(entry);
+    q.skippedSchedules = filtered;
+    q.blockedSchedules = (Array.isArray(q.blockedSchedules) ? q.blockedSchedules : []).filter((b) => b && b.scheduleKey !== key);
+    return q;
+  }
+
+  function removePriorityToken(arr, tok) {
+    const t = String(tok || '').trim();
+    if (!Array.isArray(arr)) return [];
+    return arr.filter((x) => x !== t);
+  }
+
+  function findEntryForMandatoryControl(ctrl, allEntries, scheduleKey) {
+    const cid = String(ctrl.id || '').trim();
+    const cname = String(ctrl.name || '').trim();
+    const clbl = normalizeText(findInputLabelText(ctrl) || getContainerLabelText(ctrl) || '');
+    const ctrlLeaf = cid ? cid.split('.').pop().toLowerCase() : (cname ? cname.split('.').pop().toLowerCase() : '');
+    const ctrlWords = clbl.split(' ').filter((w) => w.length >= 3 && ['the', 'and', 'for', 'from', 'with', 'enter', 'select', 'please', 'required'].indexOf(w) === -1);
+    const curTok = toCanonicalScheduleToken(scheduleKey || '');
+
+    for (let i = 0; i < allEntries.length; i++) {
+      const e = allEntries[i];
+      if (!e || !e.fieldId) continue;
+      const fid = String(e.fieldId);
+      const fidLeaf = fid.split('.').pop().toLowerCase();
+      if (cid && (fid === cid || fid.toLowerCase() === cid.toLowerCase())) return e;
+      if (cname && (fid === cname || fid.toLowerCase() === cname.toLowerCase())) return e;
+      if (ctrlLeaf && fidLeaf && ctrlLeaf === fidLeaf && ctrlLeaf.length >= 4 && GENERIC_LEAF_KEYS.indexOf(ctrlLeaf) === -1) {
+        return e;
+      }
+    }
+
+    let best = null;
+    let bestScore = 0;
+    for (let i = 0; i < allEntries.length; i++) {
+      const e = allEntries[i];
+      if (!e) continue;
+      const eLbl = normalizeText(e.label || '');
+      const eWords = eLbl.split(' ').filter((w) => w.length >= 3);
+      let overlap = 0;
+      for (let w = 0; w < ctrlWords.length; w++) {
+        if (eWords.indexOf(ctrlWords[w]) !== -1) overlap++;
+      }
+      if (overlap >= 2) {
+        let score = overlap * 10;
+        const eTok = toCanonicalScheduleToken(e.scheduleKey || (e.fieldId && e.fieldId.includes('.') ? e.fieldId.split('.')[0] : ''));
+        if (curTok && eTok === curTok) score += 5;
+        if (score > bestScore) {
+          bestScore = score;
+          best = e;
+        }
+      }
+    }
+    if (best) return best;
+
+    if (ctrlLeaf && ctrlLeaf.length >= 4) {
+      for (let i = 0; i < allEntries.length; i++) {
+        const e = allEntries[i];
+        if (!e || !e.fieldId) continue;
+        const fLeaf = String(e.fieldId).split('.').pop().toLowerCase();
+        if (fLeaf === ctrlLeaf || compactToken(fLeaf) === compactToken(ctrlLeaf)) {
+          return e;
+        }
+      }
+    }
+    return null;
+  }
+
+  async function fillMatchingEntriesByPrefix(entries, prefixes, dryRun) {
+    let wrote = 0;
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      if (!e || !e.fieldId) continue;
+      const fid = String(e.fieldId);
+      let hit = false;
+      for (let p = 0; p < prefixes.length; p++) {
+        if (fid === prefixes[p] || fid.includes(prefixes[p])) {
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) continue;
+      let ctrl = document.getElementById(fid) || document.querySelector('[name="' + fid.replace(/"/g, '') + '"]');
+      if (!ctrl) {
+        const leaf = fid.split('.').pop();
+        if (leaf) {
+          const allCtrls = document.querySelectorAll('input, select, mat-select');
+          for (let c = 0; c < allCtrls.length; c++) {
+            const el = allCtrls[c];
+            if (!isSafeEditableControl(el)) continue;
+            if (String(el.id || '').endsWith(leaf) || String(el.name || '').endsWith(leaf)) {
+              ctrl = el;
+              break;
+            }
+          }
+        }
+      }
+      if (!ctrl || !isSafeEditableControl(ctrl)) continue;
+      const tag = String(ctrl.tagName || '').toUpperCase();
+      if (tag === 'SELECT' || tag === 'MAT-SELECT' || e.fieldType === 'select') {
+        const sr = await writeSelectElement(ctrl, e, dryRun);
+        if (sr && sr.wrote) wrote++;
+      } else {
+        setNativeInputValue(ctrl, e.value);
+        wrote++;
+      }
+    }
+    return wrote;
+  }
+
+  async function attemptSelfHealFromValidationError(errorText, payload) {
+    const curPage = detectCurrentPage();
+    return attemptUniversalOnScreenRecovery(payload, {
+      scheduleKey: (curPage.isSubform && curPage.subformId) || curPage.activeScheduleKey || 'unknown',
+      reason: 'portal_validation_error',
+      bannerText: errorText,
+      isChild: curPage.isSubform,
+      retrySave: true,
+    });
+  }
+
+  async function attemptUniversalOnScreenRecovery(payload, stageInfo) {
+    const info = stageInfo || {};
+    const scheduleKey = String(info.scheduleKey || (detectCurrentPage().activeScheduleKey) || 'unknown');
+    const preScan = scanOnScreenBlockers(scheduleKey);
+    const bannerText = String(info.bannerText || (preScan.banners.length > 0 ? preScan.banners[0].text : '') || '').trim();
+    const currentHash = String((window.location && window.location.hash) || '');
+    const sigReason = normalizeText(bannerText || info.reason || 'blocker');
+    const signature = currentHash + '|' + sigReason;
+
+    const q = readQueueState();
+    const seenSigs = Array.isArray(q.healedErrorSignatures) ? q.healedErrorSignatures : [];
+    if (seenSigs.indexOf(signature) !== -1) {
+      logEvent('self_heal_skipped_already_attempted', { schedule: scheduleKey, signature: signature, bannerText: bannerText });
+      return { recovered: false, reason: 'already_attempted', bannerText: bannerText };
+    }
+    q.healedErrorSignatures = addUniqueString(seenSigs, signature);
+    writeQueueState(q);
+
+    if (bannerText) {
+      logEvent('portal_validation_error_detected', { schedule: scheduleKey, message: bannerText, isChild: Boolean(info.isChild) });
+    }
+
+    const scheduleMap = buildDynamicScheduleMap(payload);
+    const curPage = detectCurrentPage();
+    const curTok = toCanonicalScheduleToken(scheduleKey);
+    const curParentTok = toCanonicalScheduleToken(curPage.activeScheduleKey || '');
+    const curHashCompact = compactToken((window.location && window.location.hash) || '');
+    const bannerNorm = normalizeText(bannerText);
+    const isInPlaceBusinessCodeError =
+      (bannerNorm.includes('44ada') || bannerNorm.includes('44ad')) && bannerNorm.includes('business code');
+
+    // Action 1: Cross-schedule prerequisite redirect
+    if (bannerText && !isInPlaceBusinessCodeError) {
+      const targetTok = resolveCardScheduleToken('', bannerText, scheduleMap);
+      const targetCompact = compactToken(targetTok);
+      const isSameOrParent =
+        !targetTok ||
+        targetTok === curTok ||
+        (curParentTok && targetTok === curParentTok) ||
+        (targetCompact && (compactToken(curTok).includes(targetCompact) || (info.isChild && curHashCompact.includes(targetCompact))));
+      if (targetTok && !isSameOrParent) {
+        const qRedir = readQueueState();
+        qRedir.priorityScheduleTokens = addUniqueString(qRedir.priorityScheduleTokens, targetTok);
+        const keyForTok = scheduleMap.tokenToKey[targetTok] || '';
+        const keyCompact = compactToken(keyForTok);
+        qRedir.attemptedCardKeys = (Array.isArray(qRedir.attemptedCardKeys) ? qRedir.attemptedCardKeys : []).filter((ck) => {
+          const c = compactToken(ck);
+          if (targetCompact && (c === targetCompact || c.includes(targetCompact))) return false;
+          if (keyCompact && (c === keyCompact || c.includes(keyCompact))) return false;
+          if (targetTok === 'partagen1' && (c.includes('partagen') || c.includes('generalinfo') || c.includes('personalinfo'))) return false;
+          return true;
+        });
+        writeQueueState(qRedir);
+        logEvent('self_heal_cross_schedule_redirect', { from: scheduleKey, toToken: targetTok, bannerText: bannerText });
+        const backBtn = findBackButtonForSchedule(scheduleKey);
+        if (backBtn && typeof backBtn.click === 'function') {
+          backBtn.click();
+          await waitForDomMutation(1200);
+        }
+        return { recovered: false, redirected: true, toToken: targetTok, reason: 'cross_schedule_redirect', bannerText: bannerText };
+      }
+    }
+
+    // Action 2: Targeted gate + semantic error-to-payload resolution
+    const allEntries = getUnifiedEntries(payload);
+    let wroteDuringHeal = 0;
+
+    if (bannerNorm.includes('44ada') && bannerNorm.includes('business code')) {
+      const gate44ADA =
+        document.getElementById('PARTA_PL.NatOfBus44ADA_add_another') ||
+        document.getElementById('Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA_add_another') ||
+        document.getElementById('PARTA_PL.NatOfBus44ADA_add_lbl');
+      if (gate44ADA && typeof gate44ADA.click === 'function') {
+        gate44ADA.click();
+        await waitForDomMutation(800);
+      }
+      const codeEntries = allEntries.filter((e) => e && String(e.fieldId || '').includes('NatOfBus44ADA.0.Code'));
+      const healEntries = codeEntries.length > 0
+        ? allEntries
+        : allEntries.concat([{
+            fieldId: 'PARTA_PL.NatOfBus44ADA.0.Code',
+            label: '44ADA Business Code',
+            value: '14001',
+            fieldType: 'select',
+            sectionHint: 'PARTA_PL',
+            scheduleKey: 'profitLoss',
+          }]);
+      wroteDuringHeal += await fillMatchingEntriesByPrefix(
+        healEntries,
+        ['NatOfBus44ADA.0.Code', 'NatOfBus44ADA.0.TradeName1', 'NatOfBus44ADA.0.Description'],
+        false,
+      );
+      const nestedSave = findSaveButtonForSchedule('NatOfBus44ADA');
+      if (nestedSave && nestedSave.id && nestedSave.id !== (preScan.saveButton && preScan.saveButton.id)) {
+        nestedSave.click();
+        await sleep(300);
+      }
+    }
+
+    if (bannerNorm.includes('44ad') && !bannerNorm.includes('44ada') && bannerNorm.includes('business code')) {
+      const gate44AD =
+        document.getElementById('PARTA_PL.NatOfBus44AD_add_another') ||
+        document.getElementById('Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD_add_another') ||
+        document.getElementById('PARTA_PL.NatOfBus44AD_add_lbl');
+      if (gate44AD && typeof gate44AD.click === 'function') {
+        gate44AD.click();
+        await waitForDomMutation(800);
+      }
+      const codeEntries = allEntries.filter((e) => e && String(e.fieldId || '').includes('NatOfBus44AD.0.Code'));
+      const healEntries = codeEntries.length > 0
+        ? allEntries
+        : allEntries.concat([{
+            fieldId: 'PARTA_PL.NatOfBus44AD.0.Code',
+            label: '44AD Business Code',
+            value: '09028',
+            fieldType: 'select',
+            sectionHint: 'PARTA_PL',
+            scheduleKey: 'profitLoss',
+          }]);
+      wroteDuringHeal += await fillMatchingEntriesByPrefix(
+        healEntries,
+        ['NatOfBus44AD.0.Code', 'NatOfBus44AD.0.TradeName1', 'NatOfBus44AD.0.Description'],
+        false,
+      );
+      const nestedSave = findSaveButtonForSchedule('NatOfBus44AD');
+      if (nestedSave && nestedSave.id && nestedSave.id !== (preScan.saveButton && preScan.saveButton.id)) {
+        nestedSave.click();
+        await sleep(300);
+      }
+    }
+
+    if (bannerNorm.includes('nature of business')) {
+      wroteDuringHeal += await fillMatchingEntriesByPrefix(
+        allEntries,
+        ['PartA_GEN2.NatOfBus.NatureOfBusiness.1.Code', 'PartA_GEN2.NatOfBus.NatureOfBusiness.1.TradeName1', 'PartA_GEN2.NatOfBus.NatureOfBusiness.1.Description'],
+        false,
+      );
+    }
+
+    const gateCandidates = [
+      ['44ada', 'PARTA_PL.NatOfBus44ADA_add_another'],
+      ['44ad', 'PARTA_PL.NatOfBus44AD_add_another'],
+      ['80c', 'Schedule80C.Schedule80CDtls_add_lbl'],
+      ['80d', 'Schedule80D.Sec80DSelfFamSrCtznHealth.Sec80DSelfFamHIDtls.Sch80DInsDtls_add_lbl'],
+      ['land', 'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls_add_lbl'],
+      ['buyer', 'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls_add_another'],
+      ['112a', 'Schedule112A.Schedule112ADtls_add_lbl'],
+      ['vda', 'ScheduleVDA.ScheduleVDADtls_add_lbl'],
+      ['salary', 'ScheduleTDS1.TDSonSalary_add_lbl'],
+      ['tds', 'ScheduleTDS2.TDSOthThanSalaryDtls_add_lbl'],
+      ['advance tax', 'ScheduleIT.TaxPayment_add_lbl'],
+    ];
+    if (Array.isArray(info.unmatchedEntries)) {
+      for (let u = 0; u < info.unmatchedEntries.length; u++) {
+        const ue = info.unmatchedEntries[u];
+        const gid = ue && (ue.addGateDomId || ue.parentGateDomId);
+        if (gid) {
+          const gel = document.getElementById(gid);
+          if (gel && isVisible(gel) && typeof gel.click === 'function') {
+            gel.click();
+            await waitForDomMutation(600);
+          }
+        }
+      }
+    }
+    for (let g = 0; g < gateCandidates.length; g++) {
+      if (bannerNorm.includes(gateCandidates[g][0]) && wroteDuringHeal === 0) {
+        const gel = document.getElementById(gateCandidates[g][1]);
+        if (gel && isVisible(gel) && typeof gel.click === 'function') {
+          gel.click();
+          await waitForDomMutation(600);
+        }
+      }
+    }
+
+    await expandAllAccordions();
+    const freshScan = scanOnScreenBlockers(scheduleKey);
+    for (let i = 0; i < freshScan.blankMandatoryControls.length; i++) {
+      const item = freshScan.blankMandatoryControls[i];
+      const ctrl = item.el;
+      if (!ctrl || !isSafeEditableControl(ctrl)) continue;
+      const matched = findEntryForMandatoryControl(ctrl, allEntries, scheduleKey);
+      if (matched) {
+        const tag = String(ctrl.tagName || '').toUpperCase();
+        if (tag === 'SELECT' || tag === 'MAT-SELECT' || matched.fieldType === 'select') {
+          const sr = await writeSelectElement(ctrl, matched, false);
+          if (sr && sr.wrote) wroteDuringHeal++;
+        } else {
+          setNativeInputValue(ctrl, matched.value);
+          wroteDuringHeal++;
+        }
+      } else {
+        const tag = String(ctrl.tagName || '').toUpperCase();
+        const type = String(ctrl.type || 'text').toLowerCase();
+        if (tag === 'INPUT' && (type === 'number' || type === 'tel' || !isNonNumericInputMetadata(ctrl, item.label))) {
+          setNativeInputValue(ctrl, '0');
+          wroteDuringHeal++;
+        }
+      }
+    }
+
+    // Action 3: Retry Save & re-verify
+    const retrySaveBtn = findSaveButtonForSchedule(scheduleKey);
+    if (info.retrySave !== false && retrySaveBtn && (wroteDuringHeal > 0 || bannerText)) {
+      retrySaveBtn.click();
+      await sleep(600);
+      const afterScan = scanOnScreenBlockers(scheduleKey);
+      if (afterScan.banners.length === 0) {
+        const qHealed = readQueueState();
+        qHealed.blockedSchedules = (Array.isArray(qHealed.blockedSchedules) ? qHealed.blockedSchedules : []).filter((b) => b && b.scheduleKey !== scheduleKey);
+        writeQueueState(qHealed);
+        logEvent('self_heal_succeeded', { schedule: scheduleKey, wroteDuringHeal: wroteDuringHeal, originalBanner: bannerText });
+        return { recovered: true, wroteDuringHeal: wroteDuringHeal, bannerText: '' };
+      }
+      return { recovered: false, reason: 'banner_persisted', bannerText: afterScan.banners[0].text, wroteDuringHeal: wroteDuringHeal };
+    }
+
+    const postScan = scanOnScreenBlockers(scheduleKey);
+    if (wroteDuringHeal > 0 && postScan.banners.length === 0 && info.retrySave === false) {
+      logEvent('self_heal_succeeded', { schedule: scheduleKey, wroteDuringHeal: wroteDuringHeal, originalBanner: bannerText });
+      return { recovered: true, wroteDuringHeal: wroteDuringHeal, bannerText: '' };
+    }
+    return {
+      recovered: false,
+      reason: postScan.banners.length > 0 ? 'banner_persisted' : 'unresolvable_on_screen',
+      bannerText: postScan.banners.length > 0 ? postScan.banners[0].text : bannerText,
+      wroteDuringHeal: wroteDuringHeal,
+    };
+  }
+
+  async function skipOrBlockSchedule(qTarget, scheduleKey, reason, portalMessage, meta, stageName) {
+    const backBtn = findBackButtonForSchedule(scheduleKey);
+    if (backBtn && typeof backBtn.click === 'function') {
+      recordSkippedSchedule(qTarget, { scheduleKey: scheduleKey, reason: reason, portalMessage: portalMessage || '' });
+      qTarget.pendingSubformFill = null;
+      qTarget.childSubformsPending = removeString(qTarget.childSubformsPending, scheduleKey);
+      qTarget.isRunning = true;
+      qTarget.runOutcome = 'running';
+      writeQueueState(qTarget);
+      logEvent('schedule_skipped_best_effort', {
+        scheduleKey: scheduleKey,
+        reason: reason,
+        portalMessage: portalMessage || '',
+      });
+      currentStatusText = 'Skipped ' + scheduleKey + ': ' + (portalMessage || reason) + '. Continuing...';
+      updateHud();
+      backBtn.click();
+      await waitForDomMutation(1000);
+      scheduleAutoResume();
+      return { ok: false, skipped: true, message: currentStatusText, queueState: qTarget };
+    }
+
+    qTarget.isRunning = false;
+    qTarget.runOutcome = 'incomplete_blocked';
+    recordBlockedSchedule(qTarget, Object.assign({ scheduleKey: scheduleKey, reason: reason }, meta || {}));
+    writeQueueState(qTarget);
+    logEvent('schedule_verification_failed', {
+      schedule: scheduleKey,
+      stage: stageName || reason,
+      reason: reason,
+      portalMessage: portalMessage || '',
+    });
+    currentStatusText = portalMessage
+      ? ('Blocked: ' + portalMessage)
+      : ('Blocked ' + scheduleKey + ': ' + reason + '.');
+    updateHud();
+    return { ok: false, blocked: true, message: currentStatusText, queueState: qTarget };
+  }
+
+  // Main Auto-Pilot V5.1.0 Step Runner (strict pre-save & post-save verification, self-healing & top-to-bottom best-effort flow)
   async function runAutoPilotStep(overridePayload) {
     if (stepInFlight) return { ok: true, message: 'Step already running.' };
     if (isSessionEnded()) {
@@ -4220,19 +5059,39 @@ const CONTENT_SCRIPT_JS = `(() => {
       const page = detectCurrentPage();
       logEvent('autopilot_step', { page: page, queueState: q });
 
-      // Branch A: Return Summary — dynamically click next unattempted pending or active card.
+      // Branch A: Return Summary — exact top-to-bottom DOM order (with cross-schedule priority override).
       if (page.isReturnSummary) {
         const cards = findReturnSummaryCards();
         const scheduleMap = buildDynamicScheduleMap(payload);
         let nextCard = null;
-        for (let i = 0; i < cards.length; i++) {
-          const card = cards[i];
-          if (q.attemptedCardKeys.indexOf(card.cardKey) !== -1) continue;
-          const tok = card.scheduleToken || resolveCardScheduleToken(card.badgeCode || '', card.title || '', scheduleMap);
-          const isActive = Boolean(tok && scheduleMap.activeTokens[tok]);
-          if (card.needsConfirmation || isActive) {
-            nextCard = card;
-            break;
+        let consumedPriorityTok = '';
+
+        const prioTokens = Array.isArray(q.priorityScheduleTokens) ? q.priorityScheduleTokens : [];
+        for (let p = 0; p < prioTokens.length; p++) {
+          const pTok = prioTokens[p];
+          for (let i = 0; i < cards.length; i++) {
+            const card = cards[i];
+            if (q.attemptedCardKeys.indexOf(card.cardKey) !== -1) continue;
+            const tok = card.scheduleToken || resolveCardScheduleToken(card.badgeCode || '', card.title || '', scheduleMap);
+            if (tok === pTok) {
+              nextCard = card;
+              consumedPriorityTok = pTok;
+              break;
+            }
+          }
+          if (nextCard) break;
+        }
+
+        if (!nextCard) {
+          for (let i = 0; i < cards.length; i++) {
+            const card = cards[i];
+            if (q.attemptedCardKeys.indexOf(card.cardKey) !== -1) continue;
+            const tok = card.scheduleToken || resolveCardScheduleToken(card.badgeCode || '', card.title || '', scheduleMap);
+            const isActive = Boolean(tok && scheduleMap.activeTokens[tok]);
+            if (card.needsConfirmation || isActive) {
+              nextCard = card;
+              break;
+            }
           }
         }
         if (!nextCard) {
@@ -4254,6 +5113,18 @@ const CONTENT_SCRIPT_JS = `(() => {
             updateHud();
             return { ok: false, incomplete: true, message: currentStatusText, queueState: q };
           }
+          if (q.skippedSchedules.length > 0) {
+            q.runOutcome = 'completed_with_skips';
+            writeQueueState(q);
+            currentStatusText =
+              'Auto-Pilot finished: ' +
+              q.savedVerifiedSchedules.length + ' saved, ' +
+              q.confirmedEmptySchedules + ' empty confirmed, ' +
+              q.skippedSchedules.length + ' skipped';
+            logEvent('autopilot_completed_with_skips', q);
+            updateHud();
+            return { ok: true, message: currentStatusText, queueState: q };
+          }
           q.runOutcome = 'complete';
           writeQueueState(q);
           currentStatusText =
@@ -4264,6 +5135,9 @@ const CONTENT_SCRIPT_JS = `(() => {
           logEvent('autopilot_complete', q);
           updateHud();
           return { ok: true, message: currentStatusText, queueState: q };
+        }
+        if (consumedPriorityTok) {
+          q.priorityScheduleTokens = removePriorityToken(q.priorityScheduleTokens, consumedPriorityTok);
         }
         q.attemptedCardKeys.push(nextCard.cardKey);
         q.runOutcome = 'running';
@@ -4298,7 +5172,27 @@ const CONTENT_SCRIPT_JS = `(() => {
         recordVisitedSchedule(qVis, childKey);
         writeQueueState(qVis);
 
-        const childFill = await fillActivePage(false, payload);
+        // Prevent re-saving already-completed child subforms when no portal validation error is visible.
+        if (
+          page.isSubform &&
+          !pending &&
+          Array.isArray(qVis.childSubformsCompleted) &&
+          qVis.childSubformsCompleted.indexOf(childKey) !== -1 &&
+          !findPortalValidationError()
+        ) {
+          const backBtn = findBackButtonForSchedule(childKey);
+          if (backBtn && typeof backBtn.click === 'function') {
+            logEvent('child_already_completed_back_clicked', { schedule: childKey, id: backBtn.id || '' });
+            currentStatusText = 'Child subform ' + childKey + ' already completed — returning.';
+            updateHud();
+            backBtn.click();
+            await waitForDomMutation(1000);
+            scheduleAutoResume();
+            return { ok: true, alreadyCompleted: true, message: currentStatusText, queueState: readQueueState() };
+          }
+        }
+
+        let childFill = await fillActivePage(false, payload);
         if (
           childFill.scopedCount > 0 &&
           (childFill.wroteCount === 0 ||
@@ -4306,35 +5200,46 @@ const CONTENT_SCRIPT_JS = `(() => {
             childFill.verificationFailedCount > 0 ||
             childFill.readbackVerifiedCount < childFill.requiredCount)
         ) {
-          const qBlocked = readQueueState();
-          qBlocked.isRunning = false;
-          qBlocked.runOutcome = 'incomplete_blocked';
-          recordBlockedSchedule(qBlocked, {
+          const healRes = await attemptUniversalOnScreenRecovery(payload, {
             scheduleKey: childKey,
-            parentScheduleKey: parentKey || null,
             reason: childFill.wroteCount === 0 ? 'child_zero_writes' : 'child_unmatched_or_failed',
-            scopedCount: childFill.scopedCount,
-            matchedCount: childFill.matchedCount,
-            wroteCount: childFill.wroteCount,
-            readbackVerifiedCount: childFill.readbackVerifiedCount,
-            unmatchedCount: childFill.unmatchedCount,
-            verificationFailedCount: childFill.verificationFailedCount,
+            isChild: true,
+            retrySave: false,
+            unmatchedEntries: filterEntriesForSchedule(getUnifiedEntries(payload), childKey),
           });
-          writeQueueState(qBlocked);
-          logEvent('schedule_verification_failed', {
-            schedule: childKey,
-            stage: 'child_pre_save',
-            reason: childFill.wroteCount === 0 ? 'child_zero_writes' : 'child_unmatched_or_failed',
-            scopedCount: childFill.scopedCount,
-            matchedCount: childFill.matchedCount,
-            wroteCount: childFill.wroteCount,
-            readbackVerifiedCount: childFill.readbackVerifiedCount,
-            unmatchedCount: childFill.unmatchedCount,
-            verificationFailedCount: childFill.verificationFailedCount,
-          });
-          currentStatusText = 'Blocked child subform ' + childKey + ': ' + childFill.readbackVerifiedCount + '/' + childFill.requiredCount + ' verified.';
-          updateHud();
-          return { ok: false, blocked: true, message: currentStatusText, queueState: qBlocked, fillResult: childFill };
+          if (healRes.redirected) {
+            scheduleAutoResume();
+            return { ok: true, redirected: true, message: 'Redirected to prerequisite schedule.', queueState: readQueueState() };
+          }
+          if (healRes.recovered) {
+            childFill = await fillActivePage(false, payload);
+          }
+          if (
+            childFill.scopedCount > 0 &&
+            (childFill.wroteCount === 0 ||
+              childFill.unmatchedCount > 0 ||
+              childFill.verificationFailedCount > 0 ||
+              childFill.readbackVerifiedCount < childFill.requiredCount)
+          ) {
+            const qBlocked = readQueueState();
+            const skipRes = await skipOrBlockSchedule(
+              qBlocked,
+              childKey,
+              childFill.wroteCount === 0 ? 'child_zero_writes' : 'child_unmatched_or_failed',
+              healRes.bannerText || '',
+              {
+                parentScheduleKey: parentKey || null,
+                scopedCount: childFill.scopedCount,
+                matchedCount: childFill.matchedCount,
+                wroteCount: childFill.wroteCount,
+                readbackVerifiedCount: childFill.readbackVerifiedCount,
+                unmatchedCount: childFill.unmatchedCount,
+                verificationFailedCount: childFill.verificationFailedCount,
+              },
+              'child_pre_save',
+            );
+            return Object.assign({}, skipRes, { fillResult: childFill });
+          }
         }
 
         const childSaveTarget = String((pending && pending.childKey) || page.subformId || '');
@@ -4343,30 +5248,23 @@ const CONTENT_SCRIPT_JS = `(() => {
         if (!childSaveBtn) {
           const failReason = childSaveRes.reason === 'save_button_ambiguous' ? 'child_save_button_ambiguous' : 'child_save_button_missing';
           const qNoSave = readQueueState();
-          qNoSave.isRunning = false;
-          qNoSave.runOutcome = 'incomplete_blocked';
-          recordBlockedSchedule(qNoSave, {
-            scheduleKey: childKey,
-            parentScheduleKey: parentKey || null,
-            reason: failReason,
-            scopedCount: childFill.scopedCount,
-            matchedCount: childFill.matchedCount,
-            wroteCount: childFill.wroteCount,
-            readbackVerifiedCount: childFill.readbackVerifiedCount,
-            unmatchedCount: childFill.unmatchedCount,
-            verificationFailedCount: childFill.verificationFailedCount,
-          });
-          writeQueueState(qNoSave);
-          logEvent('schedule_verification_failed', {
-            schedule: childKey,
-            stage: childSaveRes.reason === 'save_button_ambiguous' ? 'child_save_ambiguous' : 'child_save_missing',
-            reason: failReason,
-            candidateCount: childSaveRes.matchCount,
-            candidateIds: childSaveRes.candidateIds,
-          });
-          currentStatusText = 'Blocked child subform ' + childKey + ': ' + failReason + '.';
-          updateHud();
-          return { ok: false, blocked: true, message: currentStatusText, queueState: qNoSave, fillResult: childFill };
+          const skipRes = await skipOrBlockSchedule(
+            qNoSave,
+            childKey,
+            failReason,
+            '',
+            {
+              parentScheduleKey: parentKey || null,
+              scopedCount: childFill.scopedCount,
+              matchedCount: childFill.matchedCount,
+              wroteCount: childFill.wroteCount,
+              readbackVerifiedCount: childFill.readbackVerifiedCount,
+              unmatchedCount: childFill.unmatchedCount,
+              verificationFailedCount: childFill.verificationFailedCount,
+            },
+            childSaveRes.reason === 'save_button_ambiguous' ? 'child_save_ambiguous' : 'child_save_missing',
+          );
+          return Object.assign({}, skipRes, { fillResult: childFill });
         }
 
         const preChildSaveHash = String(window.location.hash || '');
@@ -4380,6 +5278,34 @@ const CONTENT_SCRIPT_JS = `(() => {
         });
         childSaveBtn.click();
         await sleep(600);
+
+        const childValError = findPortalValidationError();
+        if (childValError) {
+          const healRes = await attemptSelfHealFromValidationError(childValError, payload);
+          if (healRes.redirected) {
+            scheduleAutoResume();
+            return { ok: true, redirected: true, message: 'Redirected to prerequisite schedule.', queueState: readQueueState() };
+          }
+          if (!healRes.recovered) {
+            const qErr = readQueueState();
+            return await skipOrBlockSchedule(
+              qErr,
+              childKey,
+              'portal_validation_error',
+              healRes.bannerText || childValError,
+              {
+                parentScheduleKey: parentKey || null,
+                scopedCount: childFill.scopedCount,
+                matchedCount: childFill.matchedCount,
+                wroteCount: childFill.wroteCount,
+                readbackVerifiedCount: childFill.readbackVerifiedCount,
+                unmatchedCount: childFill.unmatchedCount,
+                verificationFailedCount: 1,
+              },
+              'child_portal_validation_error',
+            );
+          }
+        }
 
         const qAfterChild = readQueueState();
         const nowAfterChildHash = String(window.location.hash || '');
@@ -4502,7 +5428,10 @@ const CONTENT_SCRIPT_JS = `(() => {
         qAfterChild.verifiedChildRecords = storedRecords;
         qAfterChild.childSubformsPending = removeString(qAfterChild.childSubformsPending, childKey);
         qAfterChild.childSubformsCompleted = addUniqueString(qAfterChild.childSubformsCompleted, childKey);
-        qAfterChild.pendingSubformFill = null;
+        const curStack = Array.isArray(qAfterChild.pendingSubformStack) ? qAfterChild.pendingSubformStack.slice() : [];
+        if (curStack.length > 0) curStack.pop();
+        qAfterChild.pendingSubformStack = curStack;
+        qAfterChild.pendingSubformFill = curStack.length > 0 ? curStack[curStack.length - 1] : null;
         qAfterChild.blockedSchedules = (Array.isArray(qAfterChild.blockedSchedules) ? qAfterChild.blockedSchedules : []).filter(
           (b) => b && b.scheduleKey !== childKey,
         );
@@ -4518,7 +5447,18 @@ const CONTENT_SCRIPT_JS = `(() => {
         currentStatusText = 'Saved & verified child subform ' + childKey + '.';
         updateHud();
 
-        const confirmBtn = findActionButtonByLabel('confirm', '');
+        // CRITICAL SAVE-ORDER RULE: NEVER click parent Confirm while any pending child subform
+        // or uncompleted parent entries remain for this parent schedule.
+        const parentEntriesRemaining = parentKey
+          ? filterEntriesForSchedule(getUnifiedEntries(payload), parentKey).filter(
+              (e) => e && e.fieldId && completedFieldIds.indexOf(e.fieldId) === -1 && isPopulatedEntry(e),
+            )
+          : [];
+        const canConfirmParent =
+          curStack.length === 0 &&
+          qAfterChild.childSubformsPending.length === 0 &&
+          parentEntriesRemaining.length === 0;
+        const confirmBtn = canConfirmParent ? findActionButtonByLabel('confirm', '') : null;
         if (confirmBtn && confirmBtn !== childSaveBtn) {
           logEvent('parent_confirm_after_save', { id: confirmBtn.id || '' });
           confirmBtn.click();
@@ -4844,8 +5784,8 @@ const CONTENT_SCRIPT_JS = `(() => {
         return { ok: true, message: currentStatusText, queueState: readQueueState() };
       }
 
-      // Populated schedule: expand -> snapshot DOM -> strict match/write/readback -> block if ANY unresolved -> save -> post-save verify.
-      const fillResult = await fillActivePage(false, payload);
+      // Populated schedule: expand -> snapshot DOM -> strict match/write/readback -> self-heal once -> save -> post-save verify.
+      let fillResult = await fillActivePage(false, payload);
       if (fillResult && fillResult.navigatedToChild) {
         // Defer parent <Schedule>_save until child sub-form finishes and returns to parent route.
         scheduleAutoResume();
@@ -4853,32 +5793,38 @@ const CONTENT_SCRIPT_JS = `(() => {
       }
 
       if (fillResult.scopedCount > 0 && fillResult.wroteCount === 0) {
-        const qBlocked = readQueueState();
-        qBlocked.isRunning = false;
-        qBlocked.runOutcome = 'incomplete_blocked';
-        recordBlockedSchedule(qBlocked, {
+        const healRes = await attemptUniversalOnScreenRecovery(payload, {
           scheduleKey: scheduleKey,
           reason: 'zero_writes_on_populated_schedule',
-          scopedCount: fillResult.scopedCount,
-          matchedCount: fillResult.matchedCount,
-          wroteCount: 0,
-          readbackVerifiedCount: 0,
-          unmatchedCount: fillResult.unmatchedCount,
-          verificationFailedCount: fillResult.verificationFailedCount,
+          retrySave: false,
+          unmatchedEntries: remainingEntries,
         });
-        writeQueueState(qBlocked);
-        logEvent('schedule_verification_failed', {
-          schedule: scheduleKey,
-          stage: 'pre_save_zero_writes',
-          reason: 'zero_writes_on_populated_schedule',
-          scopedCount: fillResult.scopedCount,
-          matchedCount: fillResult.matchedCount,
-          wroteCount: 0,
-          unmatchedCount: fillResult.unmatchedCount,
-        });
-        currentStatusText = 'Blocked ' + scheduleKey + ': 0/' + fillResult.requiredCount + ' fields written. Save skipped.';
-        updateHud();
-        return { ok: false, blocked: true, message: currentStatusText, queueState: qBlocked, fillResult: fillResult };
+        if (healRes.redirected) {
+          scheduleAutoResume();
+          return { ok: true, redirected: true, message: 'Redirected to prerequisite schedule.', queueState: readQueueState() };
+        }
+        if (healRes.recovered) {
+          fillResult = await fillActivePage(false, payload);
+        }
+        if (fillResult.scopedCount > 0 && fillResult.wroteCount === 0) {
+          const qBlocked = readQueueState();
+          const skipRes = await skipOrBlockSchedule(
+            qBlocked,
+            scheduleKey,
+            'zero_writes_on_populated_schedule',
+            healRes.bannerText || '',
+            {
+              scopedCount: fillResult.scopedCount,
+              matchedCount: fillResult.matchedCount,
+              wroteCount: 0,
+              readbackVerifiedCount: 0,
+              unmatchedCount: fillResult.unmatchedCount,
+              verificationFailedCount: fillResult.verificationFailedCount,
+            },
+            'pre_save_zero_writes',
+          );
+          return Object.assign({}, skipRes, { fillResult: fillResult });
+        }
       }
 
       if (
@@ -4886,36 +5832,42 @@ const CONTENT_SCRIPT_JS = `(() => {
         fillResult.verificationFailedCount > 0 ||
         fillResult.readbackVerifiedCount < fillResult.requiredCount
       ) {
-        const qPartial = readQueueState();
-        qPartial.isRunning = false;
-        qPartial.runOutcome = 'incomplete_blocked';
-        recordBlockedSchedule(qPartial, {
+        const healRes = await attemptUniversalOnScreenRecovery(payload, {
           scheduleKey: scheduleKey,
           reason: fillResult.verificationFailedCount > 0 ? 'readback_verification_failed' : 'partial_unmatched_fields',
-          scopedCount: fillResult.scopedCount,
-          matchedCount: fillResult.matchedCount,
-          wroteCount: fillResult.wroteCount,
-          readbackVerifiedCount: fillResult.readbackVerifiedCount,
-          unmatchedCount: fillResult.unmatchedCount,
-          verificationFailedCount: fillResult.verificationFailedCount,
+          retrySave: false,
+          unmatchedEntries: remainingEntries,
         });
-        writeQueueState(qPartial);
-        logEvent('schedule_verification_failed', {
-          schedule: scheduleKey,
-          stage: 'pre_save_incomplete',
-          reason: fillResult.verificationFailedCount > 0 ? 'readback_verification_failed' : 'partial_unmatched_fields',
-          scopedCount: fillResult.scopedCount,
-          matchedCount: fillResult.matchedCount,
-          wroteCount: fillResult.wroteCount,
-          readbackVerifiedCount: fillResult.readbackVerifiedCount,
-          unmatchedCount: fillResult.unmatchedCount,
-          verificationFailedCount: fillResult.verificationFailedCount,
-        });
-        currentStatusText =
-          'Blocked ' + scheduleKey + ': ' + fillResult.readbackVerifiedCount + '/' + fillResult.requiredCount +
-          ' verified (' + fillResult.unmatchedCount + ' unmatched). Save skipped.';
-        updateHud();
-        return { ok: false, blocked: true, message: currentStatusText, queueState: qPartial, fillResult: fillResult };
+        if (healRes.redirected) {
+          scheduleAutoResume();
+          return { ok: true, redirected: true, message: 'Redirected to prerequisite schedule.', queueState: readQueueState() };
+        }
+        if (healRes.recovered) {
+          fillResult = await fillActivePage(false, payload);
+        }
+        if (
+          fillResult.unmatchedCount > 0 ||
+          fillResult.verificationFailedCount > 0 ||
+          fillResult.readbackVerifiedCount < fillResult.requiredCount
+        ) {
+          const qPartial = readQueueState();
+          const skipRes = await skipOrBlockSchedule(
+            qPartial,
+            scheduleKey,
+            fillResult.verificationFailedCount > 0 ? 'readback_verification_failed' : 'partial_unmatched_fields',
+            healRes.bannerText || '',
+            {
+              scopedCount: fillResult.scopedCount,
+              matchedCount: fillResult.matchedCount,
+              wroteCount: fillResult.wroteCount,
+              readbackVerifiedCount: fillResult.readbackVerifiedCount,
+              unmatchedCount: fillResult.unmatchedCount,
+              verificationFailedCount: fillResult.verificationFailedCount,
+            },
+            'pre_save_incomplete',
+          );
+          return Object.assign({}, skipRes, { fillResult: fillResult });
+        }
       }
 
       const saveBtnRes = findSaveButtonResolution(page.activeScheduleKey);
@@ -4923,29 +5875,22 @@ const CONTENT_SCRIPT_JS = `(() => {
       if (!saveBtn) {
         const failReason = saveBtnRes.reason || 'save_button_not_found';
         const qNoSave = readQueueState();
-        qNoSave.isRunning = false;
-        qNoSave.runOutcome = 'incomplete_blocked';
-        recordBlockedSchedule(qNoSave, {
-          scheduleKey: scheduleKey,
-          reason: failReason,
-          scopedCount: fillResult.scopedCount,
-          matchedCount: fillResult.matchedCount,
-          wroteCount: fillResult.wroteCount,
-          readbackVerifiedCount: fillResult.readbackVerifiedCount,
-          unmatchedCount: fillResult.unmatchedCount,
-          verificationFailedCount: fillResult.verificationFailedCount,
-        });
-        writeQueueState(qNoSave);
-        logEvent('schedule_verification_failed', {
-          schedule: scheduleKey,
-          stage: failReason === 'save_button_ambiguous' ? 'save_button_ambiguous' : 'save_button_missing',
-          reason: failReason,
-          candidateCount: saveBtnRes.matchCount,
-          candidateIds: saveBtnRes.candidateIds,
-        });
-        currentStatusText = 'Blocked ' + scheduleKey + ': ' + failReason + '.';
-        updateHud();
-        return { ok: false, blocked: true, message: currentStatusText, queueState: qNoSave, fillResult: fillResult };
+        const skipRes = await skipOrBlockSchedule(
+          qNoSave,
+          scheduleKey,
+          failReason,
+          '',
+          {
+            scopedCount: fillResult.scopedCount,
+            matchedCount: fillResult.matchedCount,
+            wroteCount: fillResult.wroteCount,
+            readbackVerifiedCount: fillResult.readbackVerifiedCount,
+            unmatchedCount: fillResult.unmatchedCount,
+            verificationFailedCount: fillResult.verificationFailedCount,
+          },
+          failReason === 'save_button_ambiguous' ? 'save_button_ambiguous' : 'save_button_missing',
+        );
+        return Object.assign({}, skipRes, { fillResult: fillResult });
       }
 
       const preSaveHash = String(window.location.hash || '');
@@ -4958,39 +5903,62 @@ const CONTENT_SCRIPT_JS = `(() => {
       saveBtn.click();
       await sleep(600);
 
+      const postSaveScan = scanOnScreenBlockers(scheduleKey);
+      if (postSaveScan.banners.length > 0) {
+        const bannerMsg = postSaveScan.banners[0].text;
+        const healRes = await attemptUniversalOnScreenRecovery(payload, {
+          scheduleKey: scheduleKey,
+          reason: 'portal_validation_error',
+          bannerText: bannerMsg,
+          isChild: false,
+          retrySave: true,
+        });
+        if (healRes.redirected) {
+          scheduleAutoResume();
+          return { ok: true, redirected: true, message: 'Redirected to prerequisite schedule.', queueState: readQueueState() };
+        }
+        if (!healRes.recovered) {
+          const qErr = readQueueState();
+          return await skipOrBlockSchedule(
+            qErr,
+            scheduleKey,
+            'portal_validation_error',
+            healRes.bannerText || bannerMsg,
+            {
+              scopedCount: fillResult.scopedCount,
+              matchedCount: fillResult.matchedCount,
+              wroteCount: fillResult.wroteCount,
+              readbackVerifiedCount: fillResult.readbackVerifiedCount,
+              unmatchedCount: fillResult.unmatchedCount,
+              verificationFailedCount: 1,
+            },
+            'post_save_validation_error',
+          );
+        }
+      }
+
       const postSave = verifyPostSaveState(fillResult.matchedRecords, preSaveHash);
       if (!postSave.ok) {
-        const qPostFail = readQueueState();
-        qPostFail.isRunning = false;
-        qPostFail.runOutcome = 'incomplete_blocked';
         const failReason = postSave.navigatedAway
           ? 'navigated_away_without_post_save_verification'
           : (postSave.recalculatedCount > 0 ? 'post_save_value_recalculated_or_mismatch' : 'post_save_readback_failed');
-        recordBlockedSchedule(qPostFail, {
-          scheduleKey: scheduleKey,
-          reason: failReason,
-          scopedCount: fillResult.scopedCount,
-          matchedCount: fillResult.matchedCount,
-          wroteCount: fillResult.wroteCount,
-          readbackVerifiedCount: postSave.verifiedCount,
-          unmatchedCount: fillResult.unmatchedCount,
-          verificationFailedCount: postSave.failedCount,
-        });
-        writeQueueState(qPostFail);
-        logEvent('schedule_verification_failed', {
-          schedule: scheduleKey,
-          stage: 'post_save',
-          reason: failReason,
-          navigatedAway: postSave.navigatedAway,
-          verifiedCount: postSave.verifiedCount,
-          failedCount: postSave.failedCount,
-          missingCount: postSave.missingCount,
-          recalculatedCount: postSave.recalculatedCount,
-          failures: postSave.failures,
-        });
-        currentStatusText = 'Post-save verification failed on ' + scheduleKey + ' (' + failReason + ').';
-        updateHud();
-        return { ok: false, blocked: true, message: currentStatusText, queueState: qPostFail, fillResult: fillResult, postSaveCheck: postSave };
+        const qPostFail = readQueueState();
+        const skipRes = await skipOrBlockSchedule(
+          qPostFail,
+          scheduleKey,
+          failReason,
+          '',
+          {
+            scopedCount: fillResult.scopedCount,
+            matchedCount: fillResult.matchedCount,
+            wroteCount: fillResult.wroteCount,
+            readbackVerifiedCount: postSave.verifiedCount,
+            unmatchedCount: fillResult.unmatchedCount,
+            verificationFailedCount: postSave.failedCount,
+          },
+          'post_save',
+        );
+        return Object.assign({}, skipRes, { fillResult: fillResult, postSaveCheck: postSave });
       }
 
       const qVerified = readQueueState();

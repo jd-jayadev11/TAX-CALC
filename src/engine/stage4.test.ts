@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
-import { createEmptyTaxState, DEMO_PERSONAS } from './presets';
+import { createEmptyTaxState } from './presets';
+import { getLegacyTechEquity28, getLegacyFreelancerFno45 } from './legacyTestFixtures';
 import { calculateTaxes } from './taxEngine';
 import { calculateAdvanceTax } from './advanceTaxEngine';
 import { generateAuditChecklist } from './checklistEngine';
@@ -252,7 +253,7 @@ test('ITD Prefill & Prior-Year Schedule CFL JSON parser extracts TDS, TCS, Chall
 });
 
 test('Outbound Draft ITR-1/ITR-2 JSON & Schedule 112A CSV Exporter produce official keys & neutralize CSV formulas', () => {
-  const persona = structuredClone(DEMO_PERSONAS[1].state); // ₹28L Tech + Equity (ITR-2)
+  const persona = structuredClone(getLegacyTechEquity28().state); // ₹28L Tech + Equity (ITR-2)
   const result = calculateTaxes(persona);
   const adv = calculateAdvanceTax(persona, result);
 
@@ -278,7 +279,7 @@ test('Outbound Draft ITR-1/ITR-2 JSON & Schedule 112A CSV Exporter produce offic
 // 3. Zero-Server AES-256-GCM Encrypted `#hash` CA Share Link
 // ---------------------------------------------------------------------------
 test('Zero-Server Share Link: plain deflate-raw round-trip & AES-256-GCM PIN encryption/decryption + wrong PIN rejection', async () => {
-  const original = structuredClone(DEMO_PERSONAS[1].state);
+  const original = structuredClone(getLegacyTechEquity28().state);
 
   // A. Plaintext compressed #tc1.plain.*
   const plainHash = await encodeProfileToShareHash({
@@ -322,7 +323,7 @@ test('Zero-Server Share Link: plain deflate-raw round-trip & AES-256-GCM PIN enc
 // 4. Dynamic Audit-Proof Statutory Document & Compliance Checklist
 // ---------------------------------------------------------------------------
 test('Dynamic Audit-Proof Checklist triggers Form 16, HRA 194-IB, CGAS 54F, 54EC, and Form 10-IEA strictly when relevant', () => {
-  const state = structuredClone(DEMO_PERSONAS[1].state);
+  const state = structuredClone(getLegacyTechEquity28().state);
   state.hra.enabled = true;
   state.hra.annualRentPaid = 720_000; // ₹60k/mo => triggers PAN + 194-IB Form 26QC
   state.capitalGains.exemptions.sec86_54F.applyToComputation = true;
@@ -346,7 +347,7 @@ test('Dynamic Audit-Proof Checklist triggers Form 16, HRA 194-IB, CGAS 54F, 54EC
   assert.ok(ids.has('chk-54ec-bonds'));
 
   // Verify Form 10-IEA triggers for Business/F&O profile opting into Old Regime
-  const biz = structuredClone(DEMO_PERSONAS[2].state);
+  const biz = structuredClone(getLegacyFreelancerFno45().state);
   biz.deductions.sec123_80C = 150_000;
   biz.deductions.healthSelfFamily = 50_000;
   biz.deductions.healthParents = 50_000;

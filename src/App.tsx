@@ -832,6 +832,12 @@ export default function App() {
               onSaveScenario={handleSaveScenario}
               onDeleteScenario={handleDeleteScenario}
               onPrintFamilyPacket={handlePrintFamilyPacket}
+              onUpdateProfile={(patch) => {
+                updateActiveTaxState((prev) => ({
+                  ...prev,
+                  profile: { ...prev.profile, ...patch },
+                }));
+              }}
               isReadOnlySandbox={isReadOnlySandbox}
             />
           )}

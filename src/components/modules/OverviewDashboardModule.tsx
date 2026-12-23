@@ -26,6 +26,7 @@ import {
 } from '../../engine/stage6Engine';
 import { formatINR, formatINRCompact } from '../../utils/formatters';
 import { TaxCurvesChart } from '../charts/TaxCurvesChart';
+import { EMPLOYER_CATEGORY_OPTIONS } from '../../engine/itdPortalOptions';
 
 interface OverviewDashboardModuleProps {
   profileName: string;
@@ -37,6 +38,7 @@ interface OverviewDashboardModuleProps {
   onSaveScenario: (scenario: WhatIfScenario) => void;
   onDeleteScenario: (id: string) => void;
   onPrintFamilyPacket: () => void;
+  onUpdateProfile?: (patch: Partial<TaxInputState['profile']>) => void;
   isReadOnlySandbox?: boolean;
 }
 
@@ -50,6 +52,7 @@ export function OverviewDashboardModule({
   onSaveScenario,
   onDeleteScenario,
   onPrintFamilyPacket,
+  onUpdateProfile,
   isReadOnlySandbox = false,
 }: OverviewDashboardModuleProps) {
   const [scenarioName, setScenarioName] = useState('');
@@ -183,6 +186,132 @@ export function OverviewDashboardModule({
           </div>
         </div>
       </div>
+
+      {/* Compact ITD Portal Filing Profile (Employer Category & ITR-4 Form 10-IEA) */}
+      {onUpdateProfile && (
+        <section className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
+          <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
+            ITD Portal Personal Information · AY 2026–27
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="profile-employer-cat" className="text-[12px] font-medium text-[var(--text-primary)]">
+                Nature of Employment
+              </label>
+              <select
+                id="profile-employer-cat"
+                value={state.profile.employerCategory ?? 'Others'}
+                onChange={(e) => onUpdateProfile({ employerCategory: e.target.value })}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              >
+                {EMPLOYER_CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {shortFormCode === 'ITR-4' && (
+              <>
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="profile-10iea-earlier" className="text-[12px] font-medium text-[var(--text-primary)]">
+                    Form 10-IEA (Earlier AY)
+                  </label>
+                  <select
+                    id="profile-10iea-earlier"
+                    value={state.profile.form10IEA?.filedEarlierAY ?? 'N'}
+                    onChange={(e) =>
+                      onUpdateProfile({
+                        form10IEA: {
+                          filedEarlierAY: e.target.value === 'Y' ? 'Y' : 'N',
+                          earlierAY: state.profile.form10IEA?.earlierAY ?? '',
+                          earlierAckNo: state.profile.form10IEA?.earlierAckNo ?? '',
+                          filedCurrAY: state.profile.form10IEA?.filedCurrAY ?? 'N',
+                          currAYDate: state.profile.form10IEA?.currAYDate ?? '',
+                          currAYAckNo: state.profile.form10IEA?.currAYAckNo ?? '',
+                        },
+                      })
+                    }
+                    className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)]"
+                  >
+                    <option value="N">No</option>
+                    <option value="Y">Yes</option>
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="profile-10iea-curr" className="text-[12px] font-medium text-[var(--text-primary)]">
+                    Form 10-IEA (Current AY)
+                  </label>
+                  <select
+                    id="profile-10iea-curr"
+                    value={state.profile.form10IEA?.filedCurrAY ?? 'N'}
+                    onChange={(e) =>
+                      onUpdateProfile({
+                        form10IEA: {
+                          filedEarlierAY: state.profile.form10IEA?.filedEarlierAY ?? 'N',
+                          earlierAY: state.profile.form10IEA?.earlierAY ?? '',
+                          earlierAckNo: state.profile.form10IEA?.earlierAckNo ?? '',
+                          filedCurrAY: e.target.value === 'Y' ? 'Y' : 'N',
+                          currAYDate: state.profile.form10IEA?.currAYDate ?? '',
+                          currAYAckNo: state.profile.form10IEA?.currAYAckNo ?? '',
+                        },
+                      })
+                    }
+                    className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)]"
+                  >
+                    <option value="N">No</option>
+                    <option value="Y">Yes</option>
+                  </select>
+                </div>
+                {state.profile.form10IEA?.filedCurrAY === 'Y' && (
+                  <>
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="profile-10iea-date" className="text-[12px] font-medium text-[var(--text-primary)]">
+                        10-IEA Filing Date (DD-MMM-YYYY)
+                      </label>
+                      <input
+                        id="profile-10iea-date"
+                        type="text"
+                        placeholder="15-Jul-2026"
+                        value={state.profile.form10IEA?.currAYDate ?? ''}
+                        onChange={(e) =>
+                          onUpdateProfile({
+                            form10IEA: {
+                              ...state.profile.form10IEA!,
+                              currAYDate: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs tabular-nums text-[var(--text-primary)]"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label htmlFor="profile-10iea-ack" className="text-[12px] font-medium text-[var(--text-primary)]">
+                        10-IEA Acknowledgement No.
+                      </label>
+                      <input
+                        id="profile-10iea-ack"
+                        type="text"
+                        placeholder="123456789012345"
+                        value={state.profile.form10IEA?.currAYAckNo ?? ''}
+                        onChange={(e) =>
+                          onUpdateProfile({
+                            form10IEA: {
+                              ...state.profile.form10IEA!,
+                              currAYAckNo: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs tabular-nums text-[var(--text-primary)]"
+                      />
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* 4 Executive KPI Cards */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">

@@ -11,6 +11,7 @@ import {
 import { RupeeInput } from '../RupeeInput';
 import { HraRentReceiptGenerator } from '../HraRentReceiptGenerator';
 import { formatINR } from '../../utils/formatters';
+import { SEC10_ALLOWANCE_OPTIONS } from '../../engine/itdPortalOptions';
 
 interface SalaryModuleProps {
   state: TaxInputState;
@@ -210,6 +211,94 @@ export function SalaryModule({
                 value={emp.professionalTax}
                 onChange={(v) => onUpdateEmployer(emp.id, { professionalTax: v })}
               />
+            </div>
+
+            {/* Verified AY 2026-27 Sec 10 Exempt Allowance Rows */}
+            <div className="mt-5 border-t border-[var(--border)] pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="micro-label text-[10px] text-[var(--text-secondary)]">
+                  Exempt Allowances u/s 10 (ITD Portal Dropdown)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const prev = emp.sec10Allowances ?? [];
+                    onUpdateEmployer(emp.id, {
+                      sec10Allowances: [
+                        ...prev,
+                        { natureDesc: SEC10_ALLOWANCE_OPTIONS[9] ?? '', amount: 0 },
+                      ],
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+                >
+                  <Plus className="h-3 w-3" strokeWidth={1.75} />
+                  Add Sec 10 Allowance
+                </button>
+              </div>
+              {(emp.sec10Allowances ?? []).length > 0 && (
+                <div className="flex flex-col gap-3">
+                  {(emp.sec10Allowances ?? []).map((row, rowIdx) => (
+                    <div
+                      key={`${emp.id}-sec10-${rowIdx}`}
+                      className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-end rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3"
+                    >
+                      <div className="sm:col-span-7 flex flex-col gap-1.5">
+                        <label
+                          htmlFor={`${emp.id}-sec10-nature-${rowIdx}`}
+                          className="text-[12px] font-medium text-[var(--text-primary)]"
+                        >
+                          Nature of Allowance
+                        </label>
+                        <select
+                          id={`${emp.id}-sec10-nature-${rowIdx}`}
+                          value={row.natureDesc}
+                          onChange={(e) => {
+                            const next = (emp.sec10Allowances ?? []).map((it, idx) =>
+                              idx === rowIdx ? { ...it, natureDesc: e.target.value } : it,
+                            );
+                            onUpdateEmployer(emp.id, { sec10Allowances: next });
+                          }}
+                          className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                        >
+                          {SEC10_ALLOWANCE_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="sm:col-span-4">
+                        <RupeeInput
+                          id={`${emp.id}-sec10-amt-${rowIdx}`}
+                          label="Exempt Amount"
+                          sectionTag="SEC 10"
+                          value={row.amount}
+                          onChange={(v) => {
+                            const next = (emp.sec10Allowances ?? []).map((it, idx) =>
+                              idx === rowIdx ? { ...it, amount: v } : it,
+                            );
+                            onUpdateEmployer(emp.id, { sec10Allowances: next });
+                          }}
+                        />
+                      </div>
+                      <div className="sm:col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          aria-label={`Remove Sec 10 allowance row ${rowIdx + 1}`}
+                          onClick={() => {
+                            const next = (emp.sec10Allowances ?? []).filter((_, idx) => idx !== rowIdx);
+                            onUpdateEmployer(emp.id, { sec10Allowances: next });
+                          }}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] text-[var(--danger)] hover:bg-[var(--danger-soft)] transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </section>
         );

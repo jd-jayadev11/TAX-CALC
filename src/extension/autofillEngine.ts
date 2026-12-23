@@ -57,7 +57,7 @@ export function normalizeItrFormCode(rawForm: string): ItrFormCode {
   return 'ITR-1';
 }
 
-export type SignedAutofillFieldType = 'currency' | 'date' | 'text' | 'select';
+export type SignedAutofillFieldType = 'currency' | 'number' | 'date' | 'text' | 'select' | 'radio';
 
 export interface SignedAutofillEntry {
   fieldId: string;
@@ -74,6 +74,7 @@ export interface SignedAutofillPayload {
   magic: typeof BRIDGE_MAGIC;
   bridgeVersion?: typeof BRIDGE_MAGIC;
   version: 1;
+  assessmentYear?: string;
   timestamp: string;
   profileName: string;
   itrForm: string;
@@ -647,7 +648,14 @@ export function buildSignedAutofillPayload(
     scheduleCYLA: false,
     scheduleBFLA: false,
     scheduleCFL: (state.cflLedger?.length ?? 0) > 0,
+    dei: Boolean(
+      (state.business.gstTurnovers?.length ?? 0) > 0 ||
+        (state.business.exemptIncomeRows?.length ?? 0) > 0 ||
+        (state.business.businessParticulars &&
+          Object.values(state.business.businessParticulars).some((v) => Number(v) > 0)),
+    ),
     taxesPaid: taxesPaidActive,
+    partB_TTI: Number(state.taxesPaid.reliefUs89 ?? 0) > 0,
   };
 
   // Emit directive for every schedule in the registry — never omit active-empty schedules
@@ -696,154 +704,36 @@ export function buildSignedAutofillPayload(
     entries.push(entry);
   };
 
-  // Business Identity (PartA_GEN2.NatOfBus)
+  const formatItdDate = (raw: string | undefined): string => {
+    const s = String(raw ?? '').trim();
+    if (!s) return '';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const dmyMon = s.match(/^(\d{1,2})[\s/-]+([A-Za-z]{3})[A-Za-z]*[\s/-]+(\d{4})$/);
+    if (dmyMon) {
+      const mIdx = months.findIndex((m) => m.toLowerCase() === dmyMon[2].toLowerCase());
+      if (mIdx >= 0) return `${dmyMon[1].padStart(2, '0')}-${months[mIdx]}-${dmyMon[3]}`;
+    }
+    const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+    if (iso) {
+      const mIdx = Number(iso[2]) - 1;
+      if (mIdx >= 0 && mIdx < 12) return `${iso[3].padStart(2, '0')}-${months[mIdx]}-${iso[1]}`;
+    }
+    const dmyNum = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    if (dmyNum) {
+      const mIdx = Number(dmyNum[2]) - 1;
+      if (mIdx >= 0 && mIdx < 12) return `${dmyNum[1].padStart(2, '0')}-${months[mIdx]}-${dmyNum[3]}`;
+    }
+    return s;
+  };
+
   const bizCode = (state.business.businessCode ?? '').trim();
   const bizTradeName = (state.business.tradeName ?? '').trim();
   const bizDesc = (state.business.businessDescription ?? '').trim();
-  if (bizCode) {
-    pushEntry(
-      'PartA_GEN2.NatOfBus.NatureOfBusiness.1.Code',
-      'Nature of Business Code',
-      bizCode,
-      'select',
-      'PartA_GEN2.NatOfBus',
-      'businessBP',
-    );
-  }
-  if (bizTradeName) {
-    pushEntry(
-      'PartA_GEN2.NatOfBus.NatureOfBusiness.1.TradeName1',
-      'Business Trade Name',
-      bizTradeName,
-      'text',
-      'PartA_GEN2.NatOfBus',
-      'businessBP',
-    );
-  }
-  if (bizDesc) {
-    pushEntry(
-      'PartA_GEN2.NatOfBus.NatureOfBusiness.1.Description',
-      'Nature of Business Description',
-      bizDesc,
-      'text',
-      'PartA_GEN2.NatOfBus',
-      'businessBP',
-    );
-  }
-
-  // Schedule CG — Listed Equity STCG 111A
-  if (sp.stcg111ATaxable > 0) {
-    pushEntry(
-      'ScheduleCGFor23.ShortTermCapGainFor23.EquityMFonSTT.FullConsideration',
-      'STCG u/s 111A Full Consideration',
-      Math.round(sp.stcg111ATaxable),
-      'currency',
-      'EquityMFonSTT',
-      'capitalGains',
-    );
-  }
-
-  // Schedule 112A Equity LTCG metadata
-  const isinCode = (state.capitalGains.isinCode ?? '').trim();
-  const shareName = (state.capitalGains.shareName ?? '').trim();
-  const noOfShares = Math.round(Number(state.capitalGains.noOfShares ?? 0));
-  const salePricePerUnit = Math.round(Number(state.capitalGains.salePricePerUnit ?? 0));
-  const costOfAcq112A = Math.round(Number(state.capitalGains.costOfAcquisition112A ?? 0));
-  const fmv31Jan2018 = Math.round(Number(state.capitalGains.fmv31Jan2018 ?? 0));
-  if (isinCode) {
-    pushEntry('Schedule112A.Schedule112ADtls.0.ISINCode', '112A ISIN Code', isinCode, 'text', 'Schedule112A.Schedule112ADtls', 'schedule112A');
-  }
-  if (shareName) {
-    pushEntry('Schedule112A.Schedule112ADtls.0.ShareName', '112A Share Name', shareName, 'text', 'Schedule112A.Schedule112ADtls', 'schedule112A');
-  }
-  if (noOfShares > 0) {
-    pushEntry('Schedule112A.Schedule112ADtls.0.NoOfShares', '112A No. of Shares', noOfShares, 'currency', 'Schedule112A.Schedule112ADtls', 'schedule112A');
-  }
-  if (salePricePerUnit > 0) {
-    pushEntry('Schedule112A.Schedule112ADtls.0.SalePricePerUnit', '112A Sale Price Per Unit', salePricePerUnit, 'currency', 'Schedule112A.Schedule112ADtls', 'schedule112A');
-  }
-  if (costOfAcq112A > 0) {
-    pushEntry('Schedule112A.Schedule112ADtls.0.CostOfAcq', '112A Cost of Acquisition', costOfAcq112A, 'currency', 'Schedule112A.Schedule112ADtls', 'schedule112A');
-  }
-  if (fmv31Jan2018 > 0) {
-    pushEntry('Schedule112A.Schedule112ADtls.0.FairMktValue31Jan2018', '112A FMV as on 31-Jan-2018', fmv31Jan2018, 'currency', 'Schedule112A.Schedule112ADtls', 'schedule112A');
-  }
-
-  // Schedule VDA Crypto metadata & amounts
-  const vdaAcqDate = (state.capitalGains.vdaDateOfAcquisition ?? '').trim();
-  const vdaTransferDate = (state.capitalGains.vdaDateOfTransfer ?? '').trim();
-  const vdaHead = state.capitalGains.vdaIncomeHead ?? 'Capital Gain';
-  const vdaCost = Math.round(Number(state.capitalGains.cryptoAcquisitionCost ?? 0));
-  const vdaSale = Math.round(Number(state.capitalGains.cryptoSaleValue ?? 0));
-  if (vdaSale > 0 || vdaCost > 0 || vdaAcqDate || vdaTransferDate) {
-    if (vdaAcqDate) {
-      pushEntry('ScheduleVDA.ScheduleVDADtls.0.DateofAcquisition_input', 'VDA Date of Acquisition', vdaAcqDate, 'date', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
-    }
-    if (vdaTransferDate) {
-      pushEntry('ScheduleVDA.ScheduleVDADtls.0.DateofTransfer_input', 'VDA Date of Transfer', vdaTransferDate, 'date', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
-    }
-    pushEntry('ScheduleVDA.ScheduleVDADtls.0.HeadOfIncome', 'VDA Head of Income', vdaHead, 'select', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
-    pushEntry('ScheduleVDA.ScheduleVDADtls.0.CostofAcquisition', 'VDA Cost of Acquisition', vdaCost, 'currency', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
-    pushEntry('ScheduleVDA.ScheduleVDADtls.0.SaleConsideration', 'VDA Sale Consideration', vdaSale, 'currency', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
-  }
-
-  // Schedule CG Real Estate / Immovable Property metadata
-  const re = state.capitalGains.realEstate;
-  const reSale = Math.round(Number(re.saleConsideration ?? 0));
-  const reCost = Math.round(
-    re.acquiredBeforeJuly23_2024 && sp.realEstateComparison.chosenMethod === '20-indexed'
-      ? re.indexedCost
-      : re.purchaseCost,
-  );
-  const rePurchaseDate = (re.propertyPurchaseDate ?? '').trim();
-  const reSaleDate = (re.propertySaleDate ?? '').trim();
-  const reSdv = Math.round(Number(re.propertyStampDutyValue ?? 0));
-  const reBuyerName = (re.propertyBuyerName ?? '').trim();
-  const reBuyerSharePct = Number(re.propertyBuyerSharePct ?? 100);
-  const reBuyerAddr = (re.propertyBuyerAddress ?? '').trim();
-  const reBuyerState = (re.propertyBuyerStateCode ?? '').trim();
-  const reBuyerPin = (re.propertyBuyerPinCode ?? '').trim();
-  const cgLandGate = 'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls_add_lbl';
-  const cgBuyerGate = 'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls_add_lbl';
-  if (reSale > 0 || reSdv > 0 || reBuyerName || rePurchaseDate || reSaleDate) {
-    if (rePurchaseDate) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DateofPurchase_input', 'Property Date of Purchase', rePurchaseDate, 'date', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
-    }
-    if (reSaleDate) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DateofSale_input', 'Property Date of Sale', reSaleDate, 'date', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
-    }
-    if (reSale > 0) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.FullConsideration', 'Property Full Consideration', reSale, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
-    }
-    if (reSdv > 0) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.PropertyValuation', 'Property Stamp Duty Valuation', reSdv, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
-    }
-    if (reCost > 0) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DeductSec48.AquisitCost', 'Property Cost of Acquisition', reCost, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
-    }
-    if (reBuyerName) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.NameOfBuyer', 'Property Buyer Name', reBuyerName, 'text', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
-    }
-    pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.PercentageShare', 'Property Buyer Share %', reBuyerSharePct, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
-    if (reSale > 0 || reSdv > 0) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.Amount', 'Property Transfer Amount', reSale > 0 ? reSale : reSdv, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
-    }
-    if (reBuyerAddr) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.AddressOfProperty', 'Property Address', reBuyerAddr, 'text', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
-    }
-    if (reBuyerState) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.StateCode', 'Property State Code', reBuyerState, 'select', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
-    }
-    if (reBuyerPin) {
-      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.PinCode', 'Property PIN Code', reBuyerPin, 'text', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
-    }
-  }
-
-  // Schedule OS — Interest split & quarterly dividends
   const savInt = Math.round(Number(state.otherSources.savingsInterest ?? 0));
   const fdInt = Math.round(Number(state.otherSources.fdRdBondInterest ?? 0));
   const itRefundInt = Math.round(Number(state.otherSources.itRefundInterest ?? 0));
   const divTotal = Math.round(Number(state.otherSources.dividends ?? 0));
+  const famPension = Math.round(Number(state.otherSources.familyPension ?? 0));
   const divQ = state.otherSources.dividendsQuarterly ?? {
     q1: state.advanceTax?.quarterlyMatrix?.dividends?.[0] ?? 0,
     q2: state.advanceTax?.quarterlyMatrix?.dividends?.[1] ?? 0,
@@ -851,16 +741,83 @@ export function buildSignedAutofillPayload(
     q4: state.advanceTax?.quarterlyMatrix?.dividends?.[3] ?? 0,
     q5: state.advanceTax?.quarterlyMatrix?.dividends?.[4] ?? 0,
   };
+
+  // Legacy ITR-2 / ITR-3 emissions (kept intact — strictly gated away from ITR-1 / ITR-4).
   if (formCode === 'ITR-2' || formCode === 'ITR-3') {
-    if (savInt > 0) {
-      pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.SavBank', 'Savings Bank Interest', savInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+    if (bizCode) {
+      pushEntry('PartA_GEN2.NatOfBus.NatureOfBusiness.1.Code', 'Nature of Business Code', bizCode, 'select', 'PartA_GEN2.NatOfBus', 'regime');
     }
-    if (fdInt > 0) {
-      pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.TermDeposit', 'FD / Term Deposit Interest', fdInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+    if (bizTradeName) {
+      pushEntry('PartA_GEN2.NatOfBus.NatureOfBusiness.1.TradeName1', 'Business Trade Name', bizTradeName, 'text', 'PartA_GEN2.NatOfBus', 'regime');
     }
-    if (itRefundInt > 0) {
-      pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.IntrstFrmIncmTaxRefund', 'IT Refund Interest (Sec 244A)', itRefundInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+    if (bizDesc) {
+      pushEntry('PartA_GEN2.NatOfBus.NatureOfBusiness.1.Description', 'Nature of Business Description', bizDesc, 'text', 'PartA_GEN2.NatOfBus', 'regime');
     }
+
+    if (sp.stcg111ATaxable > 0) {
+      pushEntry('ScheduleCGFor23.ShortTermCapGainFor23.EquityMFonSTT.FullConsideration', 'STCG u/s 111A Full Consideration', Math.round(sp.stcg111ATaxable), 'currency', 'EquityMFonSTT', 'capitalGains');
+    }
+
+    const isinCode = (state.capitalGains.isinCode ?? '').trim();
+    const shareName = (state.capitalGains.shareName ?? '').trim();
+    const noOfShares = Math.round(Number(state.capitalGains.noOfShares ?? 0));
+    const salePricePerUnit = Math.round(Number(state.capitalGains.salePricePerUnit ?? 0));
+    const costOfAcq112A = Math.round(Number(state.capitalGains.costOfAcquisition112A ?? 0));
+    const fmv31Jan2018 = Math.round(Number(state.capitalGains.fmv31Jan2018 ?? 0));
+    if (isinCode) pushEntry('Schedule112A.Schedule112ADtls.0.ISINCode', '112A ISIN Code', isinCode, 'text', 'Schedule112A.Schedule112ADtls', 'schedule112A');
+    if (shareName) pushEntry('Schedule112A.Schedule112ADtls.0.ShareName', '112A Share Name', shareName, 'text', 'Schedule112A.Schedule112ADtls', 'schedule112A');
+    if (noOfShares > 0) pushEntry('Schedule112A.Schedule112ADtls.0.NoOfShares', '112A No. of Shares', noOfShares, 'currency', 'Schedule112A.Schedule112ADtls', 'schedule112A');
+    if (salePricePerUnit > 0) pushEntry('Schedule112A.Schedule112ADtls.0.SalePricePerUnit', '112A Sale Price Per Unit', salePricePerUnit, 'currency', 'Schedule112A.Schedule112ADtls', 'schedule112A');
+    if (costOfAcq112A > 0) pushEntry('Schedule112A.Schedule112ADtls.0.CostOfAcq', '112A Cost of Acquisition', costOfAcq112A, 'currency', 'Schedule112A.Schedule112ADtls', 'schedule112A');
+    if (fmv31Jan2018 > 0) pushEntry('Schedule112A.Schedule112ADtls.0.FairMktValue31Jan2018', '112A FMV as on 31-Jan-2018', fmv31Jan2018, 'currency', 'Schedule112A.Schedule112ADtls', 'schedule112A');
+
+    const vdaAcqDate = (state.capitalGains.vdaDateOfAcquisition ?? '').trim();
+    const vdaTransferDate = (state.capitalGains.vdaDateOfTransfer ?? '').trim();
+    const vdaHead = state.capitalGains.vdaIncomeHead ?? 'Capital Gain';
+    const vdaCost = Math.round(Number(state.capitalGains.cryptoAcquisitionCost ?? 0));
+    const vdaSale = Math.round(Number(state.capitalGains.cryptoSaleValue ?? 0));
+    if (vdaSale > 0 || vdaCost > 0 || vdaAcqDate || vdaTransferDate) {
+      if (vdaAcqDate) pushEntry('ScheduleVDA.ScheduleVDADtls.0.DateofAcquisition_input', 'VDA Date of Acquisition', vdaAcqDate, 'date', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
+      if (vdaTransferDate) pushEntry('ScheduleVDA.ScheduleVDADtls.0.DateofTransfer_input', 'VDA Date of Transfer', vdaTransferDate, 'date', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
+      pushEntry('ScheduleVDA.ScheduleVDADtls.0.HeadOfIncome', 'VDA Head of Income', vdaHead, 'select', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
+      pushEntry('ScheduleVDA.ScheduleVDADtls.0.CostofAcquisition', 'VDA Cost of Acquisition', vdaCost, 'currency', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
+      pushEntry('ScheduleVDA.ScheduleVDADtls.0.SaleConsideration', 'VDA Sale Consideration', vdaSale, 'currency', 'ScheduleVDA.ScheduleVDADtls', 'scheduleVDA');
+    }
+
+    const re = state.capitalGains.realEstate;
+    const reSale = Math.round(Number(re.saleConsideration ?? 0));
+    const reCost = Math.round(
+      re.acquiredBeforeJuly23_2024 && sp.realEstateComparison.chosenMethod === '20-indexed'
+        ? re.indexedCost
+        : re.purchaseCost,
+    );
+    const rePurchaseDate = (re.propertyPurchaseDate ?? '').trim();
+    const reSaleDate = (re.propertySaleDate ?? '').trim();
+    const reSdv = Math.round(Number(re.propertyStampDutyValue ?? 0));
+    const reBuyerName = (re.propertyBuyerName ?? '').trim();
+    const reBuyerSharePct = Number(re.propertyBuyerSharePct ?? 100);
+    const reBuyerAddr = (re.propertyBuyerAddress ?? '').trim();
+    const reBuyerState = (re.propertyBuyerStateCode ?? '').trim();
+    const reBuyerPin = (re.propertyBuyerPinCode ?? '').trim();
+    const cgLandGate = 'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls_add_lbl';
+    const cgBuyerGate = 'ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls_add_lbl';
+    if (reSale > 0 || reSdv > 0 || reBuyerName || rePurchaseDate || reSaleDate) {
+      if (rePurchaseDate) pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DateofPurchase_input', 'Property Date of Purchase', rePurchaseDate, 'date', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
+      if (reSaleDate) pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DateofSale_input', 'Property Date of Sale', reSaleDate, 'date', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
+      if (reSale > 0) pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.FullConsideration', 'Property Full Consideration', reSale, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
+      if (reSdv > 0) pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.PropertyValuation', 'Property Stamp Duty Valuation', reSdv, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
+      if (reCost > 0) pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.DeductSec48.AquisitCost', 'Property Cost of Acquisition', reCost, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgLandGate);
+      if (reBuyerName) pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.NameOfBuyer', 'Property Buyer Name', reBuyerName, 'text', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
+      pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.PercentageShare', 'Property Buyer Share %', reBuyerSharePct, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
+      if (reSale > 0 || reSdv > 0) pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.Amount', 'Property Transfer Amount', reSale > 0 ? reSale : reSdv, 'currency', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
+      if (reBuyerAddr) pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.AddressOfProperty', 'Property Address', reBuyerAddr, 'text', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
+      if (reBuyerState) pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.StateCode', 'Property State Code', reBuyerState, 'select', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
+      if (reBuyerPin) pushEntry('ScheduleCGFor23.LongTermCapGain23.SaleofLandBuild.SaleofLandBuildDtls.0.TrnsfImmblPrprtyDtls.0.PinCode', 'Property PIN Code', reBuyerPin, 'text', 'SaleofLandBuildDtls', 'capitalGains', cgBuyerGate, cgLandGate);
+    }
+
+    if (savInt > 0) pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.SavBank', 'Savings Bank Interest', savInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+    if (fdInt > 0) pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.TermDeposit', 'FD / Term Deposit Interest', fdInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
+    if (itRefundInt > 0) pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.InterestGross.IntrstFrmIncmTaxRefund', 'IT Refund Interest (Sec 244A)', itRefundInt, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
     if (divTotal > 0) {
       pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendGross', 'Gross Dividend Income', divTotal, 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
       pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Upto15Of6', 'Dividend Q1 (Upto 15 Jun)', Math.round(divQ.q1 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
@@ -869,228 +826,416 @@ export function buildSignedAutofillPayload(
       pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Up16Of12To15Of3', 'Dividend Q4 (16 Dec–15 Mar)', Math.round(divQ.q4 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
       pushEntry('ScheduleOS.IncOthThanOwnRaceHorse.DividendInc.DateRange.Up16Of3To31Of3', 'Dividend Q5 (16–31 Mar)', Math.round(divQ.q5 ?? 0), 'currency', 'ScheduleOS.ScheduleOS_Gr1', 'otherSources');
     }
+
+    const tdsTan = (state.taxesPaid.tdsDeductorTan ?? '').trim();
+    const tdsName = (state.taxesPaid.tdsDeductorName ?? '').trim();
+    const challanBsr = (state.taxesPaid.challanBsrCode ?? '').trim();
+    const challanDate = (state.taxesPaid.challanDepositDate ?? '').trim();
+    const challanSerial = (state.taxesPaid.challanSerialNo ?? '').trim();
+    if (tdsTan) pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.TANOfDeductor', 'TDS2 Deductor TAN', tdsTan, 'text', 'ScheduleTDS2', 'taxesPaid', 'ScheduleTDS2.TDSOthThanSalaryDtls_add_lbl');
+    if (tdsName) pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.DeductorName', 'TDS2 Deductor Name', tdsName, 'text', 'ScheduleTDS2', 'taxesPaid', 'ScheduleTDS2.TDSOthThanSalaryDtls_add_lbl');
+    if (tdsOther > 0) pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.TotTDSOnAmtPaid', 'TDS2 Total TDS Deducted', tdsOther, 'currency', 'ScheduleTDS2', 'taxesPaid', 'ScheduleTDS2.TDSOthThanSalaryDtls_add_lbl');
+    if (tcs > 0) pushEntry('ScheduleTCS.TCS.0.AmtTCSClaimedThisYear', 'TCS Claimed This Year', tcs, 'currency', 'ScheduleTCS', 'taxesPaid', 'ScheduleTCS.TCS_add_lbl');
+    if (challanBsr) pushEntry('ScheduleIT.TaxPayment.0.BSRCode', 'Challan 280 BSR Code', challanBsr, 'text', 'ScheduleIT', 'taxesPaid', 'ScheduleIT.TaxPayment_add_lbl');
+    if (challanDate) pushEntry('ScheduleIT.TaxPayment.0.DateDep', 'Challan 280 Deposit Date', challanDate, 'date', 'ScheduleIT', 'taxesPaid', 'ScheduleIT.TaxPayment_add_lbl');
+    if (challanSerial) pushEntry('ScheduleIT.TaxPayment.0.SrlNoOfChaln', 'Challan 280 Serial No.', challanSerial, 'text', 'ScheduleIT', 'taxesPaid', 'ScheduleIT.TaxPayment_add_lbl');
+    if (advanceAndSelfAssessment > 0) pushEntry('ScheduleIT.TaxPayment.0.Amt', 'Challan 280 Amount', advanceAndSelfAssessment, 'currency', 'ScheduleIT', 'taxesPaid', 'ScheduleIT.TaxPayment_add_lbl');
   }
 
-  // Taxes Paid — Schedule TDS2, Schedule TCS & Schedule IT metadata
-  const tdsTan = (state.taxesPaid.tdsDeductorTan ?? '').trim();
-  const tdsName = (state.taxesPaid.tdsDeductorName ?? '').trim();
-  const challanBsr = (state.taxesPaid.challanBsrCode ?? '').trim();
-  const challanDate = (state.taxesPaid.challanDepositDate ?? '').trim();
-  const challanSerial = (state.taxesPaid.challanSerialNo ?? '').trim();
-  if (tdsTan) {
-    pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.TANOfDeductor', 'TDS2 Deductor TAN', tdsTan, 'text', 'ScheduleTDS2', 'taxesPaid', 'ScheduleTDS2.TDSOthThanSalaryDtls_add_lbl');
-  }
-  if (tdsName) {
-    pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.DeductorName', 'TDS2 Deductor Name', tdsName, 'text', 'ScheduleTDS2', 'taxesPaid', 'ScheduleTDS2.TDSOthThanSalaryDtls_add_lbl');
-  }
-  if (tdsOther > 0) {
-    pushEntry('ScheduleTDS2.TDSOthThanSalaryDtls.0.TotTDSOnAmtPaid', 'TDS2 Total TDS Deducted', tdsOther, 'currency', 'ScheduleTDS2', 'taxesPaid', 'ScheduleTDS2.TDSOthThanSalaryDtls_add_lbl');
-  }
-  if (tcs > 0) {
-    pushEntry('ScheduleTCS.TCS.0.AmtTCSClaimedThisYear', 'TCS Claimed This Year', tcs, 'currency', 'ScheduleTCS', 'taxesPaid', 'ScheduleTCS.TCS_add_lbl');
-  }
-  if (challanBsr) {
-    pushEntry('ScheduleIT.TaxPayment.0.BSRCode', 'Challan 280 BSR Code', challanBsr, 'text', 'ScheduleIT', 'taxesPaid', 'ScheduleIT.TaxPayment_add_lbl');
-  }
-  if (challanDate) {
-    pushEntry('ScheduleIT.TaxPayment.0.DateDep', 'Challan 280 Deposit Date', challanDate, 'date', 'ScheduleIT', 'taxesPaid', 'ScheduleIT.TaxPayment_add_lbl');
-  }
-  if (challanSerial) {
-    pushEntry('ScheduleIT.TaxPayment.0.SrlNoOfChaln', 'Challan 280 Serial No.', challanSerial, 'text', 'ScheduleIT', 'taxesPaid', 'ScheduleIT.TaxPayment_add_lbl');
-  }
-  if (advanceAndSelfAssessment > 0) {
-    pushEntry('ScheduleIT.TaxPayment.0.Amt', 'Challan 280 Amount', advanceAndSelfAssessment, 'currency', 'ScheduleIT', 'taxesPaid', 'ScheduleIT.TaxPayment_add_lbl');
-  }
+  // Helper: emit verified AY 2026-27 House Property entries (zero Aadhaar)
+  const emitVerifiedHpEntries = (hpPrefix: string, hpAddGate: string) => {
+    const p = state.properties[0];
+    if (!p) return;
+    const hpEditGate = `${hpPrefix}_edit`;
+    const isLetOut = p.propertyType === 'Let Out' || (!p.propertyType && p.type === 'let-out');
+    const usageLabel = p.propertyType || (p.type === 'let-out' ? 'Let Out' : 'Self Occupied');
+    if (p.addrDetail) pushEntry(`${hpPrefix}.AddressDetailWithZipCode.AddrDetail`, 'HP Address', p.addrDetail, 'text', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
+    if (p.city) pushEntry(`${hpPrefix}.AddressDetailWithZipCode.CityOrTownOrDistrict`, 'HP City', p.city, 'text', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
+    if (p.stateCode) pushEntry(`${hpPrefix}.AddressDetailWithZipCode.StateCode_select`, 'HP State Code', p.stateCode, 'select', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
+    if (p.countryCode) pushEntry(`${hpPrefix}.AddressDetailWithZipCode.CountryCode_select`, 'HP Country Code', p.countryCode, 'select', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
+    if (p.pinCode) pushEntry(`${hpPrefix}.AddressDetailWithZipCode.PinCode`, 'HP PIN Code', p.pinCode, 'text', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
+    pushEntry(`${hpPrefix}.PropertyOwner_select`, 'HP Property Owner', p.propertyOwner || 'Self', 'select', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
+    pushEntry(`${hpPrefix}.PropCoOwnedFlg_select`, 'HP Co-Owned', p.coOwned || 'No', 'select', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
+    pushEntry(`${hpPrefix}.IfLetOut_select`, 'HP Property Type', usageLabel, 'select', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
 
-  // Explicit typed entries for ITR-1 / ITR-4 active schedules
-  if (formCode === 'ITR-1' || formCode === 'ITR-4') {
+    if (isLetOut && p.tenant && (p.tenant.name || p.tenant.pan || p.tenant.panTan)) {
+      if (p.tenant.name) pushEntry(`${hpPrefix}.TenantDetails.0.NameofTenant`, 'HP Tenant Name', p.tenant.name, 'text', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
+      if (p.tenant.pan) pushEntry(`${hpPrefix}.TenantDetails.0.PANofTenant`, 'HP Tenant PAN', p.tenant.pan, 'text', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
+      if (p.tenant.panTan) pushEntry(`${hpPrefix}.TenantDetails.0.PANTANofTenant`, 'HP Tenant PAN/TAN', p.tenant.panTan, 'text', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
+    }
+
+    if (Math.round(p.grossAnnualRent) > 0) pushEntry(`${hpPrefix}.Rentdetails.AnnualLetableValue`, 'HP Gross Rent Received', Math.round(p.grossAnnualRent), 'currency', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
+    if (Math.round(p.rentNotRealized ?? 0) > 0) pushEntry(`${hpPrefix}.Rentdetails.RentNotRealized`, 'HP Unrealized Rent', Math.round(p.rentNotRealized ?? 0), 'currency', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
+    if (Math.round(p.municipalTaxes) > 0) pushEntry(`${hpPrefix}.Rentdetails.LocalTaxes`, 'HP Municipal Taxes Paid', Math.round(p.municipalTaxes), 'currency', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
+    if (Math.round(p.arrearsUnrealizedRentRcvd ?? 0) > 0) pushEntry(`${hpPrefix}.Rentdetails.ArrearsUnrealizedRentRcvd`, 'HP Arrears / Unrealized Rent Received', Math.round(p.arrearsUnrealizedRentRcvd ?? 0), 'currency', 'PropertyDetails', 'houseProperty', hpAddGate, hpEditGate);
+
+    const loan = p.loan24b;
+    const loanInterest = Math.round(loan?.interestUs24B ?? p.homeLoanInterest ?? 0);
+    if (loan && loanInterest > 0) {
+      const loanGate = `${hpPrefix}.Rentdetails.ScheduleUs24B.ScheduleUs24BDtls_add_another`;
+      pushEntry(`${hpPrefix}.Rentdetails.ScheduleUs24B.ScheduleUs24BDtls.0.LoanTknFrom_select`, '24(b) Loan Taken From', loan.loanTakenFrom || 'Bank', 'select', 'ScheduleUs24BDtls', 'houseProperty', loanGate, hpAddGate);
+      if (loan.bankOrInstnName) pushEntry(`${hpPrefix}.Rentdetails.ScheduleUs24B.ScheduleUs24BDtls.0.BankOrInstnName`, '24(b) Bank / Institution Name', loan.bankOrInstnName, 'text', 'ScheduleUs24BDtls', 'houseProperty', loanGate, hpAddGate);
+      if (loan.loanAccountNo) pushEntry(`${hpPrefix}.Rentdetails.ScheduleUs24B.ScheduleUs24BDtls.0.LoanAccNoOfBankOrInstnRefNo`, '24(b) Loan Account No.', loan.loanAccountNo, 'text', 'ScheduleUs24BDtls', 'houseProperty', loanGate, hpAddGate);
+      if (loan.sanctionDate) pushEntry(`${hpPrefix}.Rentdetails.ScheduleUs24B.ScheduleUs24BDtls.0.DateofLoan_input`, '24(b) Loan Sanction Date', formatItdDate(loan.sanctionDate), 'date', 'ScheduleUs24BDtls', 'houseProperty', loanGate, hpAddGate);
+      if (Math.round(loan.totalLoanAmt) > 0) pushEntry(`${hpPrefix}.Rentdetails.ScheduleUs24B.ScheduleUs24BDtls.0.TotalLoanAmt`, '24(b) Total Loan Amount', Math.round(loan.totalLoanAmt), 'currency', 'ScheduleUs24BDtls', 'houseProperty', loanGate, hpAddGate);
+      if (Math.round(loan.outstandingAmt) > 0) pushEntry(`${hpPrefix}.Rentdetails.ScheduleUs24B.ScheduleUs24BDtls.0.LoanOutstndngAmt`, '24(b) Loan Outstanding Amount', Math.round(loan.outstandingAmt), 'currency', 'ScheduleUs24BDtls', 'houseProperty', loanGate, hpAddGate);
+      pushEntry(`${hpPrefix}.Rentdetails.ScheduleUs24B.ScheduleUs24BDtls.0.InterestUs24B`, '24(b) Interest Paid', loanInterest, 'currency', 'ScheduleUs24BDtls', 'houseProperty', loanGate, hpAddGate);
+    }
+  };
+
+  // Helper: emit verified Other Sources rows using exact verbatim portal dropdown strings
+  const collectOsRows = (): Array<{ nature: string; amount: number }> => {
+    const rows: Array<{ nature: string; amount: number }> = [];
+    if (savInt > 0) rows.push({ nature: 'Interest from Saving Bank Account', amount: savInt });
+    if (fdInt > 0) rows.push({ nature: 'Interest from Deposit(Bank/Post Office/Cooperative Society)', amount: fdInt });
+    if (itRefundInt > 0) rows.push({ nature: 'Interest from Income Tax Refund', amount: itRefundInt });
+    if (famPension > 0) rows.push({ nature: 'Family pension', amount: famPension });
+    if (divTotal > 0) rows.push({ nature: 'Dividend', amount: divTotal });
+    const gifts = Math.round(Number(state.otherSources.taxableGifts ?? 0));
+    if (gifts > 0) rows.push({ nature: 'Any Other', amount: gifts });
+    return rows;
+  };
+
+  const employerCategory = (state.profile.employerCategory || 'Others').trim();
+  const tds1Rows = state.taxesPaid.tds1Rows ?? [];
+  const tds2Rows = state.taxesPaid.tds2Rows ?? [];
+  const tds3Rows = state.taxesPaid.tds3Rows ?? [];
+  const tcsRows = state.taxesPaid.tcsRows ?? [];
+  const challanRows = state.taxesPaid.challanRows ?? [];
+  const sec10Rows = state.employers.flatMap((e) => e.sec10Allowances ?? []).filter((r) => r.amount > 0 && r.natureDesc);
+  const exemptRows = (state.business.exemptIncomeRows ?? []).filter((r) => r.amount > 0 && r.category && r.subCategory);
+  const ltcg112ASale = Math.round(Number(state.capitalGains.ltcg112ATotalSaleConsideration ?? 0));
+  const ltcg112ACost = Math.round(Number(state.capitalGains.ltcg112ATotalCostOfAcquisition ?? 0));
+  const ltcg112AGain = Math.max(0, ltcg112ASale - ltcg112ACost);
+  const reliefUs89 = Math.round(Number(state.taxesPaid.reliefUs89 ?? 0));
+
+  // =========================================================================
+  // EXACT VERIFIED AY 2026-27 EMITTERS: ITR-1 (fo-itr1-ay2026)
+  // =========================================================================
+  if (formCode === 'ITR-1') {
+    pushEntry('Personal_Information.EmployerCategory_select', 'Employer Category', employerCategory, 'select', 'Personal_Information', 'regime');
+    pushEntry('Personal_Information.FilingStatus.OptOutNewTaxRegime', 'Opt Out of New Tax Regime', winKey === 'old' ? 'Y' : 'N', 'radio', 'Personal_Information', 'regime');
+    pushEntry('Personal_Information.FilingStatus.AsseseeRepFlg', 'Representative Assessee Flag', 'N', 'radio', 'Personal_Information', 'regime');
+
     if (salaryActive) {
-      pushEntry(
-        'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.Salary',
-        'Salary u/s 17(1)',
-        isHuf ? 0 : sec17_1,
-        'currency',
-        'ScheduleS',
-        'salary',
-      );
-      if (!isHuf && sec17_2 > 0) {
-        pushEntry(
-          'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.PerquisitesValue',
-          'Perquisites u/s 17(2)',
-          sec17_2,
-          'currency',
-          'ScheduleS',
-          'salary',
-        );
-      }
-      if (!isHuf && sec17_3 > 0) {
-        pushEntry(
-          'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.ProfitsInSalary',
-          'Profits in lieu u/s 17(3)',
-          sec17_3,
-          'currency',
-          'ScheduleS',
-          'salary',
-        );
-      }
-      const profTax = Math.round(win.professionalTaxDeduction);
-      if (profTax > 0) {
-        pushEntry(
-          'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.ProfessionalTaxUs16iii',
-          'Professional Tax u/s 16(iii)',
-          profTax,
-          'currency',
-          'ScheduleS',
-          'salary',
-        );
-      }
-      if (!isHuf && hra10_13A > 0) {
-        pushEntry('ScheduleEA10_13A.Placeofwork', 'HRA Place of Work', isMetro ? 'Metro' : 'Non-Metro', 'select', 'ScheduleEA10_13A', 'salary');
-        pushEntry('ScheduleEA10_13A.BasicSalary', 'HRA Basic Salary', basicSalary, 'currency', 'ScheduleEA10_13A', 'salary');
-        pushEntry('ScheduleEA10_13A.ActlHRARecv', 'HRA Actual Received', actualHraReceived, 'currency', 'ScheduleEA10_13A', 'salary');
-        pushEntry('ScheduleEA10_13A.ActlRentPaid', 'HRA Actual Rent Paid', actualRentPaid, 'currency', 'ScheduleEA10_13A', 'salary');
+      const salParent = 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary_edit';
+      const salAddGate = 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.AllwncExemptUs10Dtls_add_another';
+      pushEntry('Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.Salary', 'Salary u/s 17(1)', isHuf ? 0 : sec17_1, 'currency', 'Income_From_Salary', 'salary', undefined, salParent);
+      if (!isHuf && sec17_2 > 0) pushEntry('Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.PerquisitesValue', 'Perquisites u/s 17(2)', sec17_2, 'currency', 'Income_From_Salary', 'salary', undefined, salParent);
+      if (!isHuf && sec17_3 > 0) pushEntry('Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.ProfitsInSalary', 'Profits in lieu u/s 17(3)', sec17_3, 'currency', 'Income_From_Salary', 'salary', undefined, salParent);
+      for (let i = 0; i < sec10Rows.length; i++) {
+        pushEntry(`Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.AllwncExemptUs10Dtls.${i}.SalNatureDesc_select`, `Sec 10 Allowance ${i + 1} Nature`, sec10Rows[i].natureDesc, 'select', 'AllwncExemptUs10Dtls', 'salary', salAddGate, salParent);
+        pushEntry(`Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.AllwncExemptUs10Dtls.${i}.SalOthAmount`, `Sec 10 Allowance ${i + 1} Amount`, Math.round(sec10Rows[i].amount), 'currency', 'AllwncExemptUs10Dtls', 'salary', salAddGate, salParent);
       }
     }
 
     if (hpActive) {
-      if (grossRent > 0) {
-        pushEntry(
-          'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_HP.GrossRentReceived',
-          'HP Gross Rent Received',
-          grossRent,
-          'currency',
-          'ScheduleHP',
-          'houseProperty',
-        );
-      }
-      if (municipalTaxes > 0) {
-        pushEntry(
-          'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_HP.TaxPaidlocalAuth',
-          'HP Municipal Taxes Paid',
-          municipalTaxes,
-          'currency',
-          'ScheduleHP',
-          'houseProperty',
-        );
-      }
-      if (homeLoanInterest24b > 0) {
-        pushEntry(
-          'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_HP.InterestPayable',
-          'HP Home Loan Interest u/s 24(b)',
-          homeLoanInterest24b,
-          'currency',
-          'ScheduleHP',
-          'houseProperty',
-        );
-      }
+      emitVerifiedHpEntries(
+        'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_HP.PropertyDetails.0',
+        'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_HP.PropertyDetails_add_another',
+      );
     }
 
-    if (osActive) {
-      if (savInt > 0) {
-        pushEntry('Gross_Total_Income.Income_From_OS.InterestGross.SavBank', 'Savings Bank Interest', savInt, 'currency', 'Income_From_OS', 'otherSources');
-      }
-      if (fdInt > 0) {
-        pushEntry('Gross_Total_Income.Income_From_OS.InterestGross.TermDeposit', 'FD / Term Deposit Interest', fdInt, 'currency', 'Income_From_OS', 'otherSources');
-      }
-      if (itRefundInt > 0) {
-        pushEntry('Gross_Total_Income.Income_From_OS.InterestGross.IntrstFrmIncmTaxRefund', 'IT Refund Interest (Sec 244A)', itRefundInt, 'currency', 'Income_From_OS', 'otherSources');
-      }
-      if (divTotal > 0) {
-        pushEntry('Gross_Total_Income.Income_From_OS.DividendGross', 'Gross Dividend Income', divTotal, 'currency', 'Income_From_OS', 'otherSources');
-        pushEntry('Gross_Total_Income.Income_From_OS.DividendInc.DateRange.Upto15Of6', 'Dividend Q1 (Upto 15 Jun)', Math.round(divQ.q1 ?? 0), 'currency', 'Income_From_OS', 'otherSources');
-        pushEntry('Gross_Total_Income.Income_From_OS.DividendInc.DateRange.Upto15Of9', 'Dividend Q2 (16 Jun–15 Sep)', Math.round(divQ.q2 ?? 0), 'currency', 'Income_From_OS', 'otherSources');
-        pushEntry('Gross_Total_Income.Income_From_OS.DividendInc.DateRange.Up16Of9To15Of12', 'Dividend Q3 (16 Sep–15 Dec)', Math.round(divQ.q3 ?? 0), 'currency', 'Income_From_OS', 'otherSources');
-        pushEntry('Gross_Total_Income.Income_From_OS.DividendInc.DateRange.Up16Of12To15Of3', 'Dividend Q4 (16 Dec–15 Mar)', Math.round(divQ.q4 ?? 0), 'currency', 'Income_From_OS', 'otherSources');
-        pushEntry('Gross_Total_Income.Income_From_OS.DividendInc.DateRange.Up16Of3To31Of3', 'Dividend Q5 (16–31 Mar)', Math.round(divQ.q5 ?? 0), 'currency', 'Income_From_OS', 'otherSources');
-      }
+    const osRows = collectOsRows();
+    const osGate1 = 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_OS.OthersIncDtlsOthSrc_add_another';
+    for (let i = 0; i < osRows.length; i++) {
+      pushEntry(`Gross_Total_Income.ITR1_IncomeDeductions.Income_From_OS.OthersIncDtlsOthSrc.${i}.OthSrcNatureDesc_select`, `Other Sources ${i + 1} Nature`, osRows[i].nature, 'select', 'OthersIncDtlsOthSrc', 'otherSources', osGate1);
+      pushEntry(`Gross_Total_Income.ITR1_IncomeDeductions.Income_From_OS.OthersIncDtlsOthSrc.${i}.OthSrcOthAmount`, `Other Sources ${i + 1} Amount`, osRows[i].amount, 'currency', 'OthersIncDtlsOthSrc', 'otherSources', osGate1);
     }
 
-    if (formCode === 'ITR-4' && businessActive) {
-      const itr4Gate44ADA = 'Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA_add_lbl';
-      const itr4Gate44AD = 'Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD_add_lbl';
-      if (grossReceipts44ADA > 0) {
-        pushEntry(
-          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTrnOverBank44ADA',
-          '44ADA Gross Receipts (Bank / Digital)',
-          grossReceipts44ADA,
-          'currency',
-          'P44ADAObject',
-          'businessBP',
-          itr4Gate44ADA,
-        );
+    const eiGate1 = 'Gross_Total_Income.ITR1_IncomeDeductions.Exempt_Income.ExemptIncAgriOthUs10Dtls_add_another';
+    for (let i = 0; i < exemptRows.length; i++) {
+      pushEntry(`Gross_Total_Income.ITR1_IncomeDeductions.Exempt_Income.ExemptIncAgriOthUs10Dtls.${i}.Category_select`, `Exempt Income ${i + 1} Category`, exemptRows[i].category, 'select', 'ExemptIncAgriOthUs10Dtls', 'scheduleEI', eiGate1);
+      pushEntry(`Gross_Total_Income.ITR1_IncomeDeductions.Exempt_Income.ExemptIncAgriOthUs10Dtls.${i}.SubCategory_select`, `Exempt Income ${i + 1} Sub-Category`, exemptRows[i].subCategory, 'select', 'ExemptIncAgriOthUs10Dtls', 'scheduleEI', eiGate1);
+      pushEntry(`Gross_Total_Income.ITR1_IncomeDeductions.Exempt_Income.ExemptIncAgriOthUs10Dtls.${i}.OthAmount`, `Exempt Income ${i + 1} Amount`, Math.round(exemptRows[i].amount), 'currency', 'ExemptIncAgriOthUs10Dtls', 'scheduleEI', eiGate1);
+    }
+
+    if ((ltcg112ASale > 0 || ltcg112ACost > 0) && ltcg112AGain <= 125_000) {
+      pushEntry('Gross_Total_Income.ITR1_IncomeDeductions.LTCG112A.TotSaleCnsdrn', '112A Total Sale Consideration', ltcg112ASale, 'currency', 'LTCG112A', 'schedule112A');
+      pushEntry('Gross_Total_Income.ITR1_IncomeDeductions.LTCG112A.TotCstAcqisn', '112A Total Cost of Acquisition', ltcg112ACost, 'currency', 'LTCG112A', 'schedule112A');
+    }
+
+    if (sec80CCD2 > 0) {
+      pushEntry('Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer', 'Section 80CCD(2)', sec80CCD2, 'currency', 'ScheduleVIA', 'deductionsVIA', undefined, 'Total_Deductions.ScheduleVIA.Sec80CCD2_edit');
+    }
+
+    // Tax Paid — ITR-1
+    const tds1Gate = 'Tax_Paid.TDSonSalaries.TDSonSalary_add_another';
+    for (let i = 0; i < tds1Rows.length; i++) {
+      const r = tds1Rows[i];
+      if (r.tan) pushEntry(`Tax_Paid.TDSonSalaries.TDSonSalary.${i}.EmployerOrDeductorOrCollectDetl.TAN`, `TDS1 Row ${i + 1} TAN`, r.tan, 'text', 'TDSonSalary', 'taxesPaid', tds1Gate);
+      if (r.employerName) pushEntry(`Tax_Paid.TDSonSalaries.TDSonSalary.${i}.EmployerOrDeductorOrCollectDetl.EmployerOrDeductorOrCollecterName`, `TDS1 Row ${i + 1} Employer`, r.employerName, 'text', 'TDSonSalary', 'taxesPaid', tds1Gate);
+      pushEntry(`Tax_Paid.TDSonSalaries.TDSonSalary.${i}.IncChrgSal`, `TDS1 Row ${i + 1} Income Chargeable`, Math.round(r.incomeChargeableSal), 'currency', 'TDSonSalary', 'taxesPaid', tds1Gate);
+      pushEntry(`Tax_Paid.TDSonSalaries.TDSonSalary.${i}.TotalTDSSal`, `TDS1 Row ${i + 1} TDS Deducted`, Math.round(r.tdsDeducted), 'currency', 'TDSonSalary', 'taxesPaid', tds1Gate);
+    }
+
+    const tds2Gate1 = 'Tax_Paid.TDSonOthThanSals.TDSonOthThanSal_add_another';
+    for (let i = 0; i < tds2Rows.length; i++) {
+      const r = tds2Rows[i];
+      if (r.tan) pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSal.${i}.EmployerOrDeductorOrCollectDetl.TAN`, `TDS2 Row ${i + 1} TAN`, r.tan, 'text', 'TDSonOthThanSal', 'taxesPaid', tds2Gate1);
+      if (r.deductorName) pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSal.${i}.EmployerOrDeductorOrCollectDetl.EmployerOrDeductorOrCollecterName`, `TDS2 Row ${i + 1} Deductor`, r.deductorName, 'text', 'TDSonOthThanSal', 'taxesPaid', tds2Gate1);
+      if (r.tdsSection) pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSal.${i}.TDSSection_select`, `TDS2 Row ${i + 1} Section`, r.tdsSection, 'select', 'TDSonOthThanSal', 'taxesPaid', tds2Gate1);
+      pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSal.${i}.AmtForTaxDeduct`, `TDS2 Row ${i + 1} Gross Amount`, Math.round(r.grossReceipt), 'currency', 'TDSonOthThanSal', 'taxesPaid', tds2Gate1);
+      if (r.deductedYr) pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSal.${i}.DeductedYr_select`, `TDS2 Row ${i + 1} Year`, r.deductedYr, 'select', 'TDSonOthThanSal', 'taxesPaid', tds2Gate1);
+      pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSal.${i}.TotTDSOnAmtPaid`, `TDS2 Row ${i + 1} TDS Deducted`, Math.round(r.tdsDeducted), 'currency', 'TDSonOthThanSal', 'taxesPaid', tds2Gate1);
+      pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSal.${i}.ClaimOutOfTotTDSOnAmtPaid`, `TDS2 Row ${i + 1} TDS Claimed`, Math.round(r.tdsClaimed), 'currency', 'TDSonOthThanSal', 'taxesPaid', tds2Gate1);
+    }
+
+    const tds3Gate = 'Tax_Paid.ScheduleTDS3Dtls.TDS3Details_add_another';
+    for (let i = 0; i < tds3Rows.length; i++) {
+      const r = tds3Rows[i];
+      if (r.panOfTenant) pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.PANofTenant`, `TDS3 Row ${i + 1} Tenant PAN`, r.panOfTenant, 'text', 'TDS3Details', 'taxesPaid', tds3Gate);
+      if (r.nameOfTenant) pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.NameOfTenant`, `TDS3 Row ${i + 1} Tenant Name`, r.nameOfTenant, 'text', 'TDS3Details', 'taxesPaid', tds3Gate);
+      if (r.tdsSection) pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.TDSSection_select`, `TDS3 Row ${i + 1} Section`, r.tdsSection, 'select', 'TDS3Details', 'taxesPaid', tds3Gate);
+      pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.GrsRcptToTaxDeduct`, `TDS3 Row ${i + 1} Gross Receipt`, Math.round(r.grossReceipt), 'currency', 'TDS3Details', 'taxesPaid', tds3Gate);
+      if (r.deductedYr) pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.DeductedYr_select`, `TDS3 Row ${i + 1} Year`, r.deductedYr, 'select', 'TDS3Details', 'taxesPaid', tds3Gate);
+      pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.TDSDeducted`, `TDS3 Row ${i + 1} TDS Deducted`, Math.round(r.tdsDeducted), 'currency', 'TDS3Details', 'taxesPaid', tds3Gate);
+      pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.TDSClaimed`, `TDS3 Row ${i + 1} TDS Claimed`, Math.round(r.tdsClaimed), 'currency', 'TDS3Details', 'taxesPaid', tds3Gate);
+    }
+
+    const tcsGate = 'Tax_Paid.ScheduleTCS.TCS_add_another';
+    for (let i = 0; i < tcsRows.length; i++) {
+      const r = tcsRows[i];
+      if (r.tan) pushEntry(`Tax_Paid.ScheduleTCS.TCS.${i}.EmployerOrDeductorOrCollectDetl.TAN`, `TCS Row ${i + 1} TAN`, r.tan, 'text', 'ScheduleTCS', 'taxesPaid', tcsGate);
+      if (r.collectorName) pushEntry(`Tax_Paid.ScheduleTCS.TCS.${i}.EmployerOrDeductorOrCollectDetl.EmployerOrDeductorOrCollecterName`, `TCS Row ${i + 1} Collector`, r.collectorName, 'text', 'ScheduleTCS', 'taxesPaid', tcsGate);
+      pushEntry(`Tax_Paid.ScheduleTCS.TCS.${i}.AmtTaxCollected`, `TCS Row ${i + 1} Gross Amount`, Math.round(r.grossAmt), 'currency', 'ScheduleTCS', 'taxesPaid', tcsGate);
+      if (r.collectedYr) pushEntry(`Tax_Paid.ScheduleTCS.TCS.${i}.CollectedYr_select`, `TCS Row ${i + 1} Year`, r.collectedYr, 'select', 'ScheduleTCS', 'taxesPaid', tcsGate);
+      pushEntry(`Tax_Paid.ScheduleTCS.TCS.${i}.TotalTCS`, `TCS Row ${i + 1} Total TCS`, Math.round(r.totalTcs), 'currency', 'ScheduleTCS', 'taxesPaid', tcsGate);
+      pushEntry(`Tax_Paid.ScheduleTCS.TCS.${i}.AmtTCSClaimedThisYear`, `TCS Row ${i + 1} Claimed`, Math.round(r.tcsClaimed), 'currency', 'ScheduleTCS', 'taxesPaid', tcsGate);
+    }
+
+    const chGate1 = 'Tax_Paid.TaxPayments.TaxPayment_add_another';
+    for (let i = 0; i < challanRows.length; i++) {
+      const r = challanRows[i];
+      if (r.bsrCode) pushEntry(`Tax_Paid.TaxPayments.TaxPayment.${i}.BSRCode`, `Challan ${i + 1} BSR Code`, r.bsrCode, 'text', 'TaxPayment', 'taxesPaid', chGate1);
+      if (r.depositDate) pushEntry(`Tax_Paid.TaxPayments.TaxPayment.${i}.DateDep_input`, `Challan ${i + 1} Deposit Date`, formatItdDate(r.depositDate), 'date', 'TaxPayment', 'taxesPaid', chGate1);
+      if (r.serialNo) pushEntry(`Tax_Paid.TaxPayments.TaxPayment.${i}.SrlNoOfChaln`, `Challan ${i + 1} Serial No.`, r.serialNo, 'text', 'TaxPayment', 'taxesPaid', chGate1);
+      pushEntry(`Tax_Paid.TaxPayments.TaxPayment.${i}.Amt`, `Challan ${i + 1} Amount`, Math.round(r.amount), 'currency', 'TaxPayment', 'taxesPaid', chGate1);
+    }
+
+    if (reliefUs89 > 0) {
+      pushEntry('Total_Tax_Liability.Computatin_of_Tax.Section89', 'Relief u/s 89', reliefUs89, 'currency', 'Total_Tax_Liability', 'partB_TTI');
+    }
+  }
+
+  // =========================================================================
+  // EXACT VERIFIED AY 2026-27 EMITTERS: ITR-4 (fo-itr4-ay2026)
+  // =========================================================================
+  if (formCode === 'ITR-4') {
+    const f10 = state.profile.form10IEA ?? {
+      filedEarlierAY: 'N' as const,
+      earlierAY: '',
+      earlierAckNo: '',
+      filedCurrAY: (winKey === 'old' ? 'Y' : 'N') as 'Y' | 'N',
+      currAYDate: '',
+      currAYAckNo: '',
+    };
+    const earlierFlag = f10.filedEarlierAY === 'Y' ? 'Y' : 'N';
+    const currFlag = winKey === 'old' ? 'Y' : f10.filedCurrAY === 'Y' ? 'Y' : 'N';
+
+    pushEntry('Personal_Information.EmployerCategory_select', 'Employer Category', employerCategory, 'select', 'Personal_Information', 'regime');
+    // Form10IEAEarlierAYOldRegime MUST be clicked before F10IEACurrAYOldRegime mounts.
+    pushEntry('Personal_Information.FilingStatus.TaxRegimeDetails.Form10IEAEarlierAYOldRegime', 'Form 10-IEA Filed Earlier AY', earlierFlag, 'radio', 'Personal_Information', 'regime');
+    if (earlierFlag === 'N') {
+      pushEntry('Personal_Information.FilingStatus.TaxRegimeDetails.F10IEACurrAYOldRegime', 'Form 10-IEA Current AY Opt-Out', currFlag, 'radio', 'Personal_Information', 'regime');
+      if (currFlag === 'Y') {
+        if (f10.currAYDate) pushEntry('Personal_Information.FilingStatus.TaxRegimeDetails.F10IEADateCurrAYOldTax_input', 'Form 10-IEA Filing Date', formatItdDate(f10.currAYDate), 'date', 'Personal_Information', 'regime');
+        if (f10.currAYAckNo) pushEntry('Personal_Information.FilingStatus.TaxRegimeDetails.F10IEAAckNoCurrAYOldTax', 'Form 10-IEA Ack No.', f10.currAYAckNo, 'number', 'Personal_Information', 'regime');
       }
-      if (deemedProfit44ADA > 0) {
-        pushEntry(
-          'Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.TotPersumptiveInc44ADA',
-          '44ADA Presumptive Income',
-          deemedProfit44ADA,
-          'currency',
-          'P44ADAObject',
-          'businessBP',
-          itr4Gate44ADA,
-        );
-      }
+    }
+    pushEntry('Personal_Information.FilingStatus.AsseseeRepFlg', 'Representative Assessee Flag', 'N', 'radio', 'Personal_Information', 'regime');
+
+    // Business & Profession (Income_From_BP)
+    const bpParent = 'Gross_Total_Income.Income_From_BP_edit';
+    const meta44AD = state.business.meta44AD;
+    const meta44ADA = state.business.meta44ADA;
+    const meta44AE = state.business.meta44AE;
+    const other44AD = Math.round(Number(state.business.otherModeReceipts44AD ?? 0));
+    const cash44ADA = Math.round(Number(state.business.cashReceipts44ADA ?? 0));
+    const other44ADA = Math.round(Number(state.business.otherModeReceipts44ADA ?? 0));
+    const aeCarriages = state.business.goodsCarriages44AE ?? [];
+
+    if (digitalTurnover44AD > 0 || cashTurnover44AD > 0 || other44AD > 0 || meta44AD?.codeAD) {
+      const gate44AD = 'Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD_add_another';
+      if (meta44AD?.nameOfBusiness || bizTradeName) pushEntry('Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD.0.NameOfBusiness', '44AD Name of Business', meta44AD?.nameOfBusiness || bizTradeName, 'text', 'NatOfBus44AD', 'businessBP', gate44AD, bpParent);
+      pushEntry('Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD.0.CodeAD_select', '44AD Business Code', meta44AD?.codeAD || bizCode || '09028', 'select', 'NatOfBus44AD', 'businessBP', gate44AD, bpParent);
+      if (meta44AD?.description || bizDesc) pushEntry('Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD.0.Description', '44AD Description', meta44AD?.description || bizDesc, 'text', 'NatOfBus44AD', 'businessBP', gate44AD, bpParent);
       if (digitalTurnover44AD > 0) {
-        pushEntry(
-          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverBank',
-          '44AD Digital Turnover',
-          digitalTurnover44AD,
-          'currency',
-          'P44ADObject',
-          'businessBP',
-          itr4Gate44AD,
-        );
-        pushEntry(
-          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.PersumptiveInc44AD6Per',
-          '44AD Presumptive Income (6% Digital)',
-          Math.round(digitalTurnover44AD * 0.06),
-          'currency',
-          'P44ADObject',
-          'businessBP',
-          itr4Gate44AD,
-        );
+        pushEntry('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverBank', '44AD Digital Turnover', digitalTurnover44AD, 'currency', 'P44ADObject', 'businessBP', undefined, bpParent);
+        pushEntry('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp2.PersumptiveInc44AD6Per', '44AD Presumptive Income (6%)', Math.round(digitalTurnover44AD * 0.06), 'currency', 'P44ADObject', 'businessBP', undefined, bpParent);
       }
       if (cashTurnover44AD > 0) {
-        pushEntry(
-          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTotalTrnOverInCash',
-          '44AD Cash Turnover',
-          cashTurnover44AD,
-          'currency',
-          'P44ADObject',
-          'businessBP',
-          itr4Gate44AD,
-        );
-        pushEntry(
-          'Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.PersumptiveInc44AD8Per',
-          '44AD Presumptive Income (8% Cash)',
-          Math.round(cashTurnover44AD * 0.08),
-          'currency',
-          'P44ADObject',
-          'businessBP',
-          itr4Gate44AD,
-        );
+        pushEntry('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTotalTrnOverInCash', '44AD Cash Turnover', cashTurnover44AD, 'currency', 'P44ADObject', 'businessBP', undefined, bpParent);
+        pushEntry('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp2.PersumptiveInc44AD8Per', '44AD Presumptive Income (8%)', Math.round(cashTurnover44AD * 0.08), 'currency', 'P44ADObject', 'businessBP', undefined, bpParent);
+      }
+      if (other44AD > 0) {
+        pushEntry('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverAnyOthMode', '44AD Other Mode Turnover', other44AD, 'currency', 'P44ADObject', 'businessBP', undefined, bpParent);
       }
     }
 
-    if (viaActive) {
-      if (sec80C > 0) {
-        pushEntry('Total_Deductions.ScheduleVIA.Sec80C.UsrSection80C', 'Section 80C', sec80C, 'currency', 'ScheduleVIA', 'deductionsVIA');
+    if (grossReceipts44ADA > 0 || cash44ADA > 0 || other44ADA > 0 || meta44ADA?.codeADA) {
+      const gate44ADA = 'Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA_add_another';
+      const bank44ADA = Math.max(0, grossReceipts44ADA - cash44ADA - other44ADA);
+      if (meta44ADA?.nameOfBusiness || bizTradeName) pushEntry('Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA.0.NameOfBusiness', '44ADA Name of Profession', meta44ADA?.nameOfBusiness || bizTradeName, 'text', 'NatOfBus44ADA', 'businessBP', gate44ADA, bpParent);
+      pushEntry('Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA.0.CodeADA_select', '44ADA Profession Code', meta44ADA?.codeADA || bizCode || '14001', 'select', 'NatOfBus44ADA', 'businessBP', gate44ADA, bpParent);
+      if (meta44ADA?.description || bizDesc) pushEntry('Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA.0.Description', '44ADA Description', meta44ADA?.description || bizDesc, 'text', 'NatOfBus44ADA', 'businessBP', gate44ADA, bpParent);
+      if (bank44ADA > 0) pushEntry('Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTrnOverBank44ADA', '44ADA Bank Receipts', bank44ADA, 'currency', 'P44ADAObject', 'businessBP', undefined, bpParent);
+      if (cash44ADA > 0) pushEntry('Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTotalTrnOverInCash44ADA', '44ADA Cash Receipts', cash44ADA, 'currency', 'P44ADAObject', 'businessBP', undefined, bpParent);
+      if (other44ADA > 0) pushEntry('Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.GrsTrnOverAnyOthMode44ADA', '44ADA Other Mode Receipts', other44ADA, 'currency', 'P44ADAObject', 'businessBP', undefined, bpParent);
+      if (deemedProfit44ADA > 0) pushEntry('Gross_Total_Income.Income_From_BP.P44ADAObject.PersumptiveInc44ADA.TotPersumptiveInc44ADA', '44ADA Presumptive Income', deemedProfit44ADA, 'currency', 'P44ADAObject', 'businessBP', undefined, bpParent);
+    }
+
+    if (aeCarriages.length > 0 || meta44AE?.codeAE) {
+      const gate44AE = 'Gross_Total_Income.Income_From_BP.P44AEObject.NatOfBus44AE_add_another';
+      const goodsGate = 'Gross_Total_Income.Income_From_BP.P44AEObject.GoodsDtlsUs44AE_add_another';
+      if (meta44AE?.nameOfBusiness) pushEntry('Gross_Total_Income.Income_From_BP.P44AEObject.NatOfBus44AE.0.NameOfBusiness', '44AE Name of Business', meta44AE.nameOfBusiness, 'text', 'NatOfBus44AE', 'businessBP', gate44AE, bpParent);
+      if (meta44AE?.codeAE) pushEntry('Gross_Total_Income.Income_From_BP.P44AEObject.NatOfBus44AE.0.CodeAE_select', '44AE Business Code', meta44AE.codeAE, 'select', 'NatOfBus44AE', 'businessBP', gate44AE, bpParent);
+      if (meta44AE?.description) pushEntry('Gross_Total_Income.Income_From_BP.P44AEObject.NatOfBus44AE.0.Description', '44AE Description', meta44AE.description, 'text', 'NatOfBus44AE', 'businessBP', gate44AE, bpParent);
+      for (let i = 0; i < aeCarriages.length; i++) {
+        const g = aeCarriages[i];
+        if (g.regNumber) pushEntry(`Gross_Total_Income.Income_From_BP.P44AEObject.GoodsDtlsUs44AE.${i}.RegNumberGoodsCarriage`, `44AE Carriage ${i + 1} Reg No.`, g.regNumber, 'text', 'GoodsDtlsUs44AE', 'businessBP', goodsGate, bpParent);
+        if (g.ownedLeasedHired) pushEntry(`Gross_Total_Income.Income_From_BP.P44AEObject.GoodsDtlsUs44AE.${i}.OwnedLeasedHiredFlag_select`, `44AE Carriage ${i + 1} Ownership`, g.ownedLeasedHired, 'select', 'GoodsDtlsUs44AE', 'businessBP', goodsGate, bpParent);
+        if (g.tonnageMt) pushEntry(`Gross_Total_Income.Income_From_BP.P44AEObject.GoodsDtlsUs44AE.${i}.TonnageCapacity`, `44AE Carriage ${i + 1} Tonnage`, g.tonnageMt, 'text', 'GoodsDtlsUs44AE', 'businessBP', goodsGate, bpParent);
+        if (g.holdingPeriodMonths) pushEntry(`Gross_Total_Income.Income_From_BP.P44AEObject.GoodsDtlsUs44AE.${i}.HoldingPeriod`, `44AE Carriage ${i + 1} Holding Months`, g.holdingPeriodMonths, 'text', 'GoodsDtlsUs44AE', 'businessBP', goodsGate, bpParent);
+        pushEntry(`Gross_Total_Income.Income_From_BP.P44AEObject.GoodsDtlsUs44AE.${i}.PresumptiveIncome`, `44AE Carriage ${i + 1} Income`, Math.round(g.presumptiveIncome), 'currency', 'GoodsDtlsUs44AE', 'businessBP', goodsGate, bpParent);
       }
-      if (sec80CCD2 > 0) {
-        pushEntry('Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer', 'Section 80CCD(2)', sec80CCD2, 'currency', 'ScheduleVIA', 'deductionsVIA');
+    }
+
+    // Salary (ITR-4 uses NatureOfSalary, NOT Salary!)
+    if (salaryActive) {
+      const salParent4 = 'Gross_Total_Income.Income_From_Salary_edit';
+      const salAddGate4 = 'Gross_Total_Income.Income_From_Salary.AllwncExemptUs10Dtls_add_another';
+      pushEntry('Gross_Total_Income.Income_From_Salary.NatureOfSalary', 'Salary u/s 17(1)', isHuf ? 0 : sec17_1, 'currency', 'Income_From_Salary', 'salary', undefined, salParent4);
+      if (!isHuf && sec17_2 > 0) pushEntry('Gross_Total_Income.Income_From_Salary.PerquisitesValue', 'Perquisites u/s 17(2)', sec17_2, 'currency', 'Income_From_Salary', 'salary', undefined, salParent4);
+      if (!isHuf && sec17_3 > 0) pushEntry('Gross_Total_Income.Income_From_Salary.ProfitsInSalary', 'Profits in lieu u/s 17(3)', sec17_3, 'currency', 'Income_From_Salary', 'salary', undefined, salParent4);
+      for (let i = 0; i < sec10Rows.length; i++) {
+        pushEntry(`Gross_Total_Income.Income_From_Salary.AllwncExemptUs10Dtls.${i}.SalNatureDesc_select`, `Sec 10 Allowance ${i + 1} Nature`, sec10Rows[i].natureDesc, 'select', 'AllwncExemptUs10Dtls', 'salary', salAddGate4, salParent4);
+        pushEntry(`Gross_Total_Income.Income_From_Salary.AllwncExemptUs10Dtls.${i}.SalOthAmount`, `Sec 10 Allowance ${i + 1} Amount`, Math.round(sec10Rows[i].amount), 'currency', 'AllwncExemptUs10Dtls', 'salary', salAddGate4, salParent4);
       }
-      if (sec80D > 0) {
-        pushEntry('Total_Deductions.ScheduleVIA.Sec80D.UsrSection80D', 'Section 80D', sec80D, 'currency', 'ScheduleVIA', 'deductionsVIA');
+    }
+
+    if (hpActive) {
+      emitVerifiedHpEntries(
+        'Gross_Total_Income.Income_From_HP.PropertyDetails.0',
+        'Gross_Total_Income.Income_From_HP.PropertyDetails_add_another',
+      );
+    }
+
+    const osRows = collectOsRows();
+    const osGate4 = 'Gross_Total_Income.Income_From_OS.OthersIncDtlsOthSrc_add_another';
+    for (let i = 0; i < osRows.length; i++) {
+      pushEntry(`Gross_Total_Income.Income_From_OS.OthersIncDtlsOthSrc.${i}.Grp3.OthSrcNatureDesc_select`, `Other Sources ${i + 1} Nature`, osRows[i].nature, 'select', 'OthersIncDtlsOthSrc', 'otherSources', osGate4);
+      pushEntry(`Gross_Total_Income.Income_From_OS.OthersIncDtlsOthSrc.${i}.Grp3.OthSrcOthAmount`, `Other Sources ${i + 1} Amount`, osRows[i].amount, 'currency', 'OthersIncDtlsOthSrc', 'otherSources', osGate4);
+    }
+
+    // Disclosure & Exempt Income (disclosure_exempt_income)
+    const bp = state.business.businessParticulars;
+    const deiParent = 'Disclosure_Exempt_Income.FinanclPartclrOfBusiness_edit';
+    if (bp) {
+      const deiFields: Array<[keyof typeof bp, string, string]> = [
+        ['ownCapital', 'PartnerMemberOwnCapital', 'DEI E11 Own Capital'],
+        ['securedLoans', 'SecuredLoans', 'DEI E12 Secured Loans'],
+        ['unsecuredLoans', 'UnSecuredLoans', 'DEI E13 Unsecured Loans'],
+        ['advances', 'Advances', 'DEI E14 Advances'],
+        ['sundryCreditors', 'SundryCreditors', 'DEI E15 Sundry Creditors'],
+        ['otherLiabilities', 'OthrCurrLiab', 'DEI E16 Other Liabilities'],
+        ['fixedAssets', 'FixedAssets', 'DEI E18 Fixed Assets'],
+        ['investments', 'Investments', 'DEI E19 Investments'],
+        ['inventories', 'Inventories', 'DEI E20 Inventories'],
+        ['sundryDebtors', 'SundryDebtors', 'DEI E21 Sundry Debtors'],
+        ['bankBalance', 'BalWithBanks', 'DEI E22 Balance with Banks'],
+        ['cashInHand', 'CashInHand', 'DEI E23 Cash in Hand'],
+        ['loansAndAdvances', 'LoansAndAdvances', 'DEI E24 Loans and Advances'],
+        ['otherAssets', 'OtherAssets', 'DEI E24b Other Assets'],
+      ];
+      for (const [k, domLeaf, lbl] of deiFields) {
+        const val = Math.round(Number(bp[k] ?? 0));
+        if (val > 0) {
+          pushEntry(`Disclosure_Exempt_Income.FinanclPartclrOfBusiness.${domLeaf}`, lbl, val, 'currency', 'FinanclPartclrOfBusiness', 'dei', undefined, deiParent);
+        }
       }
-      if (sec80E > 0) {
-        pushEntry('Total_Deductions.ScheduleVIA.Sec80E.InterestPaid', 'Section 80E Interest Paid', sec80E, 'currency', 'ScheduleVIA', 'deductionsVIA');
-      }
-      if (sec80TTA > 0) {
-        pushEntry('Total_Deductions.ScheduleVIA.Sec80TTA.UsrSection80TTA', 'Section 80TTA', sec80TTA, 'currency', 'ScheduleVIA', 'deductionsVIA');
-      }
-      if (sec80TTB > 0) {
-        pushEntry('Total_Deductions.ScheduleVIA.Sec80TTB.UsrSection80TTB', 'Section 80TTB', sec80TTB, 'currency', 'ScheduleVIA', 'deductionsVIA');
-      }
+    }
+
+    const gstRows = (state.business.gstTurnovers ?? []).filter((g) => g.gstinNo.trim());
+    const gstGate = 'Disclosure_Exempt_Income.TurnoverGrsRcptForGSTINObj.TurnoverGrsRcptForGSTIN_add_another';
+    for (let i = 0; i < gstRows.length; i++) {
+      pushEntry(`Disclosure_Exempt_Income.TurnoverGrsRcptForGSTINObj.TurnoverGrsRcptForGSTIN.${i}.GSTINNo`, `GSTIN ${i + 1}`, gstRows[i].gstinNo.trim(), 'text', 'TurnoverGrsRcptForGSTIN', 'dei', gstGate);
+      pushEntry(`Disclosure_Exempt_Income.TurnoverGrsRcptForGSTINObj.TurnoverGrsRcptForGSTIN.${i}.AmtTurnGrossRcptGSTIN`, `GST Turnover ${i + 1}`, Math.round(gstRows[i].turnover), 'currency', 'TurnoverGrsRcptForGSTIN', 'dei', gstGate);
+    }
+
+    const eiGate4 = 'Disclosure_Exempt_Income.Exempt_Income.ExemptUs10Dtls_add_another';
+    for (let i = 0; i < exemptRows.length; i++) {
+      pushEntry(`Disclosure_Exempt_Income.Exempt_Income.ExemptUs10Dtls.${i}.Category_select`, `Exempt Income ${i + 1} Category`, exemptRows[i].category, 'select', 'ExemptUs10Dtls', 'dei', eiGate4);
+      pushEntry(`Disclosure_Exempt_Income.Exempt_Income.ExemptUs10Dtls.${i}.SubCategory_select`, `Exempt Income ${i + 1} Sub-Category`, exemptRows[i].subCategory, 'select', 'ExemptUs10Dtls', 'dei', eiGate4);
+      pushEntry(`Disclosure_Exempt_Income.Exempt_Income.ExemptUs10Dtls.${i}.OthAmount`, `Exempt Income ${i + 1} Amount`, Math.round(exemptRows[i].amount), 'currency', 'ExemptUs10Dtls', 'dei', eiGate4);
+    }
+
+    if ((ltcg112ASale > 0 || ltcg112ACost > 0) && ltcg112AGain <= 125_000) {
+      pushEntry('LTCG112A.TotSaleCnsdrn', '112A Total Sale Consideration', ltcg112ASale, 'currency', 'LTCG112A', 'schedule112A');
+      pushEntry('LTCG112A.TotCstAcqisn', '112A Total Cost of Acquisition', ltcg112ACost, 'currency', 'LTCG112A', 'schedule112A');
+    }
+
+    if (sec80CCD2 > 0) {
+      pushEntry('Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer', 'Section 80CCD(2)', sec80CCD2, 'currency', 'ScheduleVIA', 'deductionsVIA', undefined, 'Total_Deductions.ScheduleVIA.Sec80CCD2_edit');
+    }
+
+    // Tax Paid — ITR-4
+    const tds1Gate = 'Tax_Paid.TDSonSalaries.TDSonSalary_add_another';
+    for (let i = 0; i < tds1Rows.length; i++) {
+      const r = tds1Rows[i];
+      if (r.tan) pushEntry(`Tax_Paid.TDSonSalaries.TDSonSalary.${i}.EmployerOrDeductorOrCollectDetl.TAN`, `TDS1 Row ${i + 1} TAN`, r.tan, 'text', 'TDSonSalary', 'taxesPaid', tds1Gate);
+      if (r.employerName) pushEntry(`Tax_Paid.TDSonSalaries.TDSonSalary.${i}.EmployerOrDeductorOrCollectDetl.EmployerOrDeductorOrCollecterName`, `TDS1 Row ${i + 1} Employer`, r.employerName, 'text', 'TDSonSalary', 'taxesPaid', tds1Gate);
+      pushEntry(`Tax_Paid.TDSonSalaries.TDSonSalary.${i}.IncChrgSal`, `TDS1 Row ${i + 1} Income Chargeable`, Math.round(r.incomeChargeableSal), 'currency', 'TDSonSalary', 'taxesPaid', tds1Gate);
+      pushEntry(`Tax_Paid.TDSonSalaries.TDSonSalary.${i}.TotalTDSSal`, `TDS1 Row ${i + 1} TDS Deducted`, Math.round(r.tdsDeducted), 'currency', 'TDSonSalary', 'taxesPaid', tds1Gate);
+    }
+
+    const tds2Gate4 = 'Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls_add_another';
+    for (let i = 0; i < tds2Rows.length; i++) {
+      const r = tds2Rows[i];
+      if (r.tan) pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.${i}.TANOfDeductor`, `TDS2 Row ${i + 1} TAN`, r.tan, 'text', 'TDSonOthThanSalDtls', 'taxesPaid', tds2Gate4);
+      if (r.tdsSection) pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.${i}.TDSSection_select`, `TDS2 Row ${i + 1} Section`, r.tdsSection, 'select', 'TDSonOthThanSalDtls', 'taxesPaid', tds2Gate4);
+      if (r.deductedYr) pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.${i}.Grp5.DeductedYr_select`, `TDS2 Row ${i + 1} Year`, r.deductedYr, 'select', 'TDSonOthThanSalDtls', 'taxesPaid', tds2Gate4);
+      if (Math.round(r.broughtFwdTds) > 0) pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.${i}.Grp5.BroughtFwdTDSAmt`, `TDS2 Row ${i + 1} Brought Fwd TDS`, Math.round(r.broughtFwdTds), 'currency', 'TDSonOthThanSalDtls', 'taxesPaid', tds2Gate4);
+      pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.${i}.Grp6.TDSDeducted`, `TDS2 Row ${i + 1} TDS Deducted`, Math.round(r.tdsDeducted), 'currency', 'TDSonOthThanSalDtls', 'taxesPaid', tds2Gate4);
+      pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.${i}.Grp7.TDSClaimed`, `TDS2 Row ${i + 1} TDS Claimed`, Math.round(r.tdsClaimed), 'currency', 'TDSonOthThanSalDtls', 'taxesPaid', tds2Gate4);
+      pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.${i}.Grp8.GrossAmount`, `TDS2 Row ${i + 1} Gross Amount`, Math.round(r.grossReceipt), 'currency', 'TDSonOthThanSalDtls', 'taxesPaid', tds2Gate4);
+      if (r.headOfIncome) pushEntry(`Tax_Paid.TDSonOthThanSals.TDSonOthThanSalDtls.${i}.Grp8.HeadOfIncome_select`, `TDS2 Row ${i + 1} Head of Income`, r.headOfIncome, 'select', 'TDSonOthThanSalDtls', 'taxesPaid', tds2Gate4);
+    }
+
+    const tds3Gate = 'Tax_Paid.ScheduleTDS3Dtls.TDS3Details_add_another';
+    for (let i = 0; i < tds3Rows.length; i++) {
+      const r = tds3Rows[i];
+      if (r.panOfTenant) pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.PANofTenant`, `TDS3 Row ${i + 1} Tenant PAN`, r.panOfTenant, 'text', 'TDS3Details', 'taxesPaid', tds3Gate);
+      if (r.tdsSection) pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.TDSSection_select`, `TDS3 Row ${i + 1} Section`, r.tdsSection, 'select', 'TDS3Details', 'taxesPaid', tds3Gate);
+      if (r.deductedYr) pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.Grp9.DeductedYr_select`, `TDS3 Row ${i + 1} Year`, r.deductedYr, 'select', 'TDS3Details', 'taxesPaid', tds3Gate);
+      if (Math.round(r.broughtFwdTds) > 0) pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.Grp9.BroughtFwdTDSAmt`, `TDS3 Row ${i + 1} Brought Fwd TDS`, Math.round(r.broughtFwdTds), 'currency', 'TDS3Details', 'taxesPaid', tds3Gate);
+      pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.Grp10.TDSDeducted`, `TDS3 Row ${i + 1} TDS Deducted`, Math.round(r.tdsDeducted), 'currency', 'TDS3Details', 'taxesPaid', tds3Gate);
+      pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.Grp11.TDSClaimed`, `TDS3 Row ${i + 1} TDS Claimed`, Math.round(r.tdsClaimed), 'currency', 'TDS3Details', 'taxesPaid', tds3Gate);
+      pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.Grp12.GrossAmount`, `TDS3 Row ${i + 1} Gross Amount`, Math.round(r.grossReceipt), 'currency', 'TDS3Details', 'taxesPaid', tds3Gate);
+      if (r.headOfIncome) pushEntry(`Tax_Paid.ScheduleTDS3Dtls.TDS3Details.${i}.Grp12.HeadOfIncome_select`, `TDS3 Row ${i + 1} Head of Income`, r.headOfIncome, 'select', 'TDS3Details', 'taxesPaid', tds3Gate);
+    }
+
+    const tcsGate = 'Tax_Paid.ScheduleTCS.TCS_add_another';
+    for (let i = 0; i < tcsRows.length; i++) {
+      const r = tcsRows[i];
+      if (r.tan) pushEntry(`Tax_Paid.ScheduleTCS.TCS.${i}.EmployerOrDeductorOrCollectDetl.TAN`, `TCS Row ${i + 1} TAN`, r.tan, 'text', 'ScheduleTCS', 'taxesPaid', tcsGate);
+      if (r.collectorName) pushEntry(`Tax_Paid.ScheduleTCS.TCS.${i}.EmployerOrDeductorOrCollectDetl.EmployerOrDeductorOrCollecterName`, `TCS Row ${i + 1} Collector`, r.collectorName, 'text', 'ScheduleTCS', 'taxesPaid', tcsGate);
+      pushEntry(`Tax_Paid.ScheduleTCS.TCS.${i}.Amtfrom26AS`, `TCS Row ${i + 1} Amount from 26AS`, Math.round(r.grossAmt), 'currency', 'ScheduleTCS', 'taxesPaid', tcsGate);
+      pushEntry(`Tax_Paid.ScheduleTCS.TCS.${i}.TotalTCS`, `TCS Row ${i + 1} Total TCS`, Math.round(r.totalTcs), 'currency', 'ScheduleTCS', 'taxesPaid', tcsGate);
+      pushEntry(`Tax_Paid.ScheduleTCS.TCS.${i}.AmtTCSClaimedThisYear`, `TCS Row ${i + 1} Claimed`, Math.round(r.tcsClaimed), 'currency', 'ScheduleTCS', 'taxesPaid', tcsGate);
+    }
+
+    const chGate4 = 'Tax_Paid.ScheduleIT.TaxPayment_add_another';
+    for (let i = 0; i < challanRows.length; i++) {
+      const r = challanRows[i];
+      if (r.bsrCode) pushEntry(`Tax_Paid.ScheduleIT.TaxPayment.${i}.BSRCode`, `Challan ${i + 1} BSR Code`, r.bsrCode, 'text', 'ScheduleIT', 'taxesPaid', chGate4);
+      if (r.depositDate) pushEntry(`Tax_Paid.ScheduleIT.TaxPayment.${i}.DateDep_input`, `Challan ${i + 1} Deposit Date`, formatItdDate(r.depositDate), 'date', 'ScheduleIT', 'taxesPaid', chGate4);
+      if (r.serialNo) pushEntry(`Tax_Paid.ScheduleIT.TaxPayment.${i}.SrlNoOfChaln`, `Challan ${i + 1} Serial No.`, r.serialNo, 'text', 'ScheduleIT', 'taxesPaid', chGate4);
+      pushEntry(`Tax_Paid.ScheduleIT.TaxPayment.${i}.Amt`, `Challan ${i + 1} Amount`, Math.round(r.amount), 'currency', 'ScheduleIT', 'taxesPaid', chGate4);
+    }
+
+    if (reliefUs89 > 0) {
+      pushEntry('Total_Tax_Liability.Computatin_of_Tax.Section89', 'Relief u/s 89', reliefUs89, 'currency', 'Total_Tax_Liability', 'partB_TTI');
     }
   }
 
@@ -1138,6 +1283,40 @@ export function buildSignedAutofillPayload(
     if (formCode === 'ITR-3' && businessActive) {
       if (grossReceipts44ADA > 0) {
         pushEntry(
+          'PARTA_PL.NatOfBus44ADA.0.Code',
+          'PARTA_PL 44ADA Business Code',
+          bizCode || '14001',
+          'select',
+          'PARTA_PL',
+          'profitLoss',
+          'PARTA_PL.NatOfBus44ADA_add_another',
+          'PARTA_PL.PARTA_PL_Gr293_edit',
+        );
+        if (bizTradeName) {
+          pushEntry(
+            'PARTA_PL.NatOfBus44ADA.0.TradeName1',
+            'PARTA_PL 44ADA Trade Name',
+            bizTradeName,
+            'text',
+            'PARTA_PL',
+            'profitLoss',
+            'PARTA_PL.NatOfBus44ADA_add_another',
+            'PARTA_PL.PARTA_PL_Gr293_edit',
+          );
+        }
+        if (bizDesc) {
+          pushEntry(
+            'PARTA_PL.NatOfBus44ADA.0.Description',
+            'PARTA_PL 44ADA Business Description',
+            bizDesc,
+            'text',
+            'PARTA_PL',
+            'profitLoss',
+            'PARTA_PL.NatOfBus44ADA_add_another',
+            'PARTA_PL.PARTA_PL_Gr293_edit',
+          );
+        }
+        pushEntry(
           'PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA',
           'PARTA_PL 44ADA Gross Receipts (Bank / Digital)',
           grossReceipts44ADA,
@@ -1159,6 +1338,42 @@ export function buildSignedAutofillPayload(
           undefined,
           'PARTA_PL.PARTA_PL_Gr293_edit',
         );
+      }
+      if (digitalTurnover44AD > 0 || cashTurnover44AD > 0) {
+        pushEntry(
+          'PARTA_PL.NatOfBus44AD.0.Code',
+          'PARTA_PL 44AD Business Code',
+          bizCode || '09028',
+          'select',
+          'PARTA_PL',
+          'profitLoss',
+          'PARTA_PL.NatOfBus44AD_add_another',
+          'PARTA_PL.PARTA_PL_Gr269_edit',
+        );
+        if (bizTradeName) {
+          pushEntry(
+            'PARTA_PL.NatOfBus44AD.0.TradeName1',
+            'PARTA_PL 44AD Trade Name',
+            bizTradeName,
+            'text',
+            'PARTA_PL',
+            'profitLoss',
+            'PARTA_PL.NatOfBus44AD_add_another',
+            'PARTA_PL.PARTA_PL_Gr269_edit',
+          );
+        }
+        if (bizDesc) {
+          pushEntry(
+            'PARTA_PL.NatOfBus44AD.0.Description',
+            'PARTA_PL 44AD Business Description',
+            bizDesc,
+            'text',
+            'PARTA_PL',
+            'profitLoss',
+            'PARTA_PL.NatOfBus44AD_add_another',
+            'PARTA_PL.PARTA_PL_Gr269_edit',
+          );
+        }
       }
       if (digitalTurnover44AD > 0) {
         pushEntry(
@@ -1366,6 +1581,7 @@ export function buildSignedAutofillPayload(
     magic: BRIDGE_MAGIC,
     bridgeVersion: BRIDGE_MAGIC,
     version: 1,
+    assessmentYear: '2026-27',
     timestamp: new Date().toISOString(),
     profileName: profileName.trim() || 'SELF',
     itrForm: result.itr.form,
@@ -2383,7 +2599,9 @@ function mapItdScheduleKeyToAutofillKey(itdKey: ItdScheduleKey): AutofillSchedul
     case 'scheduleFSI':
     case 'scheduleTR':
     case 'scheduleAL':
+    case 'dei':
     case 'taxesPaid':
+    case 'partB_TTI':
       return 'taxesPaid';
   }
 }

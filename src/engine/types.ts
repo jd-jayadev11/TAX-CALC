@@ -50,6 +50,11 @@ export interface AdvanceTaxInput {
   challans: AdvanceTaxChallan[];
 }
 
+export interface Sec10AllowanceItem {
+  natureDesc: string;
+  amount: number;
+}
+
 export interface EmployerSalary {
   id: string;
   label: string;
@@ -62,6 +67,7 @@ export interface EmployerSalary {
   profitsInLieu: number;
   employerNps: number;
   professionalTax: number;
+  sec10Allowances?: Sec10AllowanceItem[];
 }
 
 export type RentPaymentMode = 'UPI' | 'Bank Transfer' | 'Cheque' | 'Cash';
@@ -84,6 +90,22 @@ export interface HraCalculatorInput {
 
 export type PropertyType = 'self-occupied' | 'let-out';
 
+export interface HousePropertyTenant {
+  name: string;
+  pan: string;
+  panTan: string;
+}
+
+export interface HousePropertyLoan24b {
+  loanTakenFrom: 'Bank' | 'Other than bank' | string;
+  bankOrInstnName: string;
+  loanAccountNo: string;
+  sanctionDate: string; // DD-MMM-YYYY
+  totalLoanAmt: number;
+  outstandingAmt: number;
+  interestUs24B: number;
+}
+
 export interface HousePropertyItem {
   id: string;
   label: string;
@@ -91,6 +113,74 @@ export interface HousePropertyItem {
   grossAnnualRent: number;
   municipalTaxes: number;
   homeLoanInterest: number;
+  // Verified AY 2026-27 ITR-1 / ITR-4 House Property metadata (NO Aadhaar)
+  addrDetail?: string;
+  city?: string;
+  stateCode?: string;
+  countryCode?: string;
+  pinCode?: string;
+  propertyOwner?: string;
+  coOwned?: 'Yes' | 'No' | string;
+  ownerSharePct?: number;
+  propertyType?: 'Self Occupied' | 'Let Out' | 'Deemed let out' | string;
+  rentNotRealized?: number;
+  arrearsUnrealizedRentRcvd?: number;
+  tenant?: HousePropertyTenant;
+  loan24b?: HousePropertyLoan24b;
+}
+
+export interface PresumptiveMeta44AD {
+  nameOfBusiness: string;
+  codeAD: string;
+  description: string;
+}
+
+export interface PresumptiveMeta44ADA {
+  nameOfBusiness: string;
+  codeADA: string;
+  description: string;
+}
+
+export interface PresumptiveMeta44AE {
+  nameOfBusiness: string;
+  codeAE: string;
+  description: string;
+}
+
+export interface GoodsCarriage44AEItem {
+  regNumber: string;
+  ownedLeasedHired: 'Hired' | 'Owned' | 'Leased' | string;
+  tonnageMt: string;
+  holdingPeriodMonths: string;
+  presumptiveIncome: number;
+}
+
+export interface BusinessParticularsDEI {
+  ownCapital: number;
+  securedLoans: number;
+  unsecuredLoans: number;
+  advances: number;
+  sundryCreditors: number;
+  otherLiabilities: number;
+  fixedAssets: number;
+  investments: number;
+  inventories: number;
+  sundryDebtors: number;
+  bankBalance: number;
+  cashInHand: number;
+  loansAndAdvances: number;
+  otherAssets: number;
+}
+
+export interface GstTurnoverItem {
+  gstinNo: string;
+  turnover: number;
+}
+
+export interface ExemptIncomeRow {
+  category: string;
+  subCategory: string;
+  amount: number;
 }
 
 export interface BusinessInput {
@@ -112,6 +202,17 @@ export interface BusinessInput {
   businessCode?: string;
   tradeName?: string;
   businessDescription?: string;
+  // Verified AY 2026-27 ITR-4 Presumptive 44AD / 44ADA / 44AE & DEI fields
+  meta44AD?: PresumptiveMeta44AD;
+  otherModeReceipts44AD?: number;
+  meta44ADA?: PresumptiveMeta44ADA;
+  cashReceipts44ADA?: number;
+  otherModeReceipts44ADA?: number;
+  meta44AE?: PresumptiveMeta44AE;
+  goodsCarriages44AE?: GoodsCarriage44AEItem[];
+  businessParticulars?: BusinessParticularsDEI;
+  gstTurnovers?: GstTurnoverItem[];
+  exemptIncomeRows?: ExemptIncomeRow[];
 }
 
 export interface RealEstateLtcgInput {
@@ -179,6 +280,9 @@ export interface CapitalGainsInput {
   salePricePerUnit?: number;
   costOfAcquisition112A?: number;
   fmv31Jan2018?: number;
+  // Verified AY 2026-27 ITR-1 inline & ITR-4 /ltcg112a summary totals (gain <= ₹1.25L)
+  ltcg112ATotalSaleConsideration?: number;
+  ltcg112ATotalCostOfAcquisition?: number;
   // ITD Portal Schedule VDA Crypto Metadata (optional)
   vdaDateOfAcquisition?: string; // DD-MMM-YYYY
   vdaDateOfTransfer?: string; // DD-MMM-YYYY
@@ -224,6 +328,53 @@ export interface DeductionsInput {
   donations80G_50: number;
 }
 
+export interface Tds1Row {
+  tan: string;
+  employerName: string;
+  incomeChargeableSal: number;
+  tdsDeducted: number;
+}
+
+export interface Tds2Row {
+  tan: string;
+  deductorName: string;
+  tdsSection: string;
+  grossReceipt: number;
+  deductedYr: string;
+  broughtFwdTds: number;
+  tdsDeducted: number;
+  tdsClaimed: number;
+  headOfIncome: string;
+}
+
+export interface Tds3Row {
+  panOfTenant: string;
+  nameOfTenant: string;
+  tdsSection: string;
+  grossReceipt: number;
+  deductedYr: string;
+  broughtFwdTds: number;
+  tdsDeducted: number;
+  tdsClaimed: number;
+  headOfIncome: string;
+}
+
+export interface TcsRow {
+  tan: string;
+  collectorName: string;
+  grossAmt: number;
+  collectedYr: string;
+  totalTcs: number;
+  tcsClaimed: number;
+}
+
+export interface ChallanRow {
+  bsrCode: string;
+  depositDate: string; // DD-MMM-YYYY
+  serialNo: string;
+  amount: number;
+}
+
 export interface TaxesPaidInput {
   tdsSalary: number;
   tdsOther: number;
@@ -235,6 +386,22 @@ export interface TaxesPaidInput {
   challanBsrCode?: string;
   challanDepositDate?: string; // DD-MMM-YYYY
   challanSerialNo?: string;
+  // Verified AY 2026-27 structured ITR-1 / ITR-4 Tax Paid rows (NO Aadhaar)
+  tds1Rows?: Tds1Row[];
+  tds2Rows?: Tds2Row[];
+  tds3Rows?: Tds3Row[];
+  tcsRows?: TcsRow[];
+  challanRows?: ChallanRow[];
+  reliefUs89?: number;
+}
+
+export interface Form10IEAInput {
+  filedEarlierAY: 'Y' | 'N';
+  earlierAY: string;
+  earlierAckNo: string;
+  filedCurrAY: 'Y' | 'N';
+  currAYDate: string; // DD-MMM-YYYY
+  currAYAckNo: string;
 }
 
 export interface TaxInputState {
@@ -242,6 +409,8 @@ export interface TaxInputState {
     entityType: EntityType;
     residentialStatus: ResidentialStatus;
     ageBracket: AgeBracket;
+    employerCategory?: string;
+    form10IEA?: Form10IEAInput;
   };
   employers: EmployerSalary[];
   hra: HraCalculatorInput;

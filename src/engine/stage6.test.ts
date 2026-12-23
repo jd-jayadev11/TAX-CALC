@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createEmptyTaxState, DEMO_PERSONAS } from './presets';
+import { createEmptyTaxState } from './presets';
+import { getLegacyTechEquity28 } from './legacyTestFixtures';
 import { calculateTaxes } from './taxEngine';
 import {
   buildWhatIfScenario,
@@ -14,7 +15,7 @@ import type { VaultProfile } from '../state/vault';
 
 describe('Stage 6: Schedule FA/FSI/DTAA Form 67 & Schedule AL Engine', () => {
   it('caps Form 67 DTAA FTC at min(foreign tax paid, average Indian tax on foreign income) and flags Schedule FA', () => {
-    const st = structuredClone(DEMO_PERSONAS.find((p) => p.id === 'tech-equity-28')!.state);
+    const st = structuredClone(getLegacyTechEquity28().state);
     st.foreignAssets = [
       {
         id: 'fa-1',
@@ -143,7 +144,7 @@ describe('Stage 6: Schedule CFL Ledger, Effective Rate Curve & Reconciliation', 
 
 describe('Stage 6: Family Consolidated Optimizer & What-If Scenarios', () => {
   it('consolidates multiple vault profiles and surfaces splitting tips + builds scenario snapshots', () => {
-    const selfState = structuredClone(DEMO_PERSONAS.find((p) => p.id === 'tech-equity-28')!.state);
+    const selfState = structuredClone(getLegacyTechEquity28().state);
     const spouseState = createEmptyTaxState();
     spouseState.employers[0].basicDa = 800_000;
 

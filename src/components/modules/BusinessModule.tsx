@@ -1,8 +1,16 @@
 import React from 'react';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Plus, Trash2 } from 'lucide-react';
 import { BusinessInput, TaxComparisonResult } from '../../engine/types';
 import { RupeeInput } from '../RupeeInput';
 import { formatINR } from '../../utils/formatters';
+import {
+  BUSINESS_CODE_AD_OPTIONS,
+  BUSINESS_CODE_ADA_OPTIONS,
+  BUSINESS_CODE_AE_OPTIONS,
+  EXEMPT_INCOME_CATEGORY_OPTIONS,
+  EXEMPT_INCOME_SUBCATEGORY_OPTIONS,
+  OWNED_LEASED_HIRED_OPTIONS,
+} from '../../engine/itdPortalOptions';
 
 interface BusinessModuleProps {
   business: BusinessInput;
@@ -164,6 +172,88 @@ export function BusinessModule({ business, result, onUpdate }: BusinessModulePro
             </div>
             <span className="text-[11px] text-[var(--text-secondary)]">Statutory floor is 50%</span>
           </div>
+          <RupeeInput
+            id="biz-44ada-cash"
+            label="44ADA Cash Receipts"
+            sectionTag="ITR-4"
+            value={business.cashReceipts44ADA ?? 0}
+            onChange={(v) => onUpdate({ cashReceipts44ADA: v })}
+          />
+          <RupeeInput
+            id="biz-44ada-other"
+            label="44ADA Any Other Mode Receipts"
+            sectionTag="ITR-4"
+            value={business.otherModeReceipts44ADA ?? 0}
+            onChange={(v) => onUpdate({ otherModeReceipts44ADA: v })}
+          />
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="biz-44ada-code" className="text-[12px] font-medium text-[var(--text-primary)]">
+              44ADA Business Code (Verified List)
+            </label>
+            <select
+              id="biz-44ada-code"
+              value={business.meta44ADA?.codeADA ?? ''}
+              onChange={(e) =>
+                onUpdate({
+                  meta44ADA: {
+                    nameOfBusiness: business.meta44ADA?.nameOfBusiness ?? business.tradeName ?? '',
+                    codeADA: e.target.value,
+                    description: business.meta44ADA?.description ?? business.businessDescription ?? '',
+                  },
+                })
+              }
+              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+            >
+              <option value="">Select 44ADA code</option>
+              {BUSINESS_CODE_ADA_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="biz-44ada-name" className="text-[12px] font-medium text-[var(--text-primary)]">
+              44ADA Trade / Profession Name
+            </label>
+            <input
+              id="biz-44ada-name"
+              type="text"
+              placeholder="Profession name"
+              value={business.meta44ADA?.nameOfBusiness ?? ''}
+              onChange={(e) =>
+                onUpdate({
+                  meta44ADA: {
+                    nameOfBusiness: e.target.value,
+                    codeADA: business.meta44ADA?.codeADA ?? '',
+                    description: business.meta44ADA?.description ?? '',
+                  },
+                })
+              }
+              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="biz-44ada-desc" className="text-[12px] font-medium text-[var(--text-primary)]">
+              44ADA Description
+            </label>
+            <input
+              id="biz-44ada-desc"
+              type="text"
+              placeholder="Short description"
+              value={business.meta44ADA?.description ?? ''}
+              onChange={(e) =>
+                onUpdate({
+                  meta44ADA: {
+                    nameOfBusiness: business.meta44ADA?.nameOfBusiness ?? '',
+                    codeADA: business.meta44ADA?.codeADA ?? '',
+                    description: e.target.value,
+                  },
+                })
+              }
+              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+            />
+          </div>
         </div>
       </section>
 
@@ -198,8 +288,552 @@ export function BusinessModule({ business, result, onUpdate }: BusinessModulePro
             value={business.cashReceipts44AD}
             onChange={(v) => onUpdate({ cashReceipts44AD: v })}
           />
+          <RupeeInput
+            id="biz-44ad-other"
+            label="44AD Any Other Mode Receipts"
+            sectionTag="ITR-4"
+            value={business.otherModeReceipts44AD ?? 0}
+            onChange={(v) => onUpdate({ otherModeReceipts44AD: v })}
+          />
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="biz-44ad-code" className="text-[12px] font-medium text-[var(--text-primary)]">
+              44AD Business Code (Verified List)
+            </label>
+            <select
+              id="biz-44ad-code"
+              value={
+                BUSINESS_CODE_AD_OPTIONS.includes(business.meta44AD?.codeAD ?? '')
+                  ? business.meta44AD?.codeAD ?? ''
+                  : ''
+              }
+              onChange={(e) =>
+                onUpdate({
+                  meta44AD: {
+                    nameOfBusiness: business.meta44AD?.nameOfBusiness ?? '',
+                    codeAD: e.target.value,
+                    description: business.meta44AD?.description ?? '',
+                  },
+                })
+              }
+              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+            >
+              <option value="">Select 44AD code (or type custom below)</option>
+              {BUSINESS_CODE_AD_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+            <input
+              id="biz-44ad-code-custom"
+              type="text"
+              placeholder="Or enter 5-digit custom code"
+              value={business.meta44AD?.codeAD ?? ''}
+              onChange={(e) =>
+                onUpdate({
+                  meta44AD: {
+                    nameOfBusiness: business.meta44AD?.nameOfBusiness ?? '',
+                    codeAD: e.target.value,
+                    description: business.meta44AD?.description ?? '',
+                  },
+                })
+              }
+              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="biz-44ad-name" className="text-[12px] font-medium text-[var(--text-primary)]">
+              44AD Trade Name
+            </label>
+            <input
+              id="biz-44ad-name"
+              type="text"
+              placeholder="Trade name"
+              value={business.meta44AD?.nameOfBusiness ?? ''}
+              onChange={(e) =>
+                onUpdate({
+                  meta44AD: {
+                    nameOfBusiness: e.target.value,
+                    codeAD: business.meta44AD?.codeAD ?? '',
+                    description: business.meta44AD?.description ?? '',
+                  },
+                })
+              }
+              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="biz-44ad-desc" className="text-[12px] font-medium text-[var(--text-primary)]">
+              44AD Description
+            </label>
+            <input
+              id="biz-44ad-desc"
+              type="text"
+              placeholder="Short description"
+              value={business.meta44AD?.description ?? ''}
+              onChange={(e) =>
+                onUpdate({
+                  meta44AD: {
+                    nameOfBusiness: business.meta44AD?.nameOfBusiness ?? '',
+                    codeAD: business.meta44AD?.codeAD ?? '',
+                    description: e.target.value,
+                  },
+                })
+              }
+              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+            />
+          </div>
         </div>
       </section>
+
+      {/* Sec 44AE Goods Carriages (ITR-4) */}
+      <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3 mb-4">
+          <div>
+            <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
+              Sec 44AE · Goods Carriages (ITR-4)
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Plying, hiring or leasing goods carriages (up to 10 vehicles).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              onUpdate({
+                goodsCarriages44AE: [
+                  ...(business.goodsCarriages44AE ?? []),
+                  {
+                    regNumber: '',
+                    ownedLeasedHired: OWNED_LEASED_HIRED_OPTIONS[1] ?? 'Owned',
+                    tonnageMt: '',
+                    holdingPeriodMonths: '12',
+                    presumptiveIncome: 0,
+                  },
+                ],
+              })
+            }
+            className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+          >
+            <Plus className="h-3 w-3" strokeWidth={1.75} />
+            Add Vehicle
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-4">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="biz-44ae-code" className="text-[12px] font-medium text-[var(--text-primary)]">
+              44AE Business Code
+            </label>
+            <select
+              id="biz-44ae-code"
+              value={business.meta44AE?.codeAE ?? ''}
+              onChange={(e) =>
+                onUpdate({
+                  meta44AE: {
+                    nameOfBusiness: business.meta44AE?.nameOfBusiness ?? '',
+                    codeAE: e.target.value,
+                    description: business.meta44AE?.description ?? '',
+                  },
+                })
+              }
+              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+            >
+              <option value="">Select 44AE code</option>
+              {BUSINESS_CODE_AE_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="biz-44ae-name" className="text-[12px] font-medium text-[var(--text-primary)]">
+              44AE Trade Name
+            </label>
+            <input
+              id="biz-44ae-name"
+              type="text"
+              placeholder="Transport Trade Name"
+              value={business.meta44AE?.nameOfBusiness ?? ''}
+              onChange={(e) =>
+                onUpdate({
+                  meta44AE: {
+                    nameOfBusiness: e.target.value,
+                    codeAE: business.meta44AE?.codeAE ?? '',
+                    description: business.meta44AE?.description ?? '',
+                  },
+                })
+              }
+              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="biz-44ae-desc" className="text-[12px] font-medium text-[var(--text-primary)]">
+              44AE Description
+            </label>
+            <input
+              id="biz-44ae-desc"
+              type="text"
+              placeholder="Short description"
+              value={business.meta44AE?.description ?? ''}
+              onChange={(e) =>
+                onUpdate({
+                  meta44AE: {
+                    nameOfBusiness: business.meta44AE?.nameOfBusiness ?? '',
+                    codeAE: business.meta44AE?.codeAE ?? '',
+                    description: e.target.value,
+                  },
+                })
+              }
+              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+            />
+          </div>
+        </div>
+
+        {(business.goodsCarriages44AE ?? []).map((veh, vIdx) => (
+          <div
+            key={`ae-veh-${vIdx}`}
+            className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-12 items-end rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3"
+          >
+            <div className="sm:col-span-2 flex flex-col gap-1">
+              <label className="text-[11px] font-medium text-[var(--text-secondary)]">Reg No.</label>
+              <input
+                type="text"
+                placeholder="TN01AB1234"
+                value={veh.regNumber}
+                onChange={(e) => {
+                  const next = (business.goodsCarriages44AE ?? []).map((x, idx) =>
+                    idx === vIdx ? { ...x, regNumber: e.target.value.toUpperCase() } : x,
+                  );
+                  onUpdate({ goodsCarriages44AE: next });
+                }}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-semibold tabular-nums text-[var(--text-primary)]"
+              />
+            </div>
+            <div className="sm:col-span-2 flex flex-col gap-1">
+              <label className="text-[11px] font-medium text-[var(--text-secondary)]">Ownership</label>
+              <select
+                value={veh.ownedLeasedHired}
+                onChange={(e) => {
+                  const next = (business.goodsCarriages44AE ?? []).map((x, idx) =>
+                    idx === vIdx ? { ...x, ownedLeasedHired: e.target.value } : x,
+                  );
+                  onUpdate({ goodsCarriages44AE: next });
+                }}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-medium text-[var(--text-primary)]"
+              >
+                {OWNED_LEASED_HIRED_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-2 flex flex-col gap-1">
+              <label className="text-[11px] font-medium text-[var(--text-secondary)]">Tonnage (MT)</label>
+              <input
+                type="text"
+                placeholder="10"
+                value={veh.tonnageMt}
+                onChange={(e) => {
+                  const next = (business.goodsCarriages44AE ?? []).map((x, idx) =>
+                    idx === vIdx ? { ...x, tonnageMt: e.target.value } : x,
+                  );
+                  onUpdate({ goodsCarriages44AE: next });
+                }}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs tabular-nums text-[var(--text-primary)]"
+              />
+            </div>
+            <div className="sm:col-span-2 flex flex-col gap-1">
+              <label className="text-[11px] font-medium text-[var(--text-secondary)]">Months</label>
+              <input
+                type="text"
+                placeholder="12"
+                value={veh.holdingPeriodMonths}
+                onChange={(e) => {
+                  const next = (business.goodsCarriages44AE ?? []).map((x, idx) =>
+                    idx === vIdx ? { ...x, holdingPeriodMonths: e.target.value } : x,
+                  );
+                  onUpdate({ goodsCarriages44AE: next });
+                }}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs tabular-nums text-[var(--text-primary)]"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <RupeeInput
+                id={`ae-veh-inc-${vIdx}`}
+                label="Presumptive Income"
+                sectionTag="44AE"
+                value={veh.presumptiveIncome}
+                onChange={(v) => {
+                  const next = (business.goodsCarriages44AE ?? []).map((x, idx) =>
+                    idx === vIdx ? { ...x, presumptiveIncome: v } : x,
+                  );
+                  onUpdate({ goodsCarriages44AE: next });
+                }}
+              />
+            </div>
+            <div className="sm:col-span-1 flex justify-end">
+              <button
+                type="button"
+                aria-label={`Remove vehicle ${vIdx + 1}`}
+                onClick={() => {
+                  const next = (business.goodsCarriages44AE ?? []).filter((_, idx) => idx !== vIdx);
+                  onUpdate({ goodsCarriages44AE: next });
+                }}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] text-[var(--danger)] hover:bg-[var(--danger-soft)] transition-colors"
+              >
+                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+            </div>
+          </div>
+        ))}
+      </section>
+
+      {/* ITR-4 Disclosure & Exempt Income (DEI): E11-E24 + GST Turnovers + Exempt Income */}
+      {(() => {
+        const bp = business.businessParticulars ?? {
+          ownCapital: 0,
+          securedLoans: 0,
+          unsecuredLoans: 0,
+          advances: 0,
+          sundryCreditors: 0,
+          otherLiabilities: 0,
+          fixedAssets: 0,
+          investments: 0,
+          inventories: 0,
+          sundryDebtors: 0,
+          bankBalance: 0,
+          cashInHand: 0,
+          loansAndAdvances: 0,
+          otherAssets: 0,
+        };
+        const e17 =
+          bp.ownCapital +
+          bp.securedLoans +
+          bp.unsecuredLoans +
+          bp.advances +
+          bp.sundryCreditors +
+          bp.otherLiabilities;
+        const e25 =
+          bp.fixedAssets +
+          bp.investments +
+          bp.inventories +
+          bp.sundryDebtors +
+          bp.bankBalance +
+          bp.cashInHand +
+          bp.loansAndAdvances +
+          bp.otherAssets;
+        const isUnbalanced = e17 !== e25;
+        const updateBp = (patch: Partial<typeof bp>) =>
+          onUpdate({ businessParticulars: { ...bp, ...patch } });
+
+        return (
+          <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border)] pb-3 mb-4">
+              <div>
+                <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                  ITR-4 Disclosure &amp; Exempt Income (DEI · E11–E24)
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Financial particulars of the business as on 31-Mar (Total E17 must equal Total E25).
+                </p>
+              </div>
+              <div className="flex items-center gap-3 text-xs font-bold tabular-nums">
+                <span className="text-[var(--text-primary)]">E17: {formatINR(e17)}</span>
+                <span className={isUnbalanced ? 'text-[var(--warning)]' : 'text-[var(--success)]'}>
+                  E25: {formatINR(e25)}
+                </span>
+              </div>
+            </div>
+
+            {isUnbalanced && (
+              <div className="mb-4 flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-soft)] px-3 py-2 text-xs font-medium text-[var(--warning)]">
+                <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <span>
+                  DEI balance mismatch: Sources (E17 = {formatINR(e17)}) must equal Assets (E25 = {formatINR(e25)}) — difference {formatINR(Math.abs(e17 - e25))}.
+                </span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-4">
+              <RupeeInput id="dei-e11" label="E11 · Own Capital" sectionTag="SRC" value={bp.ownCapital} onChange={(v) => updateBp({ ownCapital: v })} />
+              <RupeeInput id="dei-e12" label="E12 · Secured Loans" sectionTag="SRC" value={bp.securedLoans} onChange={(v) => updateBp({ securedLoans: v })} />
+              <RupeeInput id="dei-e13" label="E13 · Unsecured Loans" sectionTag="SRC" value={bp.unsecuredLoans} onChange={(v) => updateBp({ unsecuredLoans: v })} />
+              <RupeeInput id="dei-e14" label="E14 · Advances" sectionTag="SRC" value={bp.advances} onChange={(v) => updateBp({ advances: v })} />
+              <RupeeInput id="dei-e15" label="E15 · Sundry Creditors" sectionTag="SRC" value={bp.sundryCreditors} onChange={(v) => updateBp({ sundryCreditors: v })} />
+              <RupeeInput id="dei-e16" label="E16 · Other Liabilities" sectionTag="SRC" value={bp.otherLiabilities} onChange={(v) => updateBp({ otherLiabilities: v })} />
+              <RupeeInput id="dei-e18" label="E18 · Fixed Assets" sectionTag="ASSET" value={bp.fixedAssets} onChange={(v) => updateBp({ fixedAssets: v })} />
+              <RupeeInput id="dei-e19" label="E19 · Investments" sectionTag="ASSET" value={bp.investments} onChange={(v) => updateBp({ investments: v })} />
+              <RupeeInput id="dei-e20" label="E20 · Inventories" sectionTag="ASSET" value={bp.inventories} onChange={(v) => updateBp({ inventories: v })} />
+              <RupeeInput id="dei-e21" label="E21 · Sundry Debtors" sectionTag="ASSET" value={bp.sundryDebtors} onChange={(v) => updateBp({ sundryDebtors: v })} />
+              <RupeeInput id="dei-e22" label="E22 · Balance with Banks" sectionTag="ASSET" value={bp.bankBalance} onChange={(v) => updateBp({ bankBalance: v })} />
+              <RupeeInput id="dei-e23" label="E23 · Cash-in-Hand" sectionTag="ASSET" value={bp.cashInHand} onChange={(v) => updateBp({ cashInHand: v })} />
+              <RupeeInput id="dei-e23b" label="E23b · Loans & Advances" sectionTag="ASSET" value={bp.loansAndAdvances} onChange={(v) => updateBp({ loansAndAdvances: v })} />
+              <RupeeInput id="dei-e24" label="E24 · Other Assets" sectionTag="ASSET" value={bp.otherAssets} onChange={(v) => updateBp({ otherAssets: v })} />
+            </div>
+
+            {/* GSTIN Turnovers */}
+            <div className="border-t border-[var(--border)] pt-4 mb-4">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <div className="micro-label text-[10px] text-[var(--text-secondary)]">GSTIN &amp; Turnover Details</div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdate({
+                      gstTurnovers: [...(business.gstTurnovers ?? []), { gstinNo: '', turnover: 0 }],
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+                >
+                  <Plus className="h-3 w-3" strokeWidth={1.75} />
+                  Add GSTIN
+                </button>
+              </div>
+              {(business.gstTurnovers ?? []).map((g, gIdx) => (
+                <div key={`gst-${gIdx}`} className="mb-2 grid grid-cols-1 gap-3 sm:grid-cols-12 items-end rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3">
+                  <div className="sm:col-span-6 flex flex-col gap-1">
+                    <label className="text-[11px] font-medium text-[var(--text-secondary)]">GSTIN (15 chars)</label>
+                    <input
+                      type="text"
+                      placeholder="33ABCDE1234F1Z5"
+                      value={g.gstinNo}
+                      onChange={(e) => {
+                        const next = (business.gstTurnovers ?? []).map((x, idx) =>
+                          idx === gIdx ? { ...x, gstinNo: e.target.value.toUpperCase() } : x,
+                        );
+                        onUpdate({ gstTurnovers: next });
+                      }}
+                      className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold tabular-nums text-[var(--text-primary)]"
+                    />
+                  </div>
+                  <div className="sm:col-span-5">
+                    <RupeeInput
+                      id={`gst-to-${gIdx}`}
+                      label="Annual Turnover"
+                      sectionTag="GST"
+                      value={g.turnover}
+                      onChange={(v) => {
+                        const next = (business.gstTurnovers ?? []).map((x, idx) =>
+                          idx === gIdx ? { ...x, turnover: v } : x,
+                        );
+                        onUpdate({ gstTurnovers: next });
+                      }}
+                    />
+                  </div>
+                  <div className="sm:col-span-1 flex justify-end">
+                    <button
+                      type="button"
+                      aria-label={`Remove GSTIN ${gIdx + 1}`}
+                      onClick={() =>
+                        onUpdate({ gstTurnovers: (business.gstTurnovers ?? []).filter((_, idx) => idx !== gIdx) })
+                      }
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] text-[var(--danger)] hover:bg-[var(--danger-soft)] transition-colors"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Exempt Income Rows (Sec 10) */}
+            <div className="border-t border-[var(--border)] pt-4">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <div className="micro-label text-[10px] text-[var(--text-secondary)]">Exempt Income Rows (ITD Portal Dropdown)</div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdate({
+                      exemptIncomeRows: [
+                        ...(business.exemptIncomeRows ?? []),
+                        {
+                          category: EXEMPT_INCOME_CATEGORY_OPTIONS[0] ?? '',
+                          subCategory: EXEMPT_INCOME_SUBCATEGORY_OPTIONS[0] ?? '',
+                          amount: 0,
+                        },
+                      ],
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+                >
+                  <Plus className="h-3 w-3" strokeWidth={1.75} />
+                  Add Exempt Income
+                </button>
+              </div>
+              {(business.exemptIncomeRows ?? []).map((ex, eIdx) => (
+                <div key={`exempt-${eIdx}`} className="mb-2 grid grid-cols-1 gap-3 sm:grid-cols-12 items-end rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3">
+                  <div className="sm:col-span-4 flex flex-col gap-1">
+                    <label className="text-[11px] font-medium text-[var(--text-secondary)]">Category</label>
+                    <select
+                      value={ex.category}
+                      onChange={(e) => {
+                        const next = (business.exemptIncomeRows ?? []).map((x, idx) =>
+                          idx === eIdx ? { ...x, category: e.target.value } : x,
+                        );
+                        onUpdate({ exemptIncomeRows: next });
+                      }}
+                      className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-medium text-[var(--text-primary)]"
+                    >
+                      {EXEMPT_INCOME_CATEGORY_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-4 flex flex-col gap-1">
+                    <label className="text-[11px] font-medium text-[var(--text-secondary)]">Sub-Category</label>
+                    <select
+                      value={ex.subCategory}
+                      onChange={(e) => {
+                        const next = (business.exemptIncomeRows ?? []).map((x, idx) =>
+                          idx === eIdx ? { ...x, subCategory: e.target.value } : x,
+                        );
+                        onUpdate({ exemptIncomeRows: next });
+                      }}
+                      className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs font-medium text-[var(--text-primary)]"
+                    >
+                      {EXEMPT_INCOME_SUBCATEGORY_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-3">
+                    <RupeeInput
+                      id={`exempt-amt-${eIdx}`}
+                      label="Amount"
+                      sectionTag="EXEMPT"
+                      value={ex.amount}
+                      onChange={(v) => {
+                        const next = (business.exemptIncomeRows ?? []).map((x, idx) =>
+                          idx === eIdx ? { ...x, amount: v } : x,
+                        );
+                        onUpdate({ exemptIncomeRows: next });
+                      }}
+                    />
+                  </div>
+                  <div className="sm:col-span-1 flex justify-end">
+                    <button
+                      type="button"
+                      aria-label={`Remove exempt income ${eIdx + 1}`}
+                      onClick={() =>
+                        onUpdate({ exemptIncomeRows: (business.exemptIncomeRows ?? []).filter((_, idx) => idx !== eIdx) })
+                      }
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] text-[var(--danger)] hover:bg-[var(--danger-soft)] transition-colors"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* F&O Trading & Intraday Speculative */}
       <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">

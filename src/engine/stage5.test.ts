@@ -1,6 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmptyTaxState, DEMO_PERSONAS } from './presets';
+import {
+  getLegacyTechEquity28,
+  getLegacyFreelancerFno45,
+  getLegacyConsultant44ada24,
+} from './legacyTestFixtures';
 import { calculateTaxes } from './taxEngine';
 import { buildDraftItrJson } from '../exporters/itrExporter';
 import {
@@ -28,7 +33,7 @@ import { getScheduleEntry, getSchemaForForm, isReadonlyFormulaKey } from '../ext
 
 describe('Stage 5: Official ITD Prefill-JSON Merger & 25-Rule Pre-Validator', () => {
   it('preserves PersonalInfo, BankAccountDtls, Employer TANs, and Challan 280 while surgically merging schedules', () => {
-    const persona = DEMO_PERSONAS.find((p) => p.id === 'tech-equity-28')!;
+    const persona = getLegacyTechEquity28();
     const result = calculateTaxes(persona.state);
     const samplePrefill = createSampleOfficialItdPrefillJson('individual');
 
@@ -113,7 +118,7 @@ describe('Stage 5: Official ITD Prefill-JSON Merger & 25-Rule Pre-Validator', ()
 
 describe('Stage 5: Signed Autofill Payload, Integrity Checksum & 5-Step ITD Mirror', () => {
   it('builds a valid checksummed payload and rejects tampered payloads', () => {
-    const persona = DEMO_PERSONAS.find((p) => p.id === 'tech-equity-28')!;
+    const persona = getLegacyTechEquity28();
     const result = calculateTaxes(persona.state);
     const payload = buildSignedAutofillPayload(persona.state, result, 'SELF');
 
@@ -133,7 +138,7 @@ describe('Stage 5: Signed Autofill Payload, Integrity Checksum & 5-Step ITD Mirr
   });
 
   it('produces 5 ITD Mirror steps with comma-free raw integer strings for all numeric rows', () => {
-    const persona = DEMO_PERSONAS.find((p) => p.id === 'tech-equity-28')!;
+    const persona = getLegacyTechEquity28();
     const result = calculateTaxes(persona.state);
     const steps = buildItdMirrorSteps(persona.state, result, 'SELF');
 
@@ -223,8 +228,8 @@ describe('Stage 5: Signed Autofill Payload, Integrity Checksum & 5-Step ITD Mirr
     assert.equal(verifySignedPayload(tampered).ok, false);
   });
 
-  it('preserves negative intraday speculative loss and computes deterministic ITR-3 audit metadata for DEMO_PERSONAS[2]', () => {
-    const persona = DEMO_PERSONAS[2];
+  it('preserves negative intraday speculative loss and computes deterministic ITR-3 audit metadata for legacy freelancer-fno-45', () => {
+    const persona = getLegacyFreelancerFno45();
     assert.equal(persona.id, 'freelancer-fno-45');
     const result = calculateTaxes(persona.state);
     const payload = buildSignedAutofillPayload(persona.state, result, 'FREELANCER');
@@ -810,6 +815,7 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       confirmedEmptySchedules: 2,
       verifiedCount: 7,
       pendingSubformFill: null,
+      pendingSubformStack: [],
       lastPayloadChecksum: null,
       visitedSchedules: [],
       savedVerifiedSchedules: [],
@@ -822,6 +828,9 @@ describe('Stage 5: Pure-TS ZIP Builder & Manifest V3 Chrome Extension Packager',
       childSubformsCompleted: [],
       completedChildFieldIds: [],
       verifiedChildRecords: [],
+      healedErrorSignatures: [],
+      priorityScheduleTokens: [],
+      skippedSchedules: [],
       runOutcome: 'idle',
     });
     delete sessionStore['TAX_CALC_AUTOPILOT_QUEUE_V5'];
@@ -2562,8 +2571,10 @@ describe('Stage 5: Auto-Pilot V5.1.0 Multi-Stage Gates, Optional Schedules & Dat
     assert.deepEqual(itr3Pl.addGateDomIds, [
       'PARTA_PL.PARTA_PL_Gr269_edit',
       'PARTA_PL.NatOfBus44AD_add_lbl',
+      'PARTA_PL.NatOfBus44AD_add_another',
       'PARTA_PL.PARTA_PL_Gr293_edit',
       'PARTA_PL.NatOfBus44ADA_add_lbl',
+      'PARTA_PL.NatOfBus44ADA_add_another',
     ]);
     assert.deepEqual(getScheduleEntry('ITR-3', 'schedule80C')!.addGateDomIds, ['Schedule80C.Schedule80CDtls_add_lbl']);
     assert.ok(getScheduleEntry('ITR-3', 'schedule80C')!.editableKeys.includes('Schedule80C.Schedule80CDtls.0.Amount'));
@@ -2578,10 +2589,13 @@ describe('Stage 5: Auto-Pilot V5.1.0 Multi-Stage Gates, Optional Schedules & Dat
     assert.deepEqual(getScheduleEntry('ITR-2', 'scheduleAL')!.addGateDomIds, ['ScheduleAL.ImmovableDetails_add_lbl']);
 
     const itr4Bp = getScheduleEntry('ITR-4', 'businessBP')!;
-    assert.equal(itr4Bp.angularRoute, 'gross_total_income-income_from_bp');
+    assert.equal(itr4Bp.angularRoute, 'gross_total_income');
     assert.deepEqual(itr4Bp.addGateDomIds, [
-      'Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD_add_lbl',
-      'Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA_add_lbl',
+      'Gross_Total_Income.Income_From_BP_edit',
+      'Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD_add_another',
+      'Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA_add_another',
+      'Gross_Total_Income.Income_From_BP.P44AEObject.NatOfBus44AE_add_another',
+      'Gross_Total_Income.Income_From_BP.P44AEObject.GoodsDtlsUs44AE_add_another',
     ]);
 
     const optionalNames = [
@@ -2619,7 +2633,7 @@ describe('Stage 5: Auto-Pilot V5.1.0 Multi-Stage Gates, Optional Schedules & Dat
     assert.ok(itr3Pl.editableKeys.includes('PARTA_PL.PersumptiveInc44AD.PersumptiveInc44AD6Per'));
     assert.ok(itr3Pl.editableKeys.includes('PARTA_PL.PersumptiveInc44AD.PersumptiveInc44AD8Per'));
 
-    for (const persona of DEMO_PERSONAS) {
+    for (const persona of [...DEMO_PERSONAS, getLegacyConsultant44ada24(), getLegacyFreelancerFno45()]) {
       const result = calculateTaxes(persona.state);
       const payload = buildSignedAutofillPayload(persona.state, result, persona.label);
       assert.equal(verifySignedPayload(payload).ok, true, `Signed payload invalid for ${persona.id}`);
@@ -2657,9 +2671,9 @@ describe('Stage 5: Auto-Pilot V5.1.0 Multi-Stage Gates, Optional Schedules & Dat
     const itr4AdPayload = buildSignedAutofillPayload(itr4AdState, calculateTaxes(itr4AdState), 'ITR4_44AD');
     const itr4AdMap = new Map((itr4AdPayload.entries ?? []).map((e) => [e.fieldId, e]));
     assert.equal(itr4AdMap.get('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTrnOverBank')?.value, 10_00_000);
-    assert.equal(itr4AdMap.get('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.PersumptiveInc44AD6Per')?.value, 60_000);
+    assert.equal(itr4AdMap.get('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp2.PersumptiveInc44AD6Per')?.value, 60_000);
     assert.equal(itr4AdMap.get('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp1.GrsTotalTrnOverInCash')?.value, 5_00_000);
-    assert.equal(itr4AdMap.get('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.PersumptiveInc44AD8Per')?.value, 40_000);
+    assert.equal(itr4AdMap.get('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.Grp2.PersumptiveInc44AD8Per')?.value, 40_000);
     assert.equal(itr4AdMap.has('Gross_Total_Income.Income_From_BP.P44ADObject.PersumptiveInc44AD.TotPersumptiveInc44AD'), false);
 
     // Old-regime ITR-3 with 44AD + 44ADA + 80C/80D/80G/FA/AL/TCS
@@ -3064,6 +3078,607 @@ describe('Stage 5: Auto-Pilot V5.1.0 Multi-Stage Gates, Optional Schedules & Dat
     assert.equal(api.isActiveEmptyScheduleKey('ScheduleEI'), true);
     assert.equal(api.isActiveEmptyScheduleKey('ScheduleFSI'), true);
     assert.equal(api.isActiveEmptyScheduleKey('ScheduleTR'), true);
+  });
+
+  it('emits proactive 44ADA/44AD business codes, PartA_GEN2 under regime, and ITR-1/ITR-4 OptOutNewTaxRegime', () => {
+    const itr3 = createEmptyTaxState();
+    itr3.business.grossReceipts44ADA = 45_00_000;
+    itr3.business.profitPercent44ADA = 50;
+    itr3.business.digitalReceipts44AD = 10_00_000;
+    itr3.business.cashReceipts44AD = 5_00_000;
+    itr3.business.fnoNetPnl = -25_000;
+    itr3.business.businessCode = '14002';
+    itr3.business.tradeName = 'ACME STUDIO';
+    itr3.business.businessDescription = 'Design & Software Consulting';
+    const itr3Payload = buildSignedAutofillPayload(itr3, calculateTaxes(itr3), 'ITR3_BIZ_CODES');
+    assert.equal(verifySignedPayload(itr3Payload).ok, true);
+    const m3 = new Map((itr3Payload.entries ?? []).map((e) => [e.fieldId, e]));
+
+    assert.equal(m3.get('PartA_GEN2.NatOfBus.NatureOfBusiness.1.Code')?.scheduleKey, 'regime');
+    assert.equal(m3.get('PartA_GEN2.NatOfBus.NatureOfBusiness.1.TradeName1')?.scheduleKey, 'regime');
+    assert.equal(m3.get('PartA_GEN2.NatOfBus.NatureOfBusiness.1.Description')?.scheduleKey, 'regime');
+
+    assert.equal(m3.get('PARTA_PL.NatOfBus44ADA.0.Code')?.value, '14002');
+    assert.equal(m3.get('PARTA_PL.NatOfBus44ADA.0.Code')?.fieldType, 'select');
+    assert.equal(m3.get('PARTA_PL.NatOfBus44ADA.0.Code')?.addGateDomId, 'PARTA_PL.NatOfBus44ADA_add_another');
+    assert.equal(m3.get('PARTA_PL.NatOfBus44ADA.0.Code')?.parentGateDomId, 'PARTA_PL.PARTA_PL_Gr293_edit');
+    assert.equal(m3.get('PARTA_PL.NatOfBus44ADA.0.TradeName1')?.value, 'ACME STUDIO');
+    assert.equal(m3.get('PARTA_PL.NatOfBus44ADA.0.Description')?.value, 'Design & Software Consulting');
+
+    assert.equal(m3.get('PARTA_PL.NatOfBus44AD.0.Code')?.value, '14002');
+    assert.equal(m3.get('PARTA_PL.NatOfBus44AD.0.Code')?.addGateDomId, 'PARTA_PL.NatOfBus44AD_add_another');
+    assert.equal(m3.get('PARTA_PL.NatOfBus44AD.0.Code')?.parentGateDomId, 'PARTA_PL.PARTA_PL_Gr269_edit');
+
+    const itr4 = createEmptyTaxState();
+    itr4.business.grossReceipts44ADA = 18_00_000;
+    itr4.business.profitPercent44ADA = 50;
+    itr4.business.digitalReceipts44AD = 6_00_000;
+    itr4.business.cashReceipts44AD = 2_00_000;
+    const itr4Payload = buildSignedAutofillPayload(itr4, calculateTaxes(itr4), 'ITR4_BIZ_CODES');
+    assert.equal(verifySignedPayload(itr4Payload).ok, true);
+    const m4 = new Map((itr4Payload.entries ?? []).map((e) => [e.fieldId, e]));
+    assert.equal(m4.get('Personal_Information.EmployerCategory_select')?.scheduleKey, 'regime');
+    assert.equal(m4.get('Personal_Information.FilingStatus.TaxRegimeDetails.Form10IEAEarlierAYOldRegime')?.fieldType, 'radio');
+    assert.equal(m4.get('Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA.0.CodeADA_select')?.fieldType, 'select');
+    assert.equal(
+      m4.get('Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA.0.CodeADA_select')?.addGateDomId,
+      'Gross_Total_Income.Income_From_BP.P44ADAObject.NatOfBus44ADA_add_another',
+    );
+    assert.equal(m4.get('Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD.0.CodeAD_select')?.fieldType, 'select');
+    assert.equal(
+      m4.get('Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD.0.CodeAD_select')?.addGateDomId,
+      'Gross_Total_Income.Income_From_BP.P44ADObject.NatOfBus44AD_add_another',
+    );
+
+    const itr1 = createEmptyTaxState();
+    itr1.employers[0].basicDa = 12_00_000;
+    const itr1Payload = buildSignedAutofillPayload(itr1, calculateTaxes(itr1), 'ITR1_REGIME');
+    assert.equal(
+      (itr1Payload.entries ?? []).find((e) => e.fieldId === 'Personal_Information.EmployerCategory_select')?.scheduleKey,
+      'regime',
+    );
+  });
+
+  it('self-heals 44ADA business code, mandatory fields, cross-schedule redirects, single-retry guard, skip-and-continue, and top-to-bottom routing', async () => {
+    const files = buildExtensionPackageFiles();
+    const contentJs = String(files.find((f) => f.path === 'contentScript.js')!.content);
+    const instrumentedContentJs = contentJs.replace(
+      /\n\s*loadTrace\(\);[\s\S]*\}\)\(\);?\s*$/,
+      '\n  return { attemptSelfHealFromValidationError, attemptUniversalOnScreenRecovery, runAutoPilotStep, filterEntriesForSchedule, readQueueState, writeQueueState };\n})();',
+    );
+    assert.ok(instrumentedContentJs.includes('return { attemptSelfHealFromValidationError'));
+
+    type MockEl = {
+      tagName: string;
+      id: string;
+      name: string;
+      type: string;
+      value: string;
+      readOnly: boolean;
+      disabled: boolean;
+      required: boolean;
+      role: string;
+      className: string;
+      attrs: Record<string, string>;
+      options?: Array<{ value: string; text: string; selected?: boolean }>;
+      parentElement: MockEl | null;
+      children: MockEl[];
+      ownText: string;
+      style: Record<string, string>;
+      readonly innerText: string;
+      readonly textContent: string;
+      visible: boolean;
+      getAttribute(n: string): string | null;
+      hasAttribute(n: string): boolean;
+      getBoundingClientRect(): { width: number; height: number };
+      contains(o: MockEl | null): boolean;
+      matches(sel: string): boolean;
+      closest(sel: string): MockEl | null;
+      querySelectorAll(sel: string): MockEl[];
+      querySelector(sel: string): MockEl | null;
+      appendChild(c: MockEl): MockEl;
+      remove(): void;
+      focus(): void;
+      blur(): void;
+      dispatchEvent(): boolean;
+      click(): void;
+      scrollIntoView(): void;
+    };
+
+    const makeHarness = (initialHash: string, startState: Record<string, unknown> = {}) => {
+      const clickedIds: string[] = [];
+      const clickedTexts: string[] = [];
+      const makeEl = (
+        tag: string,
+        opts: {
+          id?: string;
+          name?: string;
+          type?: string;
+          role?: string;
+          className?: string;
+          text?: string;
+          value?: string;
+          required?: boolean;
+          visible?: boolean;
+          attrs?: Record<string, string>;
+          options?: Array<{ value: string; text: string; selected?: boolean }>;
+          style?: Record<string, string>;
+          onClick?: () => void;
+        } = {},
+      ): MockEl => {
+        const el: MockEl = {
+          tagName: tag.toUpperCase(),
+          id: opts.id || '',
+          name: opts.name || '',
+          type: opts.type || 'text',
+          value: opts.value || '',
+          readOnly: false,
+          disabled: false,
+          required: Boolean(opts.required),
+          role: opts.role || '',
+          className: opts.className || '',
+          attrs: opts.attrs || {},
+          options: opts.options,
+          parentElement: null,
+          children: [],
+          ownText: opts.text || '',
+          style: opts.style || {},
+          visible: opts.visible !== false,
+          get innerText(): string {
+            return this.children.length === 0 ? this.ownText : [this.ownText, ...this.children.map((c) => c.innerText)].filter(Boolean).join(' ');
+          },
+          get textContent(): string {
+            return this.innerText;
+          },
+          getAttribute(n: string) {
+            if (n === 'id') return this.id || null;
+            if (n === 'name') return this.name || null;
+            if (n === 'role') return this.role || null;
+            if (n === 'type') return this.type || null;
+            if (n === 'class') return this.className || null;
+            if (n === 'required') return this.required ? 'true' : (this.attrs.required ?? null);
+            return this.attrs[n] ?? null;
+          },
+          hasAttribute(n: string) {
+            return this.getAttribute(n) !== null;
+          },
+          getBoundingClientRect() {
+            return this.visible ? { width: 120, height: 32 } : { width: 0, height: 0 };
+          },
+          contains(o) {
+            return Boolean(o && (o === this || this.children.some((c) => c.contains(o))));
+          },
+          matches(sel) {
+            return sel.split(',').map((s) => s.trim()).filter(Boolean).some((part) => {
+              // Handle simple class/attr/id/tag combinations
+              let rem = part;
+              const tagMatch = rem.match(/^([a-z0-9-]+)/i);
+              if (tagMatch) {
+                if (this.tagName !== tagMatch[1].toUpperCase()) return false;
+                rem = rem.slice(tagMatch[1].length);
+              }
+              const idMatches = [...rem.matchAll(/#([^.[\s]+)/g)];
+              for (const im of idMatches) {
+                if (this.id !== im[1]) return false;
+              }
+              rem = rem.replace(/#([^.[\s]+)/g, '');
+              const clsMatches = [...rem.matchAll(/\.([^.[\s]+)/g)];
+              const ownClasses = this.className.split(/\s+/).filter(Boolean);
+              for (const cm of clsMatches) {
+                if (!ownClasses.includes(cm[1])) return false;
+              }
+              rem = rem.replace(/\.([^.[\s]+)/g, '');
+              const attrMatches = [...rem.matchAll(/\[([a-z0-9-]+)(?:([*$^]?=)"([^"]*)")?\]/gi)];
+              for (const am of attrMatches) {
+                const av = this.getAttribute(am[1]);
+                if (!am[2]) {
+                  if (av === null) return false;
+                } else if (am[2] === '=') {
+                  if (av !== am[3]) return false;
+                } else if (am[2] === '$=') {
+                  if (!av || !av.endsWith(am[3])) return false;
+                } else if (am[2] === '^=') {
+                  if (!av || !av.startsWith(am[3])) return false;
+                } else if (am[2] === '*=') {
+                  if (!av || !av.includes(am[3])) return false;
+                }
+              }
+              rem = rem.replace(/\[[^\]]+\]/g, '');
+              return rem.trim() === '';
+            });
+          },
+          closest(sel) {
+            let cur: MockEl | null = this;
+            while (cur) {
+              if (cur.matches(sel)) return cur;
+              cur = cur.parentElement;
+            }
+            return null;
+          },
+          querySelectorAll(sel) {
+            const out: MockEl[] = [];
+            const walk = (n: MockEl) => {
+              for (const c of n.children) {
+                if (c.matches(sel)) out.push(c);
+                walk(c);
+              }
+            };
+            walk(this);
+            return out;
+          },
+          querySelector(sel) {
+            return this.querySelectorAll(sel)[0] || null;
+          },
+          appendChild(c) {
+            c.parentElement = this;
+            this.children.push(c);
+            return c;
+          },
+          remove() {
+            if (this.parentElement) {
+              this.parentElement.children = this.parentElement.children.filter((c) => c !== this);
+              this.parentElement = null;
+            }
+          },
+          focus() {},
+          blur() {},
+          dispatchEvent: () => true,
+          click() {
+            if (this.id) clickedIds.push(this.id);
+            clickedTexts.push(this.innerText);
+            if (opts.onClick) opts.onClick();
+          },
+          scrollIntoView() {},
+        };
+        return el;
+      };
+
+      const body = makeEl('body');
+      const chromeStore: Record<string, unknown> = { ...startState };
+      const sessionStore: Record<string, string> = {};
+      const loc = {
+        href: 'https://eportal.incometax.gov.in/iec/foservices/' + initialHash,
+        hash: initialHash,
+        pathname: '/iec/foservices/',
+      };
+      const fakeWindow = {
+        location: loc,
+        addEventListener: () => {},
+        getComputedStyle: (el: MockEl) => ({
+          display: el.visible ? 'block' : 'none',
+          visibility: el.visible ? 'visible' : 'hidden',
+          opacity: el.visible ? '1' : '0',
+          color: el.style.color || 'rgb(33, 37, 41)',
+        }),
+      };
+      const findById = (node: MockEl, targetId: string): MockEl | null => {
+        for (const c of node.children) {
+          if (c.id === targetId) return c;
+          const hit = findById(c, targetId);
+          if (hit) return hit;
+        }
+        return null;
+      };
+      const fakeDocument = {
+        body,
+        documentElement: body,
+        getElementById: (id: string) => findById(body, id),
+        querySelector: (sel: string) => body.querySelector(sel),
+        querySelectorAll: (sel: string) => body.querySelectorAll(sel),
+      };
+      const fakeChrome = {
+        storage: {
+          local: {
+            set: async (obj: Record<string, unknown>) => Object.assign(chromeStore, obj),
+            get: async (key: string) => ({ [key]: chromeStore[key] }),
+          },
+        },
+      };
+      const fakeSessionStorage = {
+        getItem: (k: string) => sessionStore[k] ?? null,
+        setItem: (k: string, v: string) => { sessionStore[k] = v; },
+      };
+
+      const api = new Function(
+        'window', 'document', 'chrome', 'sessionStorage', 'localStorage',
+        'setTimeout', 'clearTimeout', 'MutationObserver',
+        'return ' + instrumentedContentJs,
+      )(
+        fakeWindow, fakeDocument, fakeChrome, fakeSessionStorage, fakeSessionStorage,
+        (fn: () => void) => { fn(); return 1; },
+        () => {},
+        class { observe() {} disconnect() {} },
+      ) as {
+        attemptSelfHealFromValidationError: (err: string, payload: unknown) => Promise<{ recovered: boolean; redirected?: boolean; toToken?: string; reason?: string; bannerText?: string }>;
+        attemptUniversalOnScreenRecovery: (payload: unknown, info: Record<string, unknown>) => Promise<{ recovered: boolean; redirected?: boolean; toToken?: string; reason?: string; bannerText?: string }>;
+        runAutoPilotStep: (payload: unknown) => Promise<{ ok: boolean; skipped?: boolean; alreadyCompleted?: boolean; incomplete?: boolean; message: string; queueState: Record<string, unknown> }>;
+        filterEntriesForSchedule: (entries: unknown[], key: string) => Array<{ fieldId: string }>;
+        readQueueState: () => Record<string, unknown>;
+        writeQueueState: (q: Record<string, unknown>) => void;
+      };
+
+      return { api, body, makeEl, clickedIds, clickedTexts, chromeStore, loc };
+    };
+
+    const makeSigned = (entries: Array<Record<string, unknown>>, directives: Array<Record<string, unknown>> = []) => {
+      const unsigned = {
+        magic: BRIDGE_MAGIC,
+        version: 1 as const,
+        timestamp: new Date().toISOString(),
+        profileName: 'HEAL_TEST',
+        itrForm: 'ITR-3',
+        formCode: 'ITR-3' as const,
+        regime: 'new' as const,
+        optingOutNewRegime: 'No' as const,
+        activeScheduleCount: 1,
+        entries,
+        scheduleDirectives: directives,
+        schedules: buildSignedAutofillPayload(createEmptyTaxState(), calculateTaxes(createEmptyTaxState()), 'T').schedules,
+      };
+      return { ...unsigned, checksum: computePayloadChecksum(unsigned) };
+    };
+
+    // Scenario 2: 44ADA Business Code self-heal opens gate, selects code, retries Save, clears banner
+    {
+      const h = makeHarness('#/foreturns-ay26/fo-itr3-ay2026/parta_pl/parta_pl-parta_pl_gr293');
+      const banner = h.makeEl('div', {
+        className: 'alert-danger',
+        text: 'Please select Business code from the drop down in schedule Profit and Loss A/c in 44ADA',
+      });
+      let selectEl: MockEl | null = null;
+      const gate = h.makeEl('button', {
+        id: 'PARTA_PL.NatOfBus44ADA_add_another',
+        text: 'Add Another',
+        onClick: () => {
+          if (!selectEl) {
+            selectEl = h.makeEl('select', {
+              id: 'PARTA_PL.NatOfBus44ADA.0.Code',
+              name: 'PARTA_PL.NatOfBus44ADA.0.Code',
+              options: [
+                { value: '', text: 'Select' },
+                { value: '14001', text: '14001 - Software Consultancy' },
+              ],
+            });
+            h.body.appendChild(selectEl);
+          }
+        },
+      });
+      const saveBtn = h.makeEl('button', {
+        id: 'PARTA_PL_Gr293_save',
+        text: 'Save',
+        onClick: () => {
+          if (selectEl && selectEl.value === '14001') {
+            banner.remove();
+          }
+        },
+      });
+      h.body.appendChild(banner);
+      h.body.appendChild(gate);
+      h.body.appendChild(saveBtn);
+
+      const signed = makeSigned([
+        {
+          fieldId: 'PARTA_PL.NatOfBus44ADA.0.Code',
+          label: '44ADA Business Code',
+          value: '14001',
+          fieldType: 'select',
+          sectionHint: 'PARTA_PL',
+          scheduleKey: 'profitLoss',
+          addGateDomId: 'PARTA_PL.NatOfBus44ADA_add_another',
+          parentGateDomId: 'PARTA_PL.PARTA_PL_Gr293_edit',
+        },
+      ]);
+      const res = await h.api.attemptSelfHealFromValidationError(banner.innerText, signed);
+      assert.equal(res.recovered, true);
+      assert.ok(h.clickedIds.includes('PARTA_PL.NatOfBus44ADA_add_another'));
+      assert.ok(h.clickedIds.includes('PARTA_PL_Gr293_save'));
+      assert.equal((selectEl as MockEl | null)?.value, '14001');
+      assert.equal(h.body.querySelectorAll('.alert-danger').length, 0);
+    }
+
+    // Scenario 3 (Test A): Generic mandatory field auto-heal fills PinCode from payload & retries Save
+    {
+      const h = makeHarness('#/foreturns-ay26/fo-itr3-ay2026/partagen1');
+      const banner = h.makeEl('div', { className: 'alert-danger', text: 'Please enter Pin Code' });
+      const pinInput = h.makeEl('input', {
+        id: 'PartA_GEN1.PersonalInfo.Address.PinCode',
+        name: 'PinCode',
+        attrs: { 'aria-required': 'true', 'aria-label': 'Pin Code' },
+      });
+      const saveBtn = h.makeEl('button', {
+        id: 'PartA_GEN1_save',
+        text: 'Save',
+        onClick: () => {
+          if (pinInput.value === '560001') banner.remove();
+        },
+      });
+      h.body.appendChild(banner);
+      h.body.appendChild(pinInput);
+      h.body.appendChild(saveBtn);
+
+      const signed = makeSigned([
+        { fieldId: 'PartA_GEN1.PersonalInfo.Address.PinCode', label: 'Pin Code', value: '560001', fieldType: 'text', sectionHint: 'PartA_GEN1', scheduleKey: 'regime' },
+      ]);
+      const res = await h.api.attemptUniversalOnScreenRecovery(signed, { scheduleKey: 'PartA_GEN1', bannerText: 'Please enter Pin Code', retrySave: true });
+      assert.equal(res.recovered, true);
+      assert.equal(pinInput.value, '560001');
+      assert.ok(h.clickedIds.includes('PartA_GEN1_save'));
+    }
+
+    // Scenario 4 (Test B): Cross-schedule prerequisite redirect queues partagen1 & clicks PARTA_PL_back
+    {
+      const h = makeHarness('#/foreturns-ay26/fo-itr3-ay2026/parta_pl');
+      h.api.writeQueueState({ isRunning: true, attemptedCardKeys: ['partageneralinformation', 'partapl'] });
+      const backBtn = h.makeEl('button', { id: 'PARTA_PL_back', text: 'Back' });
+      h.body.appendChild(backBtn);
+
+      const signed = makeSigned([]);
+      const res = await h.api.attemptUniversalOnScreenRecovery(signed, {
+        scheduleKey: 'PARTA_PL',
+        bannerText: 'Please select Nature of Business in Part A - GEN2',
+        retrySave: true,
+      });
+      assert.equal(res.redirected, true);
+      assert.equal(res.toToken, 'partagen1');
+      const q = h.api.readQueueState();
+      assert.deepEqual(q.priorityScheduleTokens, ['partagen1']);
+      assert.deepEqual(q.attemptedCardKeys, ['partapl']);
+      assert.ok(h.clickedIds.includes('PARTA_PL_back'));
+    }
+
+    // Scenario 5 (Test C): Single-retry loop guard halts with incomplete_blocked & exact banner message when no _back button exists
+    {
+      const h = makeHarness('#/foreturns-ay26/fo-itr3-ay2026/parta_pl');
+      h.api.writeQueueState({ isRunning: true });
+      const banner = h.makeEl('div', { className: 'alert-danger', text: 'Mandatory schedule mismatch on portal' });
+      const saveBtn = h.makeEl('button', { id: 'PARTA_PL_save', text: 'Save' });
+      const input = h.makeEl('input', { id: 'PARTA_PL.TestVal', name: 'PARTA_PL.TestVal' });
+      h.body.appendChild(banner);
+      h.body.appendChild(input);
+      h.body.appendChild(saveBtn);
+
+      const signed = makeSigned([
+        { fieldId: 'PARTA_PL.TestVal', label: 'Test Val', value: 100, fieldType: 'currency', sectionHint: 'PARTA_PL', scheduleKey: 'profitLoss' },
+      ]);
+      const stepRes = await h.api.runAutoPilotStep(signed);
+      assert.equal(stepRes.ok, false);
+      assert.equal(stepRes.queueState.runOutcome, 'incomplete_blocked');
+      assert.equal(stepRes.queueState.isRunning, false);
+      assert.ok(stepRes.message.includes('Mandatory schedule mismatch on portal'));
+
+      const second = await h.api.attemptUniversalOnScreenRecovery(signed, {
+        scheduleKey: 'PARTA_PL',
+        bannerText: 'Mandatory schedule mismatch on portal',
+        retrySave: true,
+      });
+      assert.equal(second.recovered, false);
+      assert.equal(second.reason, 'already_attempted');
+    }
+
+    // Scenario 7: Already-confirmed empty schedules are skipped while active schedules open top-to-bottom starting from PartA-Gen
+    {
+      const h = makeHarness('#/foreturns-ay26/fo-itr3-ay2026/fo-schedules-summary');
+      h.api.writeQueueState({ isRunning: true });
+      h.body.appendChild(h.makeEl('h1', { text: 'Return Summary' }));
+
+      const makeCard = (title: string, action: string, id: string) => {
+        const row = h.makeEl('div', { className: 'summary-card' });
+        row.appendChild(h.makeEl('h3', { text: title }));
+        const trigger = h.makeEl('span', { id, text: action });
+        row.appendChild(trigger);
+        h.body.appendChild(row);
+        return trigger;
+      };
+      makeCard('Part A - General Information', 'Provide your confirmation >', 'card-gen');
+      makeCard('PartA - Manufacturing Account', 'Modify if required >', 'card-ma');
+      makeCard('PartA - Balance Sheet', 'Modify if required >', 'card-bs');
+      makeCard('Part A - P & L', 'Modify if required >', 'card-pl');
+
+      const signed = makeSigned(
+        [
+          { fieldId: 'PartA_GEN2.NatOfBus.NatureOfBusiness.1.Code', label: 'Nature of Business Code', value: '14001', fieldType: 'select', sectionHint: 'PartA_GEN2', scheduleKey: 'regime' },
+          { fieldId: 'PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA', label: '44ADA Receipts', value: 1000000, fieldType: 'currency', sectionHint: 'PARTA_PL', scheduleKey: 'profitLoss' },
+        ],
+        [
+          { scheduleKey: 'regime', itdScheduleName: 'PartA_GEN1', angularRoute: 'partagen1', mode: 'populated', confirmRequired: true, addGateDomIds: [] },
+          { scheduleKey: 'profitLoss', itdScheduleName: 'PARTA_PL', angularRoute: 'parta_pl', mode: 'populated', confirmRequired: true, addGateDomIds: [] },
+        ],
+      );
+      const r1 = await h.api.runAutoPilotStep(signed);
+      assert.equal(r1.ok, true);
+      assert.equal(h.clickedIds[0], 'card-gen');
+
+      const r2 = await h.api.runAutoPilotStep(signed);
+      assert.equal(r2.ok, true);
+      assert.equal(h.clickedIds[1], 'card-pl');
+
+      const r3 = await h.api.runAutoPilotStep(signed);
+      assert.equal(r3.ok, true);
+      assert.equal(r3.queueState.runOutcome, 'complete');
+      assert.equal(h.clickedIds.includes('card-ma'), false);
+      assert.equal(h.clickedIds.includes('card-bs'), false);
+    }
+
+    // Scenario 8: Unresolvable error with _back button skips schedule, continues running, and completes with skips
+    {
+      const h = makeHarness('#/foreturns-ay26/fo-itr3-ay2026/parta_pl');
+      h.api.writeQueueState({ isRunning: true });
+      const banner = h.makeEl('div', { className: 'alert-danger', text: 'Mandatory field validation error' });
+      const saveBtn = h.makeEl('button', { id: 'PARTA_PL_save', text: 'Save' });
+      const backBtn = h.makeEl('button', { id: 'PARTA_PL_back', text: 'Back' });
+      const input = h.makeEl('input', { id: 'PARTA_PL.TestVal', name: 'PARTA_PL.TestVal' });
+      h.body.appendChild(banner);
+      h.body.appendChild(input);
+      h.body.appendChild(saveBtn);
+      h.body.appendChild(backBtn);
+
+      const signed = makeSigned([
+        { fieldId: 'PARTA_PL.TestVal', label: 'Test Val', value: 500, fieldType: 'currency', sectionHint: 'PARTA_PL', scheduleKey: 'profitLoss' },
+      ]);
+      const skipRes = await h.api.runAutoPilotStep(signed);
+      assert.equal(skipRes.skipped, true);
+      assert.equal(skipRes.queueState.isRunning, true);
+      assert.ok(h.clickedIds.includes('PARTA_PL_back'));
+      assert.equal((skipRes.queueState.skippedSchedules as Array<{ scheduleKey: string }>).length, 1);
+
+      // Move to Return Summary with all cards already attempted -> completed_with_skips
+      h.loc.hash = '#/foreturns-ay26/fo-itr3-ay2026/fo-schedules-summary';
+      for (const c of [...h.body.children]) c.remove();
+      h.body.appendChild(h.makeEl('h1', { text: 'Return Summary' }));
+      const finishRes = await h.api.runAutoPilotStep(signed);
+      assert.equal(finishRes.ok, true);
+      assert.equal(finishRes.queueState.runOutcome, 'completed_with_skips');
+      assert.ok(finishRes.message.includes('1 skipped'));
+    }
+
+    // Scenario 9: Already-completed child subform clicks _back instead of re-saving
+    {
+      const h = makeHarness('#/foreturns-ay26/fo-itr3-ay2026/parta_pl/parta_pl-parta_pl_gr293');
+      h.api.writeQueueState({ isRunning: true, childSubformsCompleted: ['PARTA_PL_Gr293'], pendingSubformFill: null });
+      h.body.appendChild(h.makeEl('button', { id: 'PARTA_PL_Gr293_save', text: 'Save' }));
+      h.body.appendChild(h.makeEl('button', { id: 'PARTA_PL_Gr293_back', text: 'Back' }));
+
+      const res = await h.api.runAutoPilotStep(makeSigned([]));
+      assert.equal(res.ok, true);
+      assert.equal(res.alreadyCompleted, true);
+      assert.ok(h.clickedIds.includes('PARTA_PL_Gr293_back'));
+      assert.equal(h.clickedIds.includes('PARTA_PL_Gr293_save'), false);
+    }
+
+    // Scenario 10: filterEntriesForSchedule includes entries whose parentGateDomId/addGateDomId matches PARTA_PL_Gr293
+    {
+      const h = makeHarness('#/foreturns-ay26/fo-itr3-ay2026/parta_pl/parta_pl-parta_pl_gr293');
+      const filtered = h.api.filterEntriesForSchedule(
+        [
+          {
+            fieldId: 'PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA',
+            label: '44ADA Receipts',
+            value: 1000,
+            scheduleKey: 'profitLoss',
+            parentGateDomId: 'PARTA_PL.PARTA_PL_Gr293_edit',
+          },
+          {
+            fieldId: 'PARTA_PL.NatOfBus44ADA.0.Code',
+            label: '44ADA Code',
+            value: '14001',
+            scheduleKey: 'profitLoss',
+            addGateDomId: 'PARTA_PL.NatOfBus44ADA_add_another',
+            parentGateDomId: 'PARTA_PL.PARTA_PL_Gr293_edit',
+          },
+          {
+            fieldId: 'ScheduleHP.PropCoOwnedFlg',
+            label: 'HP Co-owned',
+            value: 'NO',
+            scheduleKey: 'houseProperty',
+          },
+        ],
+        'PARTA_PL_Gr293',
+      );
+      assert.deepEqual(
+        filtered.map((e) => e.fieldId),
+        ['PARTA_PL.PersumptiveInc44ADA.GrsTrnOverBank44ADA', 'PARTA_PL.NatOfBus44ADA.0.Code'],
+      );
+    }
   });
 });
 
