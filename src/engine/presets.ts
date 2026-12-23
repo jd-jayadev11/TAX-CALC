@@ -277,7 +277,7 @@ export interface DemoPersona {
 export const DEMO_PERSONAS: DemoPersona[] = [
   {
     id: 'itr1-salaried-standard',
-    label: 'ITR-1 · Salaried Standard',
+    label: 'ITR-1 · Salaried',
     subtitle: 'AY 2026-27 · ₹14.5L Salary + ₹50K Perq + 80CCD(2) + Exempt LTCG 112A (₹80K)',
     state: {
       ...createEmptyTaxState(),
@@ -364,7 +364,7 @@ export const DEMO_PERSONAS: DemoPersona[] = [
   },
   {
     id: 'tech-equity-28',
-    label: 'ITR-2 · Tech + Equity ₹28L',
+    label: 'ITR-2 · Tech & Equity',
     subtitle: 'AY 2026-27 · ₹28L Salary + 24(b) HP Loss + STCG 111A & LTCG 112A + 80C/80CCD(1B)/80D',
     state: {
       ...createEmptyTaxState(),
@@ -442,7 +442,7 @@ export const DEMO_PERSONAS: DemoPersona[] = [
   },
   {
     id: 'freelancer-fno-45',
-    label: 'ITR-3 · Freelancer + F&O ₹45L',
+    label: 'ITR-3 · Freelancer & F&O',
     subtitle: 'AY 2026-27 · ₹45L 44ADA + F&O Loss + Intraday + Real Estate LTCG (₹40L) + STCG 111A',
     state: {
       ...createEmptyTaxState(),
@@ -492,7 +492,7 @@ export const DEMO_PERSONAS: DemoPersona[] = [
   },
   {
     id: 'itr4-44ada-consultant-dei',
-    label: 'ITR-4 · 44ADA Consultant + DEI',
+    label: 'ITR-4 · Consultant',
     subtitle: 'AY 2026-27 · ₹24L 44ADA @ 50% + Balanced DEI (₹5L) + GSTIN + LTCG 112A (₹80K)',
     state: {
       ...createEmptyTaxState(),
