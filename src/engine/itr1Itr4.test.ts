@@ -26,7 +26,7 @@ import {
   STATE_CODE_OPTIONS,
 } from './itdPortalOptions';
 
-function loadContentScriptHelpers(options?: { mockDoc?: any; activePayload?: any }) {
+function loadContentScriptHelpers(options?: { mockDoc?: any; activePayload?: any; hash?: string }) {
   const files = buildExtensionPackageFiles();
   const contentJs = String(files.find((f) => f.path.endsWith('contentScript.js'))!.content);
   const popupJs = String(files.find((f) => f.path.endsWith('popup.js'))!.content);
@@ -44,6 +44,8 @@ function loadContentScriptHelpers(options?: { mockDoc?: any; activePayload?: any
       isPlaceholderCardTitle,
       cleanCardTitleText,
       findReturnSummaryCards,
+      findBackButtonForSchedule,
+      detectCurrentPage,
       isCardActiveInPayload,
       setActivePayload: function (p) { activePayload = p; },
       pickUniqueSelectOption,
@@ -57,8 +59,9 @@ function loadContentScriptHelpers(options?: { mockDoc?: any; activePayload?: any
     };\n})();`,
   );
 
+  const hash = options?.hash ?? '#/fo-itr1-ay2026/gross_total_income';
   const mockWindow = {
-    location: { href: 'https://eportal.incometax.gov.in/#/fo-itr1-ay2026/gross_total_income', hash: '#/fo-itr1-ay2026/gross_total_income', pathname: '/' },
+    location: { href: `https://eportal.incometax.gov.in/${hash}`, hash, pathname: '/' },
     HTMLInputElement: class {},
     HTMLTextAreaElement: class {},
     addEventListener: () => {},
@@ -417,5 +420,53 @@ describe('AY 2026-27 ITR-1 & ITR-4 Zero-Hallucination Verification Suite', () =>
       cards.map((c: any) => api.isCardActiveInPayload(c, p1)),
       [true, true, true, true, false],
     );
+  });
+
+  it('never clicks Back on Return Summary or dashboard routes and excludes dashboard/fileIncomeTaxReturn from schedule detection', () => {
+    const backBtn = {
+      tagName: 'BUTTON',
+      id: '',
+      innerText: 'Back',
+      textContent: 'Back',
+      disabled: false,
+      getBoundingClientRect: () => ({ width: 80, height: 32 }),
+      getAttribute: () => null,
+      closest: () => null,
+    };
+    const makeDoc = () => ({
+      body: { querySelectorAll: () => [], click: () => {} },
+      documentElement: {},
+      querySelector: () => null,
+      querySelectorAll: (sel: string) => (sel.includes('button') ? [backBtn] : []),
+      getElementById: () => null,
+      addEventListener: () => {},
+    });
+
+    const summaryEnv = loadContentScriptHelpers({
+      mockDoc: makeDoc(),
+      hash: '#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary',
+    });
+    assert.equal(summaryEnv.api.detectCurrentPage().isReturnSummary, true);
+    assert.equal(summaryEnv.api.findBackButtonForSchedule('Personal_Information'), null);
+
+    const dashEnv = loadContentScriptHelpers({
+      mockDoc: makeDoc(),
+      hash: '#/dashboard/fileIncomeTaxReturn',
+    });
+    const dashPage = dashEnv.api.detectCurrentPage();
+    assert.equal(dashPage.isReturnSummary, false);
+    assert.equal(dashPage.activeScheduleKey, null);
+    assert.equal(dashEnv.api.findBackButtonForSchedule('Personal_Information'), null);
+
+    // Canonical token symmetry between saved scheduleKey and Return Summary card token
+    assert.equal(summaryEnv.api.toCanonicalScheduleToken('Personal_Information'), 'partagen1');
+    assert.equal(summaryEnv.api.toCanonicalScheduleToken('gross_total_income'), 'grosstotalincome');
+    assert.equal(summaryEnv.api.toCanonicalScheduleToken('total_deductions'), 'via');
+    assert.equal(summaryEnv.api.toCanonicalScheduleToken('tax_paid'), 'taxpaid');
+    assert.equal(summaryEnv.api.toCanonicalScheduleToken('total_tax_liability'), 'partbtti');
+
+    // Return-to-summary confirmation verification & outside-return guard hooks must exist
+    assert.ok(summaryEnv.contentJs.includes("returned_to_summary_confirmed"));
+    assert.ok(summaryEnv.contentJs.includes("autopilot_paused_outside_return"));
   });
 });

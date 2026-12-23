@@ -1,0 +1,888 @@
+{
+  "version": "5.1.0",
+  "timestamp": "2026-12-23T20:36:04.050Z",
+  "summary": {
+    "runOutcome": "paused",
+    "schedulesVisited": 2,
+    "schedulesSavedAndVerified": 0,
+    "schedulesBlocked": 0,
+    "schedulesSkipped": 1,
+    "emptySchedulesConfirmed": 0,
+    "fieldsMatched": 3,
+    "fieldsWritten": 3,
+    "fieldsReadbackVerified": 3,
+    "fieldsFailed": 0,
+    "childSubformsPending": 0,
+    "childSubformsCompleted": 0,
+    "liveDomSnapshotsCount": 1,
+    "visitedSchedules": [
+      "Personal_Information",
+      "fileincometaxreturn"
+    ],
+    "savedVerifiedSchedules": [],
+    "blockedSchedules": [],
+    "skippedSchedules": [
+      {
+        "scheduleKey": "Personal_Information",
+        "reason": "navigated_away_without_post_save_verification"
+      }
+    ],
+    "healedErrorSignatures": [],
+    "priorityScheduleTokens": []
+  },
+  "pageDetection": {
+    "isReturnSummary": false,
+    "isSubform": false,
+    "subformId": null,
+    "activeScheduleKey": "fileincometaxreturn",
+    "summaryCardCount": 0,
+    "url": "https://eportal.incometax.gov.in/iec/foservices/#/dashboard/fileIncomeTaxReturn",
+    "hash": "#/dashboard/fileIncomeTaxReturn"
+  },
+  "queueState": {
+    "isRunning": false,
+    "attemptedCardKeys": [
+      "pinfopersonalinformationdetailsofpersonalinformationcontactdetailsan"
+    ],
+    "confirmedEmptySchedules": 0,
+    "verifiedCount": 3,
+    "pendingSubformFill": null,
+    "pendingSubformStack": [],
+    "lastPayloadChecksum": "671a775e80f43216",
+    "visitedSchedules": [
+      "Personal_Information",
+      "fileincometaxreturn"
+    ],
+    "savedVerifiedSchedules": [],
+    "blockedSchedules": [],
+    "fieldsMatchedCount": 3,
+    "fieldsWrittenCount": 3,
+    "fieldsReadbackVerifiedCount": 3,
+    "fieldsFailedCount": 0,
+    "childSubformsPending": [],
+    "childSubformsCompleted": [],
+    "completedChildFieldIds": [],
+    "verifiedChildRecords": [],
+    "healedErrorSignatures": [],
+    "priorityScheduleTokens": [],
+    "skippedSchedules": [
+      {
+        "scheduleKey": "Personal_Information",
+        "reason": "navigated_away_without_post_save_verification"
+      }
+    ],
+    "runOutcome": "paused"
+  },
+  "payloadSummary": {
+    "profileName": "SELF",
+    "itrForm": "ITR-1 (Sahaj)",
+    "regime": "new",
+    "entryCount": 27,
+    "checksum": "671a775e80f43216"
+  },
+  "visibleInputsSnapshot": [
+    {
+      "domRef": "dom-0",
+      "tag": "MAT-SELECT",
+      "type": "",
+      "id": "langMatSelect",
+      "name": "",
+      "formcontrolname": "",
+      "placeholder": "",
+      "associatedLabel": "",
+      "accessibleLabel": "english selected under language",
+      "disabled": false,
+      "readOnly": false,
+      "visible": true,
+      "containerLabel": "",
+      "sectionContext": "",
+      "isFormula": false
+    },
+    {
+      "domRef": "dom-1",
+      "tag": "MAT-SELECT",
+      "type": "",
+      "id": "filterStyleForChip myPanelClassItr",
+      "name": "year",
+      "formcontrolname": "year",
+      "placeholder": "",
+      "associatedLabel": "",
+      "accessibleLabel": "select assessment year",
+      "disabled": false,
+      "readOnly": false,
+      "visible": true,
+      "containerLabel": "",
+      "sectionContext": "",
+      "isFormula": false
+    }
+  ],
+  "visibleButtonsSnapshot": [
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "call call us expand_more",
+      "ariaExpanded": "false",
+      "disabled": false
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "muthukumaran ja... expand_more individual",
+      "ariaExpanded": "false",
+      "disabled": false
+    },
+    {
+      "tag": "BUTTON",
+      "id": "",
+      "label": "back",
+      "ariaExpanded": "",
+      "disabled": false
+    }
+  ],
+  "executionTrace": [
+    {
+      "ts": "2026-12-23T20:35:46.811Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "event": "storage_change_synced",
+      "detail": {
+        "profile": "SELF",
+        "itrForm": "ITR-1 (Sahaj)"
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:46.820Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "event": "autopilot_step",
+      "detail": {
+        "page": {
+          "isReturnSummary": true,
+          "isSubform": false,
+          "subformId": null,
+          "activeScheduleKey": null,
+          "summaryCardCount": 5,
+          "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+          "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary"
+        },
+        "queueState": {
+          "isRunning": true,
+          "attemptedCardKeys": [
+            "pinfopersonalinformationdetailsofpersonalinformationcontactdetailsan"
+          ],
+          "confirmedEmptySchedules": 0,
+          "verifiedCount": 0,
+          "pendingSubformFill": null,
+          "pendingSubformStack": [],
+          "lastPayloadChecksum": "671a775e80f43216",
+          "visitedSchedules": [],
+          "savedVerifiedSchedules": [],
+          "blockedSchedules": [],
+          "fieldsMatchedCount": 0,
+          "fieldsWrittenCount": 0,
+          "fieldsReadbackVerifiedCount": 0,
+          "fieldsFailedCount": 0,
+          "childSubformsPending": [],
+          "childSubformsCompleted": [],
+          "completedChildFieldIds": [],
+          "verifiedChildRecords": [],
+          "healedErrorSignatures": [],
+          "priorityScheduleTokens": [],
+          "skippedSchedules": [],
+          "runOutcome": "running"
+        }
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:46.824Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "event": "summary_card_clicked",
+      "detail": {
+        "title": "p info personal information details of personal information, contact details, an",
+        "cardKey": "pinfopersonalinformationdetailsofpersonalinformationcontactdetailsan",
+        "scheduleToken": "partagen1",
+        "needsConfirmation": false,
+        "actionText": "Modify if required",
+        "clickTag": "P"
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:47.602Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "autopilot_step",
+      "detail": {
+        "page": {
+          "isReturnSummary": false,
+          "isSubform": false,
+          "subformId": null,
+          "activeScheduleKey": "Personal_Information",
+          "summaryCardCount": 0,
+          "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+          "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information"
+        },
+        "queueState": {
+          "isRunning": true,
+          "attemptedCardKeys": [
+            "pinfopersonalinformationdetailsofpersonalinformationcontactdetailsan"
+          ],
+          "confirmedEmptySchedules": 0,
+          "verifiedCount": 0,
+          "pendingSubformFill": null,
+          "pendingSubformStack": [],
+          "lastPayloadChecksum": "671a775e80f43216",
+          "visitedSchedules": [],
+          "savedVerifiedSchedules": [],
+          "blockedSchedules": [],
+          "fieldsMatchedCount": 0,
+          "fieldsWrittenCount": 0,
+          "fieldsReadbackVerifiedCount": 0,
+          "fieldsFailedCount": 0,
+          "childSubformsPending": [],
+          "childSubformsCompleted": [],
+          "completedChildFieldIds": [],
+          "verifiedChildRecords": [],
+          "healedErrorSignatures": [],
+          "priorityScheduleTokens": [],
+          "skippedSchedules": [],
+          "runOutcome": "running"
+        }
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:47.605Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "storage_change_synced",
+      "detail": {
+        "profile": "SELF",
+        "itrForm": "ITR-1 (Sahaj)"
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:47.610Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "fill_active_page_start",
+      "detail": {
+        "dryRun": false,
+        "page": {
+          "isReturnSummary": false,
+          "isSubform": false,
+          "subformId": null,
+          "activeScheduleKey": "Personal_Information",
+          "summaryCardCount": 0,
+          "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+          "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information"
+        }
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:47.618Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "accordion_header_clicked",
+      "detail": {
+        "id": "mat-expansion-panel-header-6",
+        "text": "keyboard_arrow_down bank details please declare details of all bank accounts held in india at any time during the previous year (excluding dormant accounts)"
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:48.153Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "schedule_dom_snapshot",
+      "detail": {
+        "scheduleKey": "Personal_Information",
+        "controlCount": 17,
+        "controls": [
+          {
+            "domRef": "dom-0",
+            "tag": "MAT-SELECT",
+            "type": "",
+            "id": "langMatSelect",
+            "name": "",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "",
+            "accessibleLabel": "english selected under language",
+            "disabled": false,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-1",
+            "tag": "MAT-SELECT",
+            "type": "",
+            "id": "Personal_Information.EmployerCategory_select",
+            "name": "",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "",
+            "accessibleLabel": "others selected in nature of employment",
+            "disabled": false,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-2",
+            "tag": "INPUT",
+            "type": "radio",
+            "id": "139_1",
+            "name": "Personal_Information.FilingStatus.ReturnFileSec",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "139(1) return filed on or before due date",
+            "accessibleLabel": "",
+            "disabled": false,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-3",
+            "tag": "INPUT",
+            "type": "radio",
+            "id": "139_4",
+            "name": "Personal_Information.FilingStatus.ReturnFileSec",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "139(4) belated- return filed after due date",
+            "accessibleLabel": "",
+            "disabled": false,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-4",
+            "tag": "INPUT",
+            "type": "radio",
+            "id": "139_5",
+            "name": "Personal_Information.FilingStatus.ReturnFileSec",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "139(5) revised- return revised after filing original return",
+            "accessibleLabel": "",
+            "disabled": false,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-5",
+            "tag": "INPUT",
+            "type": "radio",
+            "id": "119_2b",
+            "name": "Personal_Information.FilingStatus.ReturnFileSec",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "119(2)(b) after condonation of delay",
+            "accessibleLabel": "",
+            "disabled": false,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-6",
+            "tag": "INPUT",
+            "type": "radio",
+            "id": "139_8a",
+            "name": "Personal_Information.FilingStatus.ReturnFileSec",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "139(8a) updated return",
+            "accessibleLabel": "",
+            "disabled": true,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-7",
+            "tag": "INPUT",
+            "type": "radio",
+            "id": "139_9",
+            "name": "Personal_Information.FilingStatus.ReturnFileSec",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "139(9) filed in response to notice u/s 139(9) to rectify the defect",
+            "accessibleLabel": "",
+            "disabled": true,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-8",
+            "tag": "INPUT",
+            "type": "radio",
+            "id": "142_1",
+            "name": "Personal_Information.FilingStatus.ReturnFileSec",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "142(1) return filed against notice u/s 142(1)",
+            "accessibleLabel": "",
+            "disabled": true,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-9",
+            "tag": "INPUT",
+            "type": "radio",
+            "id": "148",
+            "name": "Personal_Information.FilingStatus.ReturnFileSec",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "148 return filed against notice u/s 148 for assessment/reassessment",
+            "accessibleLabel": "",
+            "disabled": true,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-10",
+            "tag": "INPUT",
+            "type": "radio",
+            "id": "153_c",
+            "name": "Personal_Information.FilingStatus.ReturnFileSec",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "153c return filed against notice u/s 153c",
+            "accessibleLabel": "",
+            "disabled": true,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-11",
+            "tag": "INPUT",
+            "type": "text",
+            "id": "Personal_Information.FilingStatus.ReceiptDate.ReceiptNo",
+            "name": "Personal_Information.FilingStatus.ReceiptDate.ReceiptNo",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "receipt no.",
+            "accessibleLabel": "receipt no.",
+            "disabled": false,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-12",
+            "tag": "INPUT",
+            "type": "text",
+            "id": "Personal_Information.FilingStatus.ReceiptDate.OrigRetFiledDate_input",
+            "name": "",
+            "formcontrolname": "",
+            "placeholder": "DD-MMM-YYYY",
+            "associatedLabel": "date of filing of original return",
+            "accessibleLabel": "",
+            "disabled": false,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-13",
+            "tag": "INPUT",
+            "type": "radio",
+            "id": "Personal_Information.FilingStatus.OptOutNewTaxRegime.Y",
+            "name": "Personal_Information.FilingStatus.OptOutNewTaxRegime",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "yes",
+            "accessibleLabel": "yes",
+            "disabled": false,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-14",
+            "tag": "INPUT",
+            "type": "radio",
+            "id": "Personal_Information.FilingStatus.OptOutNewTaxRegime.N",
+            "name": "Personal_Information.FilingStatus.OptOutNewTaxRegime",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "no",
+            "accessibleLabel": "no",
+            "disabled": false,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-15",
+            "tag": "INPUT",
+            "type": "radio",
+            "id": "Personal_Information.FilingStatus.AsseseeRepFlg.Y",
+            "name": "Personal_Information.FilingStatus.AsseseeRepFlg",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "yes",
+            "accessibleLabel": "yes",
+            "disabled": false,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          },
+          {
+            "domRef": "dom-16",
+            "tag": "INPUT",
+            "type": "radio",
+            "id": "Personal_Information.FilingStatus.AsseseeRepFlg.N",
+            "name": "Personal_Information.FilingStatus.AsseseeRepFlg",
+            "formcontrolname": "",
+            "placeholder": "",
+            "associatedLabel": "no",
+            "accessibleLabel": "no",
+            "disabled": false,
+            "readOnly": false,
+            "visible": true,
+            "containerLabel": "",
+            "sectionContext": "",
+            "isFormula": false
+          }
+        ]
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:48.669Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "field_matched",
+      "detail": {
+        "schedule": "Personal_Information",
+        "fieldId": "Personal_Information.EmployerCategory_select",
+        "label": "Employer Category",
+        "fieldType": "select",
+        "domRef": "dom-1",
+        "domId": "Personal_Information.EmployerCategory_select",
+        "matchStrategy": "exact_id",
+        "confidence": 100,
+        "selectedControl": {
+          "domRef": "dom-1",
+          "tag": "MAT-SELECT",
+          "type": "",
+          "id": "Personal_Information.EmployerCategory_select",
+          "name": "",
+          "formcontrolname": "",
+          "placeholder": "",
+          "associatedLabel": "",
+          "accessibleLabel": "others selected in nature of employment",
+          "disabled": false,
+          "readOnly": false,
+          "visible": true,
+          "containerLabel": "",
+          "sectionContext": "",
+          "isFormula": false
+        },
+        "afterGate": null
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:48.669Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "field_written",
+      "detail": {
+        "schedule": "Personal_Information",
+        "fieldId": "Personal_Information.EmployerCategory_select",
+        "fieldType": "select",
+        "domRef": "dom-1",
+        "domId": "Personal_Information.EmployerCategory_select",
+        "matchStrategy": "exact_id",
+        "valueMeta": {
+          "redacted": true,
+          "present": true,
+          "length": 6
+        },
+        "afterGate": null
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:48.669Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "field_readback_verified",
+      "detail": {
+        "schedule": "Personal_Information",
+        "fieldId": "Personal_Information.EmployerCategory_select",
+        "fieldType": "select",
+        "domRef": "dom-1",
+        "domId": "Personal_Information.EmployerCategory_select",
+        "matchStrategy": "exact_id",
+        "valueMeta": {
+          "redacted": true,
+          "present": true,
+          "length": 6
+        },
+        "afterGate": null
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:48.924Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "field_matched",
+      "detail": {
+        "schedule": "Personal_Information",
+        "fieldId": "Personal_Information.FilingStatus.OptOutNewTaxRegime",
+        "label": "Opt Out of New Tax Regime",
+        "fieldType": "radio",
+        "domRef": "dom-14",
+        "domId": "Personal_Information.FilingStatus.OptOutNewTaxRegime.N",
+        "matchStrategy": "exact_radio_id",
+        "confidence": 100,
+        "selectedControl": {
+          "domRef": "dom-14",
+          "tag": "INPUT",
+          "type": "radio",
+          "id": "Personal_Information.FilingStatus.OptOutNewTaxRegime.N",
+          "name": "Personal_Information.FilingStatus.OptOutNewTaxRegime",
+          "formcontrolname": "",
+          "placeholder": "",
+          "associatedLabel": "no",
+          "accessibleLabel": "no",
+          "disabled": false,
+          "readOnly": false,
+          "visible": true,
+          "containerLabel": "",
+          "sectionContext": "",
+          "isFormula": false
+        },
+        "afterGate": null
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:48.924Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "field_written",
+      "detail": {
+        "schedule": "Personal_Information",
+        "fieldId": "Personal_Information.FilingStatus.OptOutNewTaxRegime",
+        "fieldType": "radio",
+        "domRef": "dom-14",
+        "domId": "Personal_Information.FilingStatus.OptOutNewTaxRegime.N",
+        "matchStrategy": "exact_radio_id",
+        "valueMeta": {
+          "redacted": true,
+          "present": true,
+          "length": 1
+        },
+        "afterGate": null
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:48.924Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "field_readback_verified",
+      "detail": {
+        "schedule": "Personal_Information",
+        "fieldId": "Personal_Information.FilingStatus.OptOutNewTaxRegime",
+        "fieldType": "radio",
+        "domRef": "dom-14",
+        "domId": "Personal_Information.FilingStatus.OptOutNewTaxRegime.N",
+        "matchStrategy": "exact_radio_id",
+        "valueMeta": {
+          "redacted": true,
+          "present": true,
+          "length": 1
+        },
+        "afterGate": null
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:49.179Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "field_matched",
+      "detail": {
+        "schedule": "Personal_Information",
+        "fieldId": "Personal_Information.FilingStatus.AsseseeRepFlg",
+        "label": "Representative Assessee Flag",
+        "fieldType": "radio",
+        "domRef": "dom-16",
+        "domId": "Personal_Information.FilingStatus.AsseseeRepFlg.N",
+        "matchStrategy": "exact_radio_id",
+        "confidence": 100,
+        "selectedControl": {
+          "domRef": "dom-16",
+          "tag": "INPUT",
+          "type": "radio",
+          "id": "Personal_Information.FilingStatus.AsseseeRepFlg.N",
+          "name": "Personal_Information.FilingStatus.AsseseeRepFlg",
+          "formcontrolname": "",
+          "placeholder": "",
+          "associatedLabel": "no",
+          "accessibleLabel": "no",
+          "disabled": false,
+          "readOnly": false,
+          "visible": true,
+          "containerLabel": "",
+          "sectionContext": "",
+          "isFormula": false
+        },
+        "afterGate": null
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:49.179Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "field_written",
+      "detail": {
+        "schedule": "Personal_Information",
+        "fieldId": "Personal_Information.FilingStatus.AsseseeRepFlg",
+        "fieldType": "radio",
+        "domRef": "dom-16",
+        "domId": "Personal_Information.FilingStatus.AsseseeRepFlg.N",
+        "matchStrategy": "exact_radio_id",
+        "valueMeta": {
+          "redacted": true,
+          "present": true,
+          "length": 1
+        },
+        "afterGate": null
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:49.179Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "field_readback_verified",
+      "detail": {
+        "schedule": "Personal_Information",
+        "fieldId": "Personal_Information.FilingStatus.AsseseeRepFlg",
+        "fieldType": "radio",
+        "domRef": "dom-16",
+        "domId": "Personal_Information.FilingStatus.AsseseeRepFlg.N",
+        "matchStrategy": "exact_radio_id",
+        "valueMeta": {
+          "redacted": true,
+          "present": true,
+          "length": 1
+        },
+        "afterGate": null
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:49.181Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/personal_information",
+      "event": "schedule_save_started",
+      "detail": {
+        "schedule": "Personal_Information",
+        "id": "Personal_Information_save",
+        "requiredCount": 3,
+        "readbackVerifiedCount": 3
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:49.796Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "hash": "#/foreturns-ay26/fo-itr1-ay2026/fo-schedules-summary",
+      "event": "schedule_skipped_best_effort",
+      "detail": {
+        "scheduleKey": "Personal_Information",
+        "reason": "navigated_away_without_post_save_verification",
+        "portalMessage": ""
+      }
+    },
+    {
+      "ts": "2026-12-23T20:35:50.445Z",
+      "url": "https://eportal.incometax.gov.in/iec/foservices/#/dashboard/fileIncomeTaxReturn",
+      "hash": "#/dashboard/fileIncomeTaxReturn",
+      "event": "autopilot_step",
+      "detail": {
+        "page": {
+          "isReturnSummary": false,
+          "isSubform": false,
+          "subformId": null,
+          "activeScheduleKey": "fileincometaxreturn",
+          "summaryCardCount": 0,
+          "url": "https://eportal.incometax.gov.in/iec/foservices/#/dashboard/fileIncomeTaxReturn",
+          "hash": "#/dashboard/fileIncomeTaxReturn"
+        },
+        "queueState": {
+          "isRunning": true,
+          "attemptedCardKeys": [
+            "pinfopersonalinformationdetailsofpersonalinformationcontactdetailsan"
+          ],
+          "confirmedEmptySchedules": 0,
+          "verifiedCount": 3,
+          "pendingSubformFill": null,
+          "pendingSubformStack": [],
+          "lastPayloadChecksum": "671a775e80f43216",
+          "visitedSchedules": [
+            "Personal_Information"
+          ],
+          "savedVerifiedSchedules": [],
+          "blockedSchedules": [],
+          "fieldsMatchedCount": 3,
+          "fieldsWrittenCount": 3,
+          "fieldsReadbackVerifiedCount": 3,
+          "fieldsFailedCount": 0,
+          "childSubformsPending": [],
+          "childSubformsCompleted": [],
+          "completedChildFieldIds": [],
+          "verifiedChildRecords": [],
+          "healedErrorSignatures": [],
+          "priorityScheduleTokens": [],
+          "skippedSchedules": [
+            {
+              "scheduleKey": "Personal_Information",
+              "reason": "navigated_away_without_post_save_verification"
+            }
+          ],
+          "runOutcome": "running"
+        }
+      }
+    }
+  ]
+}

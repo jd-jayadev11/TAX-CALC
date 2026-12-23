@@ -1924,13 +1924,17 @@ const CONTENT_SCRIPT_JS = `(() => {
 
     const routeLower = urlText.toLowerCase();
     const isWizardExcludedRoute =
-      routeLower.includes('fo-select-schedules') || routeLower.includes('fo-proceed') || routeLower.includes('/login');
+      routeLower.includes('fo-select-schedules') ||
+      routeLower.includes('fo-proceed') ||
+      routeLower.includes('/login') ||
+      routeLower.includes('/dashboard') ||
+      routeLower.includes('fileincometaxreturn');
 
     // 2. Dynamic resolution from the last non-empty segment of location.hash against the registry map.
     let fallbackRouteSegment = '';
     if (!activeScheduleKey && !isWizardExcludedRoute) {
       const hashParts = hashRaw.split('?')[0].split('/').map((s) => s.trim().toLowerCase()).filter(Boolean);
-      const EXCLUDED_SEGMENTS = ['fo-schedules-summary', 'fo-select-schedules', 'fo-proceed', 'login'];
+      const EXCLUDED_SEGMENTS = ['fo-schedules-summary', 'fo-select-schedules', 'fo-proceed', 'login', 'dashboard', 'fileincometaxreturn'];
       for (let i = hashParts.length - 1; i >= 0; i--) {
         const seg = hashParts[i];
         if (!seg || seg === '#') continue;
@@ -4655,6 +4659,10 @@ const CONTENT_SCRIPT_JS = `(() => {
   }
 
   function findBackButtonForSchedule(scheduleKey) {
+    const hashLower = String(window.location.hash || '').toLowerCase();
+    if (hashLower.includes('fo-schedules-summary') || hashLower.includes('/dashboard')) return null;
+    const curPage = detectCurrentPage();
+    if (curPage && curPage.isReturnSummary) return null;
     const raw = String(scheduleKey || '').trim();
     const targets = buildExactSaveIdTargets(raw);
     const buttons = document.querySelectorAll('button, input[type="button"], a[role="button"], a');
@@ -5215,6 +5223,18 @@ const CONTENT_SCRIPT_JS = `(() => {
         await waitForDomMutation(1500);
         scheduleAutoResume();
         return { ok: true, message: currentStatusText, queueState: q };
+      }
+
+      // Guard against non-filing portal pages (dashboard, select-schedules, proceed).
+      if (!page.isSubform && !page.activeScheduleKey) {
+        const qPaused = readQueueState();
+        qPaused.isRunning = false;
+        qPaused.runOutcome = 'paused';
+        writeQueueState(qPaused);
+        logEvent('autopilot_paused_outside_return', { url: page.url, hash: page.hash });
+        currentStatusText = 'Paused: outside the ITR return pages. Open the Return Summary and click Start.';
+        updateHud();
+        return { ok: false, paused: true, message: currentStatusText, queueState: qPaused };
       }
 
       // Branch B: Sub-form view (or pending child sub-form) — verify before saving child, then prove persistence before completing.
@@ -5991,7 +6011,36 @@ const CONTENT_SCRIPT_JS = `(() => {
         }
       }
 
-      const postSave = verifyPostSaveState(fillResult.matchedRecords, preSaveHash);
+      let postSave = verifyPostSaveState(fillResult.matchedRecords, preSaveHash);
+      let postSaveMode = postSave.navigatedAway ? 'portal_confirmation_after_navigation' : 'post_save_readback';
+      if (!postSave.ok && postSave.navigatedAway) {
+        const nowAfterSavePage = detectCurrentPage();
+        if (nowAfterSavePage.isReturnSummary) {
+          const expectedTok = toCanonicalScheduleToken(scheduleKey);
+          const findSavedCard = () => {
+            const summaryCards = findReturnSummaryCards();
+            for (let ci = 0; ci < summaryCards.length; ci++) {
+              const c = summaryCards[ci];
+              const cTok = c.scheduleToken || resolveCardScheduleToken(c.badgeCode || '', c.title || '', scheduleMap);
+              if (expectedTok && cTok === expectedTok) return c;
+            }
+            return null;
+          };
+          let summaryCard = findSavedCard();
+          if (summaryCard && summaryCard.needsConfirmation) {
+            await waitForDomMutation(800);
+            summaryCard = findSavedCard();
+          }
+          if (summaryCard && !summaryCard.needsConfirmation) {
+            postSave = Object.assign({}, postSave, {
+              ok: true,
+              verifiedCount: fillResult.readbackVerifiedCount,
+              failedCount: 0,
+            });
+            postSaveMode = 'returned_to_summary_confirmed';
+          }
+        }
+      }
       if (!postSave.ok) {
         const failReason = postSave.navigatedAway
           ? 'navigated_away_without_post_save_verification'
@@ -6020,7 +6069,7 @@ const CONTENT_SCRIPT_JS = `(() => {
       writeQueueState(qVerified);
       logEvent('schedule_save_confirmed', {
         schedule: scheduleKey,
-        verificationMode: postSave.navigatedAway ? 'portal_confirmation_after_navigation' : 'post_save_readback',
+        verificationMode: postSaveMode,
         verifiedCount: postSave.verifiedCount,
       });
       currentStatusText = 'Saved & verified ' + scheduleKey + ' (' + fillResult.readbackVerifiedCount + '/' + fillResult.requiredCount + ').';
