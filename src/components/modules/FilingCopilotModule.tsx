@@ -29,10 +29,13 @@ import {
 } from '../../exporters/prefillMerger';
 import {
   buildItdMirrorSteps,
-  buildSignedAutofillPayload,
+  buildSignedAutofillPayload as buildLegacySignedAutofillPayload,
+} from '../../extension/legacyAutofillEngine';
+import {
+  buildSignedAutofillPayload as buildV52AutofillPayload,
 } from '../../extension/autofillEngine';
 import {
-  downloadChromeExtensionZip,
+  downloadItdExtensionZip,
   EXTENSION_VERSION,
 } from '../../extension/extensionPackager';
 import { formatINR } from '../../utils/formatters';
@@ -106,17 +109,30 @@ export function FilingCopilotModule({
   const [showReadinessDrawer, setShowReadinessDrawer] = useState(false);
 
   const signedPayload = useMemo(
-    () => buildSignedAutofillPayload(state, result, profileName),
+    () => buildLegacySignedAutofillPayload(state, result, profileName),
     [state, result, profileName],
   );
+
+  const v52Payload = useMemo(() => {
+    const formRaw = String(result.itr.form || 'ITR-1').replace(/[^0-9]/g, '');
+    const itrType = (formRaw === '2' ? 'ITR2' : formRaw === '3' ? 'ITR3' : formRaw === '4' ? 'ITR4' : 'ITR1') as 'ITR1' | 'ITR2' | 'ITR3' | 'ITR4';
+    const regime = result.recommendedRegime === 'old' ? 'OLD' : 'NEW';
+    return buildV52AutofillPayload({
+      itrType,
+      assessmentYear: '2026-27',
+      regime,
+      appState: { ...state, regime },
+    });
+  }, [state, result]);
 
   useEffect(() => {
     try {
       window.localStorage.setItem('TAX_CALC_ITD_PAYLOAD_V5', JSON.stringify(signedPayload));
+      window.localStorage.setItem('taxcalc_autofill_payload_v5', JSON.stringify(v52Payload));
     } catch {
       // Ignore storage errors
     }
-  }, [signedPayload]);
+  }, [signedPayload, v52Payload]);
 
   const liveReadiness = useMemo(
     () => runLiveFilingReadinessCheck(state, result),
@@ -196,21 +212,21 @@ export function FilingCopilotModule({
   };
 
   const handleCopySignedPayload = async () => {
-    const jsonText = JSON.stringify(signedPayload, null, 2);
+    const jsonText = JSON.stringify(v52Payload, null, 2);
     await copyTextSafe(jsonText);
     // Scoped same-origin postMessage broadcast for installed Chrome/Edge MV3 companion extension
     if (typeof window !== 'undefined' && typeof window.postMessage === 'function') {
-      window.postMessage(signedPayload, window.location.origin);
+      window.postMessage(v52Payload, window.location.origin);
     }
     setBridgeFeedback(
-      `Signed payload copied to clipboard & broadcast locally (Checksum: ${signedPayload.checksum}).`,
+      `v5.2.1 payload copied to clipboard & synced (Checksum: ${v52Payload.signature.checksum}).`,
     );
   };
 
   const handleDownloadExtension = () => {
-    downloadChromeExtensionZip();
+    downloadItdExtensionZip(v52Payload);
     setBridgeFeedback(
-      `Downloaded TAX_CALC_ITD_Autofill_Extension_MV3.zip (v${EXTENSION_VERSION}) — unzip and reload via chrome://extensions -> Load Unpacked.`,
+      `Downloaded taxcalc-itd-autopilot-v${EXTENSION_VERSION}.zip with live ${v52Payload.itrType} payload — unzip and reload via chrome://extensions -> Load Unpacked.`,
     );
   };
 

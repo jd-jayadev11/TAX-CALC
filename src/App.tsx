@@ -27,7 +27,8 @@ import {
   computeReconciliationReport,
   ReconciliationRow,
 } from './engine/stage6Engine';
-import { buildSignedAutofillPayload } from './extension/autofillEngine';
+import { buildSignedAutofillPayload as buildLegacySignedAutofillPayload } from './extension/legacyAutofillEngine';
+import { buildSignedAutofillPayload as buildV52AutofillPayload } from './extension/autofillEngine';
 import { printDocument } from './utils/printDocument';
 import {
   addVaultProfile,
@@ -168,12 +169,22 @@ export default function App() {
   // Synchronous <1ms deterministic computation via useMemo
   const result = useMemo(() => calculateTaxes(taxState), [taxState]);
 
-  // Keep live signed payload synced on window and localStorage for MV3 extension MAIN-world SYNC TAB
+  // Keep live signed payload synced on window and localStorage for MV3 extension Sync Tab
   useEffect(() => {
     try {
-      const payload = buildSignedAutofillPayload(taxState, result, displayProfileName);
-      (window as unknown as { TAX_CALC_LIVE_PAYLOAD?: typeof payload }).TAX_CALC_LIVE_PAYLOAD = payload;
-      window.localStorage.setItem('TAX_CALC_ITD_PAYLOAD_V5', JSON.stringify(payload));
+      const legacyPayload = buildLegacySignedAutofillPayload(taxState, result, displayProfileName);
+      const formRaw = String(result.itr.form || 'ITR-1').replace(/[^0-9]/g, '');
+      const itrType = (formRaw === '2' ? 'ITR2' : formRaw === '3' ? 'ITR3' : formRaw === '4' ? 'ITR4' : 'ITR1') as 'ITR1' | 'ITR2' | 'ITR3' | 'ITR4';
+      const regime = result.recommendedRegime === 'old' ? 'OLD' : 'NEW';
+      const v52Payload = buildV52AutofillPayload({
+        itrType,
+        assessmentYear: '2026-27',
+        regime,
+        appState: { ...taxState, regime },
+      });
+      (window as unknown as { TAX_CALC_LIVE_PAYLOAD?: typeof legacyPayload }).TAX_CALC_LIVE_PAYLOAD = legacyPayload;
+      window.localStorage.setItem('TAX_CALC_ITD_PAYLOAD_V5', JSON.stringify(legacyPayload));
+      window.localStorage.setItem('taxcalc_autofill_payload_v5', JSON.stringify(v52Payload));
     } catch {
       // Ignore storage quota or private-browsing errors
     }

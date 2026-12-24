@@ -20,7 +20,7 @@ import {
   SignedAutofillPayload,
   undoDomAutofill,
   UndoSnapshotEntry,
-} from '../extension/autofillEngine';
+} from '../extension/legacyAutofillEngine';
 import { formatINR } from '../utils/formatters';
 
 interface MockItdPortalSandboxProps {

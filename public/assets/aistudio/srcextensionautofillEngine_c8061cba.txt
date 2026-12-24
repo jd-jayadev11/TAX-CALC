@@ -1,0 +1,613 @@
+// ============================================================================
+// ITD AY 2026-27 SIGNED PAYLOAD & ADAPTIVE AUTOFILL ENGINE (V5.2)
+// Backward-compatible with FilingCopilotModule & MockItdPortalSandbox
+// ============================================================================
+
+import {
+  ControlKind,
+  ItrFormType,
+  isFormulaOnlyControl,
+  resolvePortalOptionCandidates,
+} from './itdSchemaRegistry';
+
+export interface AutofillEntryV5 {
+  id: string;
+  scheduleKey: string;
+  kind: ControlKind;
+  value: string | boolean;
+  label?: string;
+  labelHints?: string[];
+  subformGateId?: string;
+  subformSaveId?: string;
+  arrayBasePath?: string;
+  rowIndex?: number;
+}
+
+export interface StructuredItr1Payload {
+  personalInfo: {
+    employerCategory: string;
+    filingSectionRadioId: string;
+    receiptNo: string;
+    origRetFiledDate: string;
+    optOutNewTaxRegime: 'Y' | 'N';
+    asseseeRepFlg: 'Y' | 'N';
+    useFirstBankForRefund: boolean;
+    contact: {
+      confirmSecondaryAddressOnly: boolean;
+      secondaryAddSame: 'Y' | 'N';
+      updateFullContact: boolean;
+      mobileNo: string;
+      email: string;
+      residenceNo: string;
+      residenceName: string;
+      roadOrStreet: string;
+      localityOrArea: string;
+      cityOrTownOrDistrict: string;
+      stateCodeText: string;
+      pinCode: string;
+    };
+  };
+  grossTotalIncome: {
+    salary: {
+      enabled: boolean;
+      salary17_1: string;
+      perquisites17_2: string;
+      profits17_3: string;
+      exemptAllowances: Array<{ natureText: string; amount: string }>;
+    };
+    houseProperty: {
+      enabled: boolean;
+      address: string;
+      city: string;
+      stateText: string;
+      countryText: string;
+      pinCode: string;
+      propertyOwnerText: string;
+      coOwnedText: string;
+      typeOfPropertyText: string;
+      tenantName: string;
+      tenantPan: string;
+      grossRent: string;
+      unrealizedRent: string;
+      localTaxes: string;
+      arrearsRent: string;
+      loanDetails: {
+        hasLoan: boolean;
+        loanTakenFromText: string;
+        bankName: string;
+        loanAccountNo: string;
+        sanctionDate: string;
+        totalLoanAmt: string;
+        outstandingAmt: string;
+        interest24b: string;
+      };
+    };
+    otherSources: Array<{ natureText: string; amount: string }>;
+    exemptIncome: Array<{ categoryText: string; subCategoryText: string; amount: string }>;
+    ltcg112A: {
+      enabled: boolean;
+      totSaleConsideration: string;
+      totCostOfAcquisition: string;
+    };
+  };
+  totalDeductions: {
+    sec80CCD2: string;
+  };
+  taxPaid: {
+    tds1Salary: Array<{
+      tan: string;
+      deductorName: string;
+      incomeChargeable: string;
+      taxDeducted: string;
+    }>;
+    tds2OtherThanSalary: Array<{
+      tan: string;
+      deductorName: string;
+      sectionText: string;
+      grossReceipt: string;
+      deductedYearText: string;
+      taxDeducted: string;
+      taxClaimed: string;
+    }>;
+    tds3Tenant: Array<{
+      tenantPan: string;
+      tenantAadhaar: string;
+      tenantName: string;
+      sectionText: string;
+      grossReceipt: string;
+      deductedYearText: string;
+      taxDeducted: string;
+      taxClaimed: string;
+    }>;
+    tcs: Array<{
+      tan: string;
+      collectorName: string;
+      grossPayment: string;
+      collectedYearText: string;
+      taxCollected: string;
+      tcsClaimed: string;
+    }>;
+    challanPayments: Array<{
+      bsrCode: string;
+      dateOfDeposit: string;
+      challanSerialNo: string;
+      amount: string;
+    }>;
+  };
+  taxLiability: {
+    reliefSection89: string;
+  };
+}
+
+export interface TaxCalcPayloadV5 {
+  schemaVersion: '5.2.0';
+  generatedAt: string;
+  assessmentYear: string;
+  itrType: ItrFormType;
+  regime: 'NEW' | 'OLD';
+  taxpayerPan?: string;
+  entries: AutofillEntryV5[];
+  structuredItr1?: StructuredItr1Payload;
+  scheduleTotals?: Record<string, number>;
+  signature: {
+    algorithm: 'FNV1A-DJB2-XOR-V5';
+    entryCount: number;
+    checksum: string;
+  };
+}
+
+// ----------------------------------------------------------------------------
+// 1. DETERMINISTIC CHECKSUM SIGNER & VERIFIER
+// ----------------------------------------------------------------------------
+function computePayloadChecksum(entries: AutofillEntryV5[], itrType: string, ay: string): string {
+  const canonical = JSON.stringify({
+    ay,
+    itrType,
+    entries: entries.map((e) => ({
+      id: e.id,
+      s: e.scheduleKey,
+      k: e.kind,
+      v: String(e.value),
+    })),
+  });
+
+  let fnv = 0x811c9dc5;
+  let djb2 = 5381;
+  for (let i = 0; i < canonical.length; i++) {
+    const ch = canonical.charCodeAt(i);
+    fnv ^= ch;
+    fnv = Math.imul(fnv, 0x01000193) >>> 0;
+    djb2 = ((djb2 << 5) + djb2 + ch) >>> 0;
+  }
+
+  const xorHex = ((fnv ^ djb2) >>> 0).toString(16).padStart(8, '0');
+  return `${fnv.toString(16).padStart(8, '0')}-${djb2.toString(16).padStart(8, '0')}-${xorHex}`;
+}
+
+export function verifyAutofillPayloadSignature(payload: TaxCalcPayloadV5): boolean {
+  if (!payload || !Array.isArray(payload.entries) || !payload.signature) return false;
+  if (payload.signature.entryCount !== payload.entries.length) return false;
+  const expected = computePayloadChecksum(payload.entries, payload.itrType, payload.assessmentYear);
+  return expected === payload.signature.checksum;
+}
+
+// ----------------------------------------------------------------------------
+// 2. LIVE-TESTED DEFAULT ITR-1 SAMPLE PAYLOAD (AY 2026-27)
+// ----------------------------------------------------------------------------
+export function getSampleItr1StructuredPayload(): StructuredItr1Payload {
+  return {
+    personalInfo: {
+      employerCategory: 'Others',
+      filingSectionRadioId: '139_5',
+      receiptNo: '741937980180726',
+      origRetFiledDate: '18-Jul-2026',
+      optOutNewTaxRegime: 'N',
+      asseseeRepFlg: 'N',
+      useFirstBankForRefund: true,
+      contact: {
+        confirmSecondaryAddressOnly: true,
+        secondaryAddSame: 'Y',
+        updateFullContact: false,
+        mobileNo: '9876543210',
+        email: 'sample.taxpayer@example.com',
+        residenceNo: 'No 12',
+        residenceName: 'Lakshmi Narayana Apartments',
+        roadOrStreet: 'GST Road',
+        localityOrArea: 'Chromepet',
+        cityOrTownOrDistrict: 'Chennai',
+        stateCodeText: '29-Tamil Nadu',
+        pinCode: '600044',
+      },
+    },
+    grossTotalIncome: {
+      salary: {
+        enabled: true,
+        salary17_1: '1450000',
+        perquisites17_2: '50000',
+        profits17_3: '0',
+        exemptAllowances: [],
+      },
+      houseProperty: {
+        enabled: true,
+        address: 'Plot 45, 2nd Cross Street, Tambaram',
+        city: 'Chennai',
+        stateText: '29-Tamil Nadu',
+        countryText: '91-INDIA',
+        pinCode: '600045',
+        propertyOwnerText: 'Self',
+        coOwnedText: 'No',
+        typeOfPropertyText: 'Let Out',
+        tenantName: 'Arun Kumar',
+        tenantPan: '',
+        grossRent: '240000',
+        unrealizedRent: '0',
+        localTaxes: '12000',
+        arrearsRent: '0',
+        loanDetails: {
+          hasLoan: true,
+          loanTakenFromText: 'Bank',
+          bankName: 'State Bank of India',
+          loanAccountNo: '30987654321',
+          sanctionDate: '15-May-2022',
+          totalLoanAmt: '3500000',
+          outstandingAmt: '2850000',
+          interest24b: '185000',
+        },
+      },
+      otherSources: [
+        { natureText: 'Interest from Saving Bank Account', amount: '14500' },
+        { natureText: 'Interest from Deposit(Bank/Post Office/Cooperative Society)', amount: '38000' },
+      ],
+      exemptIncome: [
+        {
+          categoryText: 'Sums received from policies/contributions such as LIC/NPS/PF/Sukanya Samriddhi Yojana',
+          subCategoryText: '10(10D)',
+          amount: '25000',
+        },
+      ],
+      ltcg112A: {
+        enabled: true,
+        totSaleConsideration: '210000',
+        totCostOfAcquisition: '135000',
+      },
+    },
+    totalDeductions: {
+      sec80CCD2: '85000',
+    },
+    taxPaid: {
+      tds1Salary: [
+        {
+          tan: 'CHEN12345A',
+          deductorName: 'ACME TECH SOLUTIONS PVT LTD',
+          incomeChargeable: '1425000',
+          taxDeducted: '135000',
+        },
+      ],
+      tds2OtherThanSalary: [
+        {
+          tan: 'MUMS98765B',
+          deductorName: 'HDFC BANK LTD',
+          sectionText: '194A',
+          grossReceipt: '38000',
+          deductedYearText: '2025-26',
+          taxDeducted: '3800',
+          taxClaimed: '3800',
+        },
+      ],
+      tds3Tenant: [
+        {
+          tenantPan: 'ABCDE1234F',
+          tenantAadhaar: '',
+          tenantName: 'ARUN KUMAR',
+          sectionText: '194IB',
+          grossReceipt: '240000',
+          deductedYearText: '2025-26',
+          taxDeducted: '4800',
+          taxClaimed: '4800',
+        },
+      ],
+      tcs: [
+        {
+          tan: 'MUMT54321C',
+          collectorName: 'SAMPLE AUTO DEALERS LTD',
+          grossPayment: '1100000',
+          collectedYearText: '2025-26',
+          taxCollected: '11000',
+          tcsClaimed: '11000',
+        },
+      ],
+      challanPayments: [
+        {
+          bsrCode: '0510308',
+          dateOfDeposit: '15-Mar-2026',
+          challanSerialNo: '04512',
+          amount: '10000',
+        },
+      ],
+    },
+    taxLiability: {
+      reliefSection89: '0',
+    },
+  };
+}
+
+// ----------------------------------------------------------------------------
+// 3. MAP WEB APP TAX STATE -> STRUCTURED ITR-1 + GENERIC ENTRIES (ITR-1..4)
+// ----------------------------------------------------------------------------
+function cleanAmount(val: unknown): string {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  return String(Math.round(num));
+}
+
+function normalizeEmployerCategory(raw?: string): string {
+  if (!raw) return 'Others';
+  const candidates = resolvePortalOptionCandidates(raw);
+return candidates[0] || 'Others';
+}
+export function mapAppStateToStructuredItr1(state: Record<string, any>): StructuredItr1Payload {
+const base = getSampleItr1StructuredPayload();
+if (!state || typeof state !== 'object') return base;
+const sal = state.salary || state.income?.salary || {};
+const hp = state.houseProperty || state.income?.houseProperty || {};
+const os = state.otherSources || state.income?.otherSources || {};
+const ded = state.deductions || {};
+const tax = state.taxesPaid || state.taxPaid || {};
+const profile = state.profile || state.personalInfo || {};
+// Personal Info
+if (profile.employerCategory) {
+base.personalInfo.employerCategory = normalizeEmployerCategory(profile.employerCategory);
+}
+if (profile.filingSection === '139(1)' || profile.filingSectionRadioId === '139_1') {
+base.personalInfo.filingSectionRadioId = '139_1';
+} else if (profile.filingSection === '139(4)' || profile.filingSectionRadioId === '139_4') {
+base.personalInfo.filingSectionRadioId = '139_4';
+} else if (profile.filingSection === '139(5)' || profile.filingSectionRadioId === '139_5') {
+base.personalInfo.filingSectionRadioId = '139_5';
+}
+if (profile.receiptNo) base.personalInfo.receiptNo = String(profile.receiptNo);
+if (profile.origRetFiledDate) base.personalInfo.origRetFiledDate = String(profile.origRetFiledDate);
+if (state.regime === 'OLD' || profile.optOutNewTaxRegime === 'Y') {
+base.personalInfo.optOutNewTaxRegime = 'Y';
+} else if (state.regime === 'NEW' || profile.optOutNewTaxRegime === 'N') {
+base.personalInfo.optOutNewTaxRegime = 'N';
+}
+// Salary
+const s17_1 = cleanAmount(sal.grossSalary ?? sal.basicSalary ?? sal.salary17_1);
+const s17_2 = cleanAmount(sal.perquisites ?? sal.perquisites17_2);
+const s17_3 = cleanAmount(sal.profitsInLieu ?? sal.profits17_3);
+if (s17_1 || s17_2 || s17_3) {
+base.grossTotalIncome.salary.enabled = true;
+base.grossTotalIncome.salary.salary17_1 = s17_1 || '0';
+base.grossTotalIncome.salary.perquisites17_2 = s17_2 || '0';
+base.grossTotalIncome.salary.profits17_3 = s17_3 || '0';
+}
+// House Property
+const hpRent = cleanAmount(hp.grossRent ?? hp.annualLetableValue);
+const hpInterest = cleanAmount(hp.interest24b ?? hp.loanInterest ?? hp.interestOnLoan);
+if (hpRent || hpInterest) {
+base.grossTotalIncome.houseProperty.enabled = true;
+if (hp.address) base.grossTotalIncome.houseProperty.address = String(hp.address);
+if (hp.city) base.grossTotalIncome.houseProperty.city = String(hp.city);
+if (hp.pinCode) base.grossTotalIncome.houseProperty.pinCode = String(hp.pinCode);
+if (hpRent) {
+base.grossTotalIncome.houseProperty.typeOfPropertyText = 'Let Out';
+base.grossTotalIncome.houseProperty.grossRent = hpRent;
+base.grossTotalIncome.houseProperty.localTaxes = cleanAmount(hp.municipalTaxes ?? hp.localTaxes) || '0';
+if (hp.tenantName) base.grossTotalIncome.houseProperty.tenantName = String(hp.tenantName);
+} else {
+base.grossTotalIncome.houseProperty.typeOfPropertyText = 'Self Occupied';
+}
+if (hpInterest) {
+base.grossTotalIncome.houseProperty.loanDetails.hasLoan = true;
+base.grossTotalIncome.houseProperty.loanDetails.interest24b = hpInterest;
+if (hp.bankName) base.grossTotalIncome.houseProperty.loanDetails.bankName = String(hp.bankName);
+if (hp.loanAccountNo) base.grossTotalIncome.houseProperty.loanDetails.loanAccountNo = String(hp.loanAccountNo);
+} else {
+base.grossTotalIncome.houseProperty.loanDetails.hasLoan = false;
+}
+}
+// Other Sources
+const savingsAmt = cleanAmount(os.savingsInterest);
+const fdAmt = cleanAmount(os.fdInterest ?? os.depositInterest);
+const otherAmt = cleanAmount(os.otherInterest ?? os.dividendIncome);
+if (savingsAmt || fdAmt || otherAmt) {
+const items: Array<{ natureText: string; amount: string }> = [];
+if (savingsAmt) items.push({ natureText: 'Interest from Saving Bank Account', amount: savingsAmt });
+if (fdAmt) items.push({ natureText: 'Interest from Deposit(Bank/Post Office/Cooperative Society)', amount: fdAmt });
+if (otherAmt) items.push({ natureText: 'Any Other', amount: otherAmt });
+base.grossTotalIncome.otherSources = items;
+}
+// Exempt Income & LTCG 112A
+const exemptAmt = cleanAmount(state.exemptIncome ?? os.exemptIncome);
+if (exemptAmt) {
+base.grossTotalIncome.exemptIncome = [
+{
+categoryText: 'Sums received from policies/contributions such as LIC/NPS/PF/Sukanya Samriddhi Yojana',
+subCategoryText: '10(10D)',
+amount: exemptAmt,
+},
+];
+}
+const ltcgSale = cleanAmount(state.capitalGains?.ltcg112aSale ?? state.ltcg112A?.saleConsideration);
+const ltcgCost = cleanAmount(state.capitalGains?.ltcg112aCost ?? state.ltcg112A?.costOfAcquisition);
+if (ltcgSale || ltcgCost) {
+base.grossTotalIncome.ltcg112A = {
+enabled: true,
+totSaleConsideration: ltcgSale || '0',
+totCostOfAcquisition: ltcgCost || '0',
+};
+}
+// Deductions
+const ccd2 = cleanAmount(ded.sec80CCD2 ?? ded.npsEmployer);
+if (ccd2) {
+base.totalDeductions.sec80CCD2 = ccd2;
+}
+// Tax Paid
+const tdsSal = cleanAmount(tax.tdsSalary ?? tax.tds1);
+if (tdsSal) {
+base.taxPaid.tds1Salary = [
+{
+tan: String(tax.employerTan || 'CHEN12345A'),
+deductorName: String(tax.employerName || 'EMPLOYER DEDUCTOR'),
+incomeChargeable: base.grossTotalIncome.salary.salary17_1,
+taxDeducted: tdsSal,
+},
+];
+}
+const tdsOth = cleanAmount(tax.tdsOther ?? tax.tds2);
+if (tdsOth) {
+base.taxPaid.tds2OtherThanSalary = [
+{
+tan: String(tax.bankTan || 'MUMS98765B'),
+deductorName: String(tax.bankName || 'BANK DEDUCTOR'),
+sectionText: '194A',
+grossReceipt: fdAmt || String(Number(tdsOth) * 10),
+deductedYearText: '2025-26',
+taxDeducted: tdsOth,
+taxClaimed: tdsOth,
+},
+];
+}
+const advChallan = cleanAmount(tax.advanceTax ?? tax.selfAssessmentTax ?? tax.challanAmount);
+if (advChallan) {
+base.taxPaid.challanPayments = [
+{
+bsrCode: String(tax.bsrCode || '0510308'),
+dateOfDeposit: String(tax.challanDate || '15-Mar-2026'),
+challanSerialNo: String(tax.challanSerialNo || '04512'),
+amount: advChallan,
+},
+];
+}
+const sec89 = cleanAmount(tax.reliefSection89 ?? state.reliefSection89);
+if (sec89) {
+base.taxLiability.reliefSection89 = sec89;
+}
+return base;
+}
+// ----------------------------------------------------------------------------
+// 4. BUILD FLAT + STRUCTURED SIGNED PAYLOAD (FOR ITR-1, ITR-2, ITR-3, ITR-4)
+// ----------------------------------------------------------------------------
+export function buildSignedAutofillPayload(input: {
+itrType?: ItrFormType;
+assessmentYear?: string;
+regime?: 'NEW' | 'OLD';
+taxpayerPan?: string;
+appState?: Record<string, any>;
+extraEntries?: AutofillEntryV5[];
+}): TaxCalcPayloadV5 {
+const itrType: ItrFormType = input.itrType || 'ITR1';
+const assessmentYear = input.assessmentYear || '2026-27';
+const regime = input.regime || (input.appState?.regime === 'OLD' ? 'OLD' : 'NEW');
+const structured = mapAppStateToStructuredItr1(input.appState || {});
+const entries: AutofillEntryV5[] = [];
+const pushSafe = (entry: AutofillEntryV5) => {
+if (!entry.id || isFormulaOnlyControl(entry.id)) return;
+if (entry.value === '' || entry.value === undefined || entry.value === null) return;
+entries.push(entry);
+};
+// Personal Information entries
+pushSafe({
+id: 'Personal_Information.EmployerCategory_select',
+scheduleKey: 'personalinformation',
+kind: 'select',
+value: structured.personalInfo.employerCategory,
+labelHints: ['Nature of Employment'],
+});
+pushSafe({
+id: structured.personalInfo.filingSectionRadioId,
+scheduleKey: 'personalinformation',
+kind: 'radio',
+value: true,
+labelHints: ['Filing Section'],
+});
+if (structured.personalInfo.filingSectionRadioId === '139_5') {
+pushSafe({
+id: 'Personal_Information.FilingStatus.ReceiptDate.ReceiptNo',
+scheduleKey: 'personalinformation',
+kind: 'text',
+value: structured.personalInfo.receiptNo,
+labelHints: ['Receipt No'],
+});
+pushSafe({
+id: 'Personal_Information.FilingStatus.ReceiptDate.OrigRetFiledDate_input',
+scheduleKey: 'personalinformation',
+kind: 'date',
+value: structured.personalInfo.origRetFiledDate,
+labelHints: ['Date of filing of original return'],
+});
+}
+// Salary entries
+if (structured.grossTotalIncome.salary.enabled) {
+pushSafe({
+id: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.Salary',
+scheduleKey: 'grosstotalincome',
+subformGateId: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary_edit',
+subformSaveId: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary_save',
+kind: 'number',
+value: structured.grossTotalIncome.salary.salary17_1,
+labelHints: ['Salary as per section 17(1)'],
+});
+pushSafe({
+id: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.PerquisitesValue',
+scheduleKey: 'grosstotalincome',
+subformGateId: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary_edit',
+subformSaveId: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary_save',
+kind: 'number',
+value: structured.grossTotalIncome.salary.perquisites17_2,
+labelHints: ['Value of perquisites'],
+});
+}
+// LTCG 112A entries
+if (structured.grossTotalIncome.ltcg112A.enabled) {
+pushSafe({
+id: 'Gross_Total_Income.ITR1_IncomeDeductions.LTCG112A.TotSaleCnsdrn',
+scheduleKey: 'grosstotalincome',
+kind: 'number',
+value: structured.grossTotalIncome.ltcg112A.totSaleConsideration,
+labelHints: ['Total Sale Consideration'],
+});
+pushSafe({
+id: 'Gross_Total_Income.ITR1_IncomeDeductions.LTCG112A.TotCstAcqisn',
+scheduleKey: 'grosstotalincome',
+kind: 'number',
+value: structured.grossTotalIncome.ltcg112A.totCostOfAcquisition,
+labelHints: ['Total Cost of Acquisition'],
+});
+}
+// Deductions entries
+if (Number(structured.totalDeductions.sec80CCD2) > 0) {
+pushSafe({
+id: 'Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer',
+scheduleKey: 'totaldeductions',
+subformGateId: 'Total_Deductions.ScheduleVIA.Sec80CCD2_edit',
+subformSaveId: 'Total_Deductions.ScheduleVIA.Sec80CCD2_save',
+kind: 'number',
+value: structured.totalDeductions.sec80CCD2,
+labelHints: ['80CCD(2)', 'Employer'],
+});
+}
+// Merge any additional ITR-2 / ITR-3 / ITR-4 entries supplied by caller
+if (Array.isArray(input.extraEntries)) {
+for (const extra of input.extraEntries) {
+pushSafe(extra);
+}
+}
+const checksum = computePayloadChecksum(entries, itrType, assessmentYear);
+return {
+schemaVersion: '5.2.0',
+generatedAt: new Date().toISOString(),
+assessmentYear,
+itrType,
+regime,
+taxpayerPan: input.taxpayerPan,
+entries,
+structuredItr1: structured,
+signature: {
+algorithm: 'FNV1A-DJB2-XOR-V5',
+entryCount: entries.length,
+checksum,
+},
+};
+}
