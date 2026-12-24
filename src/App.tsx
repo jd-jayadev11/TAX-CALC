@@ -182,9 +182,16 @@ export default function App() {
         regime,
         appState: { ...taxState, regime },
       });
-      (window as unknown as { TAX_CALC_LIVE_PAYLOAD?: typeof legacyPayload }).TAX_CALC_LIVE_PAYLOAD = legacyPayload;
+      const win = window as unknown as {
+        TAX_CALC_LIVE_PAYLOAD?: typeof legacyPayload;
+        __TAXCALC_GET_PAYLOAD__?: () => typeof v52Payload;
+      };
+      win.TAX_CALC_LIVE_PAYLOAD = legacyPayload;
+      win.__TAXCALC_GET_PAYLOAD__ = () => v52Payload;
+      const v52Json = JSON.stringify(v52Payload);
       window.localStorage.setItem('TAX_CALC_ITD_PAYLOAD_V5', JSON.stringify(legacyPayload));
-      window.localStorage.setItem('taxcalc_autofill_payload_v5', JSON.stringify(v52Payload));
+      window.localStorage.setItem('taxcalc_autofill_payload_v5', v52Json);
+      window.sessionStorage.setItem('taxcalc_autofill_payload_v5', v52Json);
     } catch {
       // Ignore storage quota or private-browsing errors
     }
