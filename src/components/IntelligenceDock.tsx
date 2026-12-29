@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, ChevronUp, Scale, X } from 'lucide-react';
 import { RegimeResult, TaxComparisonResult } from '../engine/types';
@@ -280,134 +280,160 @@ function IntelligenceContent({
         />
       </motion.div>
 
-      {/* Deduction Breakeven Meter */}
-      <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)]/70 p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 micro-label text-[10px] text-[var(--text-secondary)]">
-            <Scale className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
-            Deduction Breakeven Meter
-          </div>
-          <span className="font-display text-[10px] font-bold tabular-nums text-[var(--accent)]">
-            {breakeven.progressPercent}%
-          </span>
-        </div>
+      {/* Breakeven & Tax Composition Meters (decluttered when GTI === 0) */}
+      <AnimatePresence mode="wait" initial={false}>
+        {!hasIncome ? (
+          <motion.div
+            key="empty-meters"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="rounded-[var(--radius-control)] border border-dashed border-[var(--border)] bg-[var(--bg-canvas)]/60 p-3.5 text-[11.5px] leading-relaxed text-[var(--text-secondary)]"
+          >
+            Breakeven &amp; tax composition meters activate automatically once you enter income or load a sample profile.
+          </motion.div>
+        ) : (
+          <motion.div
+            key="active-meters"
+            layout
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="flex flex-col gap-4"
+          >
+            {/* Deduction Breakeven Meter */}
+            <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)]/70 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 micro-label text-[10px] text-[var(--text-secondary)]">
+                  <Scale className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+                  Deduction Breakeven Meter
+                </div>
+                <span className="font-display text-[10px] font-bold tabular-nums text-[var(--accent)]">
+                  {breakeven.progressPercent}%
+                </span>
+              </div>
 
-        {/* Custom CSS progress bar */}
-        <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
-          <div
-            className="h-full rounded-full transition-all duration-200"
-            style={{
-              width: `${Math.max(hasIncome ? 4 : 0, breakeven.progressPercent)}%`,
-              backgroundColor:
-                breakeven.status === 'old-already-wins'
-                  ? 'var(--success)'
-                  : 'var(--accent)',
-            }}
-          />
-        </div>
+              {/* Custom CSS progress bar */}
+              <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                <div
+                  className="h-full rounded-full transition-all duration-200"
+                  style={{
+                    width: `${Math.max(hasIncome ? 4 : 0, breakeven.progressPercent)}%`,
+                    backgroundColor:
+                      breakeven.status === 'old-already-wins'
+                        ? 'var(--success)'
+                        : 'var(--accent)',
+                  }}
+                />
+              </div>
 
-        <div className="mt-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-          {breakeven.status === 'new-wins-achievable' && (
-            <>
-              Old Regime needs{' '}
-              <strong className="text-[var(--text-primary)] tabular-nums">
-                +{formatINR(breakeven.additionalDeductionNeeded)}
-              </strong>{' '}
-              more in Old-only deductions (target{' '}
-              <span className="tabular-nums">{formatINR(breakeven.breakevenTargetDeductions)}</span>)
-              to beat New Regime.
-            </>
-          )}
-          {breakeven.status === 'old-already-wins' && (
-            <>
-              You exceeded the Old Regime breakeven by{' '}
-              <strong className="text-[var(--success)] tabular-nums">
-                +{formatINR(breakeven.surplusDeductionAboveBreakeven)}
-              </strong>{' '}
-              (current Old-only claims{' '}
-              <span className="tabular-nums">{formatINR(breakeven.currentOldOnlyDeductions)}</span>).
-            </>
-          )}
-          {(breakeven.status === 'new-wins-unreachable' || breakeven.status === 'equal') && (
-            <span>{breakeven.summaryText}</span>
-          )}
-        </div>
-      </div>
+              <div className="mt-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                {breakeven.status === 'new-wins-achievable' && (
+                  <>
+                    Old Regime needs{' '}
+                    <strong className="text-[var(--text-primary)] tabular-nums">
+                      +{formatINR(breakeven.additionalDeductionNeeded)}
+                    </strong>{' '}
+                    more in Old-only deductions (target{' '}
+                    <span className="tabular-nums">{formatINR(breakeven.breakevenTargetDeductions)}</span>)
+                    to beat New Regime.
+                  </>
+                )}
+                {breakeven.status === 'old-already-wins' && (
+                  <>
+                    You exceeded the Old Regime breakeven by{' '}
+                    <strong className="text-[var(--success)] tabular-nums">
+                      +{formatINR(breakeven.surplusDeductionAboveBreakeven)}
+                    </strong>{' '}
+                    (current Old-only claims{' '}
+                    <span className="tabular-nums">{formatINR(breakeven.currentOldOnlyDeductions)}</span>).
+                  </>
+                )}
+                {(breakeven.status === 'new-wins-unreachable' || breakeven.status === 'equal') && (
+                  <span>{breakeven.summaryText}</span>
+                )}
+              </div>
+            </div>
 
-      {/* Visual Tax Composition Bar */}
-      <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)]/70 p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="micro-label text-[10px] text-[var(--text-secondary)]">
-            Income & Tax Composition
-          </span>
-          <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
-            {recommendedRegime === 'old' ? 'Old Regime' : 'New Regime'}
-          </span>
-        </div>
+            {/* Visual Tax Composition Bar */}
+            <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)]/70 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="micro-label text-[10px] text-[var(--text-secondary)]">
+                  Income & Tax Composition
+                </span>
+                <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
+                  {recommendedRegime === 'old' ? 'Old Regime' : 'New Regime'}
+                </span>
+              </div>
 
-        <div
-          aria-label="Income and tax composition bar"
-          className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]"
-        >
-          <div
-            style={{ width: `${pctTakeHome}%`, backgroundColor: 'var(--success)' }}
-            className="h-full transition-all duration-200"
-            title={`Net Take-Home: ${formatINR(takeHome)}`}
-          />
-          {pctNormal > 0 && (
-            <div
-              style={{ width: `${pctNormal}%`, backgroundColor: 'var(--accent)' }}
-              className="h-full transition-all duration-200"
-              title={`Normal Slab Tax: ${formatINR(normalTaxNet)}`}
-            />
-          )}
-          {pctSpecial > 0 && (
-            <div
-              style={{ width: `${pctSpecial}%`, backgroundColor: 'var(--warning)' }}
-              className="h-full transition-all duration-200"
-              title={`Special-Rate Tax: ${formatINR(specialTaxNet)}`}
-            />
-          )}
-          {pctCessSurch > 0 && (
-            <div
-              style={{ width: `${pctCessSurch}%`, backgroundColor: 'var(--danger)' }}
-              className="h-full transition-all duration-200"
-              title={`Surcharge & 4% Cess: ${formatINR(cessSurcharge)}`}
-            />
-          )}
-        </div>
+              <div
+                aria-label="Income and tax composition bar"
+                className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]"
+              >
+                <div
+                  style={{ width: `${pctTakeHome}%`, backgroundColor: 'var(--success)' }}
+                  className="h-full transition-all duration-200"
+                  title={`Net Take-Home: ${formatINR(takeHome)}`}
+                />
+                {pctNormal > 0 && (
+                  <div
+                    style={{ width: `${pctNormal}%`, backgroundColor: 'var(--accent)' }}
+                    className="h-full transition-all duration-200"
+                    title={`Normal Slab Tax: ${formatINR(normalTaxNet)}`}
+                  />
+                )}
+                {pctSpecial > 0 && (
+                  <div
+                    style={{ width: `${pctSpecial}%`, backgroundColor: 'var(--warning)' }}
+                    className="h-full transition-all duration-200"
+                    title={`Special-Rate Tax: ${formatINR(specialTaxNet)}`}
+                  />
+                )}
+                {pctCessSurch > 0 && (
+                  <div
+                    style={{ width: `${pctCessSurch}%`, backgroundColor: 'var(--danger)' }}
+                    className="h-full transition-all duration-200"
+                    title={`Surcharge & 4% Cess: ${formatINR(cessSurcharge)}`}
+                  />
+                )}
+              </div>
 
-        <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
-          <div className="flex items-center justify-between gap-1">
-            <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
-              <span className="h-2 w-2 rounded-xs bg-[var(--success)]" />
-              Take-Home
-            </span>
-            <span className="font-semibold tabular-nums">{formatINRCompact(takeHome)}</span>
-          </div>
-          <div className="flex items-center justify-between gap-1">
-            <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
-              <span className="h-2 w-2 rounded-xs bg-[var(--accent)]" />
-              Slab Tax
-            </span>
-            <span className="font-semibold tabular-nums">{formatINRCompact(normalTaxNet)}</span>
-          </div>
-          <div className="flex items-center justify-between gap-1">
-            <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
-              <span className="h-2 w-2 rounded-xs bg-[var(--warning)]" />
-              Special Tax
-            </span>
-            <span className="font-semibold tabular-nums">{formatINRCompact(specialTaxNet)}</span>
-          </div>
-          <div className="flex items-center justify-between gap-1">
-            <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
-              <span className="h-2 w-2 rounded-xs bg-[var(--danger)]" />
-              Surch./Cess
-            </span>
-            <span className="font-semibold tabular-nums">{formatINRCompact(cessSurcharge)}</span>
-          </div>
-        </div>
-      </div>
+              <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
+                    <span className="h-2 w-2 rounded-xs bg-[var(--success)]" />
+                    Take-Home
+                  </span>
+                  <span className="font-semibold tabular-nums">{formatINRCompact(takeHome)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
+                    <span className="h-2 w-2 rounded-xs bg-[var(--accent)]" />
+                    Slab Tax
+                  </span>
+                  <span className="font-semibold tabular-nums">{formatINRCompact(normalTaxNet)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
+                    <span className="h-2 w-2 rounded-xs bg-[var(--warning)]" />
+                    Special Tax
+                  </span>
+                  <span className="font-semibold tabular-nums">{formatINRCompact(specialTaxNet)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
+                    <span className="h-2 w-2 rounded-xs bg-[var(--danger)]" />
+                    Surch./Cess
+                  </span>
+                  <span className="font-semibold tabular-nums">{formatINRCompact(cessSurcharge)}</span>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* CTA to Computation Sheet */}
       <button
@@ -429,6 +455,34 @@ export function IntelligenceDock({
   onSetMobileSheetOpen,
 }: IntelligenceDockProps) {
   const { newRegime, oldRegime, recommendedRegime, taxSavings } = result;
+  const [barTucked, setBarTucked] = useState(false);
+  const lastScrollYRef = useRef(0);
+
+  useEffect(() => {
+    if (mobileSheetOpen) {
+      setBarTucked(false);
+      return;
+    }
+    lastScrollYRef.current = window.scrollY;
+    const onScroll = () => {
+      if (window.innerWidth >= 1024) {
+        setBarTucked(false);
+        return;
+      }
+      const y = window.scrollY;
+      const delta = y - lastScrollYRef.current;
+      if (y < 48) {
+        setBarTucked(false);
+      } else if (delta > 6 && y > 64) {
+        setBarTucked(true);
+      } else if (delta < -6) {
+        setBarTucked(false);
+      }
+      lastScrollYRef.current = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [mobileSheetOpen]);
 
   useEffect(() => {
     if (!mobileSheetOpen) return;
@@ -468,8 +522,15 @@ export function IntelligenceDock({
         </div>
       </aside>
 
-      {/* Mobile & Tablet Fixed Summary Bar (stacks cleanly above MobileBottomNav on <1024px; sits at bottom on 1024–1279px) */}
-      <div className="no-print xl:hidden fixed bottom-[calc(51px+max(0.625rem,env(safe-area-inset-bottom)))] lg:bottom-0 left-0 right-0 z-30 border-t border-[var(--border)] bg-[var(--bg-surface)]/95 backdrop-blur-md lg:pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+      {/* Mobile & Tablet Fixed Summary Bar (auto-tucks on scroll down <1024px; always visible on 1024–1279px) */}
+      <div
+        data-tucked={barTucked && !mobileSheetOpen ? 'true' : 'false'}
+        className={`no-print xl:hidden fixed bottom-[calc(51px+max(0.625rem,env(safe-area-inset-bottom)))] lg:bottom-0 left-0 right-0 z-30 border-t border-[var(--border)] bg-[var(--bg-surface)]/95 backdrop-blur-md lg:pb-[max(0.625rem,env(safe-area-inset-bottom))] transition-all duration-200 ease-out ${
+          barTucked && !mobileSheetOpen
+            ? 'translate-y-3 opacity-0 pointer-events-none lg:translate-y-0 lg:opacity-100 lg:pointer-events-auto'
+            : 'translate-y-0 opacity-100'
+        }`}
+      >
         <div className="mx-auto flex h-12 max-w-3xl items-center justify-between gap-3 pwa-safe-x">
           <button
             type="button"

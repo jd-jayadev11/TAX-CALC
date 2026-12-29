@@ -41,12 +41,14 @@ import {
 } from '../../extension/extensionPackager';
 import { getCurrentLearnedSchemaStore } from '../../extension/learnedSchemaSync';
 import { formatINR } from '../../utils/formatters';
+import { EMPLOYER_CATEGORY_OPTIONS } from '../../engine/itdPortalOptions';
 import { MockItdPortalSandbox } from '../MockItdPortalSandbox';
 
 interface FilingCopilotModuleProps {
   profileName: string;
   state: TaxInputState;
   result: TaxComparisonResult;
+  onUpdateProfile?: (patch: Partial<TaxInputState['profile']>) => void;
 }
 
 type CopilotMode = 'mirror' | 'merger' | 'extension' | 'sandbox';
@@ -93,6 +95,7 @@ export function FilingCopilotModule({
   profileName,
   state,
   result,
+  onUpdateProfile,
 }: FilingCopilotModuleProps) {
   const [mode, setMode] = useState<CopilotMode>('mirror');
 
@@ -577,9 +580,26 @@ export function FilingCopilotModule({
           </div>
 
           {/* 5 Exact ITD Portal Steps */}
-          {mirrorSteps.map((step) => {
+          {mirrorSteps.map((step, stepIdx) => {
             const stepCopied = step.fields.filter((f) => copiedIds[f.id]).length;
             const stepDone = stepCopied === step.fields.length && step.fields.length > 0;
+            const show10IeaQuickEdit =
+              targetFormKey === 'ITR3' ||
+              targetFormKey === 'ITR4' ||
+              state.business.grossReceipts44ADA > 0 ||
+              state.business.digitalReceipts44AD > 0 ||
+              state.business.cashReceipts44AD > 0 ||
+              state.business.fnoNetPnl !== 0 ||
+              state.business.intradayNetPnl !== 0 ||
+              state.business.regularBooksNetProfit !== 0;
+            const safeForm10IEA: NonNullable<TaxInputState['profile']['form10IEA']> = {
+              filedEarlierAY: state.profile.form10IEA?.filedEarlierAY ?? 'N',
+              earlierAY: state.profile.form10IEA?.earlierAY ?? '',
+              earlierAckNo: state.profile.form10IEA?.earlierAckNo ?? '',
+              filedCurrAY: state.profile.form10IEA?.filedCurrAY ?? 'N',
+              currAYDate: state.profile.form10IEA?.currAYDate ?? '',
+              currAYAckNo: state.profile.form10IEA?.currAYAckNo ?? '',
+            };
             return (
               <section
                 key={step.id}
@@ -602,6 +622,124 @@ export function FilingCopilotModule({
                     {stepDone ? 'STEP COMPLETE' : `${stepCopied}/${step.fields.length} COPIED`}
                   </span>
                 </div>
+
+                {stepIdx === 0 && onUpdateProfile && (
+                  <div className="border-b border-[var(--border)] bg-[var(--bg-canvas)]/70 px-4 py-3">
+                    <div className="micro-label text-[10px] text-[var(--accent)] mb-2">
+                      Portal Personal &amp; 10-IEA Quick-Edit Bar
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+                      <div className="flex flex-col gap-1">
+                        <label htmlFor="copilot-employer-cat" className="text-[11.5px] font-medium text-[var(--text-primary)]">
+                          Nature of Employment
+                        </label>
+                        <select
+                          id="copilot-employer-cat"
+                          value={state.profile.employerCategory ?? 'Others'}
+                          disabled={state.profile.entityType === 'huf'}
+                          onChange={(e) => onUpdateProfile({ employerCategory: e.target.value })}
+                          className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-50"
+                        >
+                          {EMPLOYER_CATEGORY_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {show10IeaQuickEdit && (
+                        <>
+                          <div className="flex flex-col gap-1">
+                            <label htmlFor="copilot-10iea-earlier" className="text-[11.5px] font-medium text-[var(--text-primary)]">
+                              10-IEA (Earlier AY)
+                            </label>
+                            <select
+                              id="copilot-10iea-earlier"
+                              value={safeForm10IEA.filedEarlierAY}
+                              onChange={(e) =>
+                                onUpdateProfile({
+                                  form10IEA: {
+                                    ...safeForm10IEA,
+                                    filedEarlierAY: e.target.value === 'Y' ? 'Y' : 'N',
+                                  },
+                                })
+                              }
+                              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                            >
+                              <option value="N">No</option>
+                              <option value="Y">Yes</option>
+                            </select>
+                          </div>
+                          <div className="flex flex-col gap-1">
+                            <label htmlFor="copilot-10iea-curr" className="text-[11.5px] font-medium text-[var(--text-primary)]">
+                              10-IEA (Current AY)
+                            </label>
+                            <select
+                              id="copilot-10iea-curr"
+                              value={safeForm10IEA.filedCurrAY}
+                              onChange={(e) =>
+                                onUpdateProfile({
+                                  form10IEA: {
+                                    ...safeForm10IEA,
+                                    filedCurrAY: e.target.value === 'Y' ? 'Y' : 'N',
+                                  },
+                                })
+                              }
+                              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                            >
+                              <option value="N">No</option>
+                              <option value="Y">Yes</option>
+                            </select>
+                          </div>
+                          {safeForm10IEA.filedCurrAY === 'Y' && (
+                            <>
+                              <div className="flex flex-col gap-1">
+                                <label htmlFor="copilot-10iea-date" className="text-[11.5px] font-medium text-[var(--text-primary)]">
+                                  10-IEA Filing Date
+                                </label>
+                                <input
+                                  id="copilot-10iea-date"
+                                  type="text"
+                                  placeholder="15-Jul-2026"
+                                  value={safeForm10IEA.currAYDate}
+                                  onChange={(e) =>
+                                    onUpdateProfile({
+                                      form10IEA: {
+                                        ...safeForm10IEA,
+                                        currAYDate: e.target.value,
+                                      },
+                                    })
+                                  }
+                                  className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                                />
+                              </div>
+                              <div className="flex flex-col gap-1">
+                                <label htmlFor="copilot-10iea-ack" className="text-[11.5px] font-medium text-[var(--text-primary)]">
+                                  10-IEA Ack No.
+                                </label>
+                                <input
+                                  id="copilot-10iea-ack"
+                                  type="text"
+                                  placeholder="123456789012345"
+                                  value={safeForm10IEA.currAYAckNo}
+                                  onChange={(e) =>
+                                    onUpdateProfile({
+                                      form10IEA: {
+                                        ...safeForm10IEA,
+                                        currAYAckNo: e.target.value,
+                                      },
+                                    })
+                                  }
+                                  className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                                />
+                              </div>
+                            </>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 <div className="divide-y divide-[var(--border)]">
                   {step.fields.map((field) => {

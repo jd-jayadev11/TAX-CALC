@@ -11,7 +11,7 @@ import {
 import { RupeeInput } from '../RupeeInput';
 import { HraRentReceiptGenerator } from '../HraRentReceiptGenerator';
 import { formatINR } from '../../utils/formatters';
-import { SEC10_ALLOWANCE_OPTIONS } from '../../engine/itdPortalOptions';
+import { EMPLOYER_CATEGORY_OPTIONS, SEC10_ALLOWANCE_OPTIONS } from '../../engine/itdPortalOptions';
 
 interface SalaryModuleProps {
   state: TaxInputState;
@@ -24,6 +24,8 @@ interface SalaryModuleProps {
   onAddEmployer: () => void;
   onRemoveEmployer: (id: string) => void;
   onUpdateHra: (patch: Partial<HraCalculatorInput>) => void;
+  employerCategory?: string;
+  onUpdateProfile?: (patch: Partial<TaxInputState['profile']>) => void;
 }
 
 export function SalaryModule({
@@ -37,6 +39,8 @@ export function SalaryModule({
   onAddEmployer,
   onRemoveEmployer,
   onUpdateHra,
+  employerCategory = 'Others',
+  onUpdateProfile,
 }: SalaryModuleProps) {
   const [hraOpen, setHraOpen] = useState(hra.enabled);
   const isHuf = entityType === 'huf';
@@ -136,6 +140,37 @@ export function SalaryModule({
                 </button>
               )}
             </div>
+
+            {index === 0 && onUpdateProfile && (
+              <div className="mb-5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3.5">
+                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                  <div className="min-w-0">
+                    <label
+                      htmlFor="profile-employer-cat"
+                      className="text-[12.5px] font-semibold text-[var(--text-primary)]"
+                    >
+                      Nature of Employment
+                    </label>
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      ITD Portal · Employer Category (auto-syncs govt NPS cap where applicable)
+                    </p>
+                  </div>
+                  <select
+                    id="profile-employer-cat"
+                    value={employerCategory}
+                    disabled={isHuf}
+                    onChange={(e) => onUpdateProfile({ employerCategory: e.target.value })}
+                    className="w-full sm:w-64 shrink-0 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)] disabled:opacity-50"
+                  >
+                    {EMPLOYER_CATEGORY_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
               <RupeeInput

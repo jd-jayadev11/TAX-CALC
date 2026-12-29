@@ -704,6 +704,17 @@ export default function App() {
     }));
   };
 
+  const handleUpdateProfile = (patch: Partial<TaxInputState['profile']>) => {
+    updateActiveTaxState((prev) => ({
+      ...prev,
+      profile: { ...prev.profile, ...patch },
+      ...(patch.employerCategory === 'Central Government' ||
+      patch.employerCategory === 'State Government'
+        ? { deductions: { ...prev.deductions, isGovtEmployeeForNps: true } }
+        : {}),
+    }));
+  };
+
   const totalBasicDa = taxState.employers.reduce((s, e) => s + e.basicDa, 0);
   const totalEmployerNps = taxState.employers.reduce((s, e) => s + e.employerNps, 0);
   const hasHraReceived = taxState.employers.some((e) => e.hraReceived > 0);
@@ -751,70 +762,6 @@ export default function App() {
         isReadOnlySandbox={isReadOnlySandbox}
       />
 
-      {/* Mobile Non-Sticky Profile Bar (compact single 2-column row) & Horizontal Module Strip */}
-      <div className="no-print lg:hidden border-b border-[var(--border)] bg-[var(--bg-canvas)] py-2 pwa-safe-x">
-        <div className="grid grid-cols-2 items-center gap-2">
-          <div
-            role="group"
-            aria-label="Mobile residential status"
-            className="grid w-full grid-flow-col auto-cols-fr rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5"
-          >
-            {(
-              [
-                { id: 'resident', label: 'RESIDENT' },
-                { id: 'nri', label: 'NRI' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => handleChangeResidentialStatus(opt.id)}
-                className={`inline-flex min-h-[38px] items-center justify-center rounded px-1.5 font-display text-[10px] font-bold tracking-wider leading-none text-center whitespace-nowrap transition-colors ${
-                  taxState.profile.residentialStatus === opt.id
-                    ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          {taxState.profile.entityType === 'huf' ? (
-            <span className="inline-flex min-h-[38px] w-full items-center justify-center rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-soft)] px-2 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--warning)] whitespace-nowrap truncate">
-              HUF · &lt;60 SLAB
-            </span>
-          ) : (
-            <div
-              role="group"
-              aria-label="Mobile age bracket"
-              className="grid w-full grid-flow-col auto-cols-fr rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5"
-            >
-              {(
-                [
-                  { id: 'under60', label: '<60' },
-                  { id: '60to79', label: '60–79' },
-                  { id: '80plus', label: '80+' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => handleChangeAgeBracket(opt.id)}
-                  className={`inline-flex min-h-[38px] items-center justify-center rounded px-1.5 font-display text-[10px] font-bold tracking-wider leading-none text-center whitespace-nowrap transition-colors ${
-                    taxState.profile.ageBracket === opt.id
-                      ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
       <MobileHorizontalNav
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -858,12 +805,6 @@ export default function App() {
               onSaveScenario={handleSaveScenario}
               onDeleteScenario={handleDeleteScenario}
               onPrintFamilyPacket={handlePrintFamilyPacket}
-              onUpdateProfile={(patch) => {
-                updateActiveTaxState((prev) => ({
-                  ...prev,
-                  profile: { ...prev.profile, ...patch },
-                }));
-              }}
               isReadOnlySandbox={isReadOnlySandbox}
             />
           )}
@@ -882,6 +823,8 @@ export default function App() {
               onUpdateHra={(patch) => {
                 updateActiveTaxState((prev) => ({ ...prev, hra: { ...prev.hra, ...patch } }));
               }}
+              employerCategory={taxState.profile.employerCategory ?? 'Others'}
+              onUpdateProfile={handleUpdateProfile}
             />
           )}
 
@@ -905,6 +848,8 @@ export default function App() {
                   business: { ...prev.business, ...patch },
                 }));
               }}
+              form10IEA={taxState.profile.form10IEA}
+              onUpdateProfile={handleUpdateProfile}
             />
           )}
 
@@ -1042,6 +987,7 @@ export default function App() {
               profileName={displayProfileName}
               state={taxState}
               result={result}
+              onUpdateProfile={handleUpdateProfile}
             />
           )}
 

@@ -6,6 +6,7 @@ import {
   Briefcase,
   CheckCircle2,
   Compass,
+  FileText,
   GitCompareArrows,
   Globe2,
   Layers,
@@ -26,7 +27,6 @@ import {
 } from '../../engine/stage6Engine';
 import { formatINR, formatINRCompact } from '../../utils/formatters';
 import { TaxCurvesChart } from '../charts/TaxCurvesChart';
-import { EMPLOYER_CATEGORY_OPTIONS } from '../../engine/itdPortalOptions';
 
 interface OverviewDashboardModuleProps {
   profileName: string;
@@ -38,7 +38,6 @@ interface OverviewDashboardModuleProps {
   onSaveScenario: (scenario: WhatIfScenario) => void;
   onDeleteScenario: (id: string) => void;
   onPrintFamilyPacket: () => void;
-  onUpdateProfile?: (patch: Partial<TaxInputState['profile']>) => void;
   isReadOnlySandbox?: boolean;
 }
 
@@ -52,7 +51,6 @@ export function OverviewDashboardModule({
   onSaveScenario,
   onDeleteScenario,
   onPrintFamilyPacket,
-  onUpdateProfile,
   isReadOnlySandbox = false,
 }: OverviewDashboardModuleProps) {
   const [scenarioName, setScenarioName] = useState('');
@@ -187,132 +185,6 @@ export function OverviewDashboardModule({
         </div>
       </div>
 
-      {/* Compact ITD Portal Filing Profile (Employer Category & ITR-4 Form 10-IEA) */}
-      {onUpdateProfile && (
-        <section className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
-          <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
-            ITD Portal Personal Information · AY 2026–27
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="profile-employer-cat" className="text-[12px] font-medium text-[var(--text-primary)]">
-                Nature of Employment
-              </label>
-              <select
-                id="profile-employer-cat"
-                value={state.profile.employerCategory ?? 'Others'}
-                onChange={(e) => onUpdateProfile({ employerCategory: e.target.value })}
-                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
-              >
-                {EMPLOYER_CATEGORY_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {shortFormCode === 'ITR-4' && (
-              <>
-                <div className="flex flex-col gap-1">
-                  <label htmlFor="profile-10iea-earlier" className="text-[12px] font-medium text-[var(--text-primary)]">
-                    Form 10-IEA (Earlier AY)
-                  </label>
-                  <select
-                    id="profile-10iea-earlier"
-                    value={state.profile.form10IEA?.filedEarlierAY ?? 'N'}
-                    onChange={(e) =>
-                      onUpdateProfile({
-                        form10IEA: {
-                          filedEarlierAY: e.target.value === 'Y' ? 'Y' : 'N',
-                          earlierAY: state.profile.form10IEA?.earlierAY ?? '',
-                          earlierAckNo: state.profile.form10IEA?.earlierAckNo ?? '',
-                          filedCurrAY: state.profile.form10IEA?.filedCurrAY ?? 'N',
-                          currAYDate: state.profile.form10IEA?.currAYDate ?? '',
-                          currAYAckNo: state.profile.form10IEA?.currAYAckNo ?? '',
-                        },
-                      })
-                    }
-                    className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)]"
-                  >
-                    <option value="N">No</option>
-                    <option value="Y">Yes</option>
-                  </select>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label htmlFor="profile-10iea-curr" className="text-[12px] font-medium text-[var(--text-primary)]">
-                    Form 10-IEA (Current AY)
-                  </label>
-                  <select
-                    id="profile-10iea-curr"
-                    value={state.profile.form10IEA?.filedCurrAY ?? 'N'}
-                    onChange={(e) =>
-                      onUpdateProfile({
-                        form10IEA: {
-                          filedEarlierAY: state.profile.form10IEA?.filedEarlierAY ?? 'N',
-                          earlierAY: state.profile.form10IEA?.earlierAY ?? '',
-                          earlierAckNo: state.profile.form10IEA?.earlierAckNo ?? '',
-                          filedCurrAY: e.target.value === 'Y' ? 'Y' : 'N',
-                          currAYDate: state.profile.form10IEA?.currAYDate ?? '',
-                          currAYAckNo: state.profile.form10IEA?.currAYAckNo ?? '',
-                        },
-                      })
-                    }
-                    className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)]"
-                  >
-                    <option value="N">No</option>
-                    <option value="Y">Yes</option>
-                  </select>
-                </div>
-                {state.profile.form10IEA?.filedCurrAY === 'Y' && (
-                  <>
-                    <div className="flex flex-col gap-1">
-                      <label htmlFor="profile-10iea-date" className="text-[12px] font-medium text-[var(--text-primary)]">
-                        10-IEA Filing Date (DD-MMM-YYYY)
-                      </label>
-                      <input
-                        id="profile-10iea-date"
-                        type="text"
-                        placeholder="15-Jul-2026"
-                        value={state.profile.form10IEA?.currAYDate ?? ''}
-                        onChange={(e) =>
-                          onUpdateProfile({
-                            form10IEA: {
-                              ...state.profile.form10IEA!,
-                              currAYDate: e.target.value,
-                            },
-                          })
-                        }
-                        className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs tabular-nums text-[var(--text-primary)]"
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label htmlFor="profile-10iea-ack" className="text-[12px] font-medium text-[var(--text-primary)]">
-                        10-IEA Acknowledgement No.
-                      </label>
-                      <input
-                        id="profile-10iea-ack"
-                        type="text"
-                        placeholder="123456789012345"
-                        value={state.profile.form10IEA?.currAYAckNo ?? ''}
-                        onChange={(e) =>
-                          onUpdateProfile({
-                            form10IEA: {
-                              ...state.profile.form10IEA!,
-                              currAYAckNo: e.target.value,
-                            },
-                          })
-                        }
-                        className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs tabular-nums text-[var(--text-primary)]"
-                      />
-                    </div>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        </section>
-      )}
-
       {/* 4 Executive KPI Cards */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
         {(() => {
@@ -419,82 +291,6 @@ export function OverviewDashboardModule({
         })()}
       </div>
 
-      {/* Guided Quick-Start Workflow Strip */}
-      <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <span className="micro-label text-[10px] text-[var(--text-secondary)]">
-            Guided Filing Workflow · 5 Steps
-          </span>
-          <span className="text-[11px] font-semibold text-[var(--accent)] tabular-nums">
-            {quickStartSteps.filter((s) => s.done).length}/5 Ready
-          </span>
-        </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-          {(() => {
-            const nextActionIdx = quickStartSteps.findIndex((s) => !s.done);
-            return quickStartSteps.map((step, idx) => {
-              const Icon = step.icon;
-              const isNext = idx === nextActionIdx;
-              return (
-                <button
-                  key={step.id}
-                  type="button"
-                  onClick={() => onNavigateTab(step.tab)}
-                  className={`group flex flex-col justify-between gap-2 rounded-[var(--radius-control)] border p-3 text-left transition-colors ${
-                    isNext
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50 hover:bg-[var(--accent-soft)]'
-                      : step.done
-                        ? 'border-[var(--success)]/35 bg-[var(--bg-canvas)] hover:border-[var(--success)]'
-                        : 'border-[var(--border)] bg-[var(--bg-canvas)] hover:border-[var(--accent)]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex h-6 w-6 items-center justify-center rounded border ${
-                        step.done
-                          ? 'border-[var(--success)]/40 bg-[var(--success-soft)]'
-                          : isNext
-                            ? 'border-[var(--accent)]/40 bg-[var(--bg-surface)]'
-                            : 'border-[var(--border)] bg-[var(--bg-surface)]'
-                      }`}
-                    >
-                      <Icon
-                        className={`h-3.5 w-3.5 ${step.done ? 'text-[var(--success)]' : 'text-[var(--accent)]'}`}
-                        strokeWidth={1.75}
-                      />
-                    </span>
-                    {step.done ? (
-                      <CheckCircle2 className="h-4 w-4 text-[var(--success)]" strokeWidth={2} />
-                    ) : isNext ? (
-                      <span className="inline-flex items-center gap-0.5 font-display text-[9.5px] font-extrabold tracking-wider text-[var(--accent)] uppercase">
-                        0{idx + 1}
-                        <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" strokeWidth={2} />
-                      </span>
-                    ) : (
-                      <span className="font-display text-[10px] font-bold text-[var(--text-secondary)]">
-                        0{idx + 1}
-                      </span>
-                    )}
-                  </div>
-                  <div>
-                    <div
-                      className={`font-display text-[11px] font-bold ${
-                        isNext ? 'text-[var(--accent)]' : 'text-[var(--text-primary)] group-hover:text-[var(--accent)]'
-                      }`}
-                    >
-                      {step.label}
-                    </div>
-                    <div className="mt-0.5 text-[10.5px] text-[var(--text-secondary)] truncate tabular-nums">
-                      {step.detail}
-                    </div>
-                  </div>
-                </button>
-              );
-            });
-          })()}
-        </div>
-      </div>
-
       {/* Compliance Alerts Row (only shown when triggered) */}
       {(globalSummary.scheduleAlRequired ||
         globalSummary.scheduleFaRequired ||
@@ -586,6 +382,82 @@ export function OverviewDashboardModule({
         {showCurve && (
           <TaxCurvesChart curve={curve} recommendedRegime={result.recommendedRegime} />
         )}
+      </div>
+
+      {/* Guided Quick-Start Workflow Strip */}
+      <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className="micro-label text-[10px] text-[var(--text-secondary)]">
+            Guided Filing Workflow · 5 Steps
+          </span>
+          <span className="text-[11px] font-semibold text-[var(--accent)] tabular-nums">
+            {quickStartSteps.filter((s) => s.done).length}/5 Ready
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          {(() => {
+            const nextActionIdx = quickStartSteps.findIndex((s) => !s.done);
+            return quickStartSteps.map((step, idx) => {
+              const Icon = step.icon;
+              const isNext = idx === nextActionIdx;
+              return (
+                <button
+                  key={step.id}
+                  type="button"
+                  onClick={() => onNavigateTab(step.tab)}
+                  className={`group flex flex-col justify-between gap-2 rounded-[var(--radius-control)] border p-3 text-left transition-colors ${
+                    isNext
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50 hover:bg-[var(--accent-soft)]'
+                      : step.done
+                        ? 'border-[var(--success)]/35 bg-[var(--bg-canvas)] hover:border-[var(--success)]'
+                        : 'border-[var(--border)] bg-[var(--bg-canvas)] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex h-6 w-6 items-center justify-center rounded border ${
+                        step.done
+                          ? 'border-[var(--success)]/40 bg-[var(--success-soft)]'
+                          : isNext
+                            ? 'border-[var(--accent)]/40 bg-[var(--bg-surface)]'
+                            : 'border-[var(--border)] bg-[var(--bg-surface)]'
+                      }`}
+                    >
+                      <Icon
+                        className={`h-3.5 w-3.5 ${step.done ? 'text-[var(--success)]' : 'text-[var(--accent)]'}`}
+                        strokeWidth={1.75}
+                      />
+                    </span>
+                    {step.done ? (
+                      <CheckCircle2 className="h-4 w-4 text-[var(--success)]" strokeWidth={2} />
+                    ) : isNext ? (
+                      <span className="inline-flex items-center gap-0.5 font-display text-[9.5px] font-extrabold tracking-wider text-[var(--accent)] uppercase">
+                        0{idx + 1}
+                        <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" strokeWidth={2} />
+                      </span>
+                    ) : (
+                      <span className="font-display text-[10px] font-bold text-[var(--text-secondary)]">
+                        0{idx + 1}
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <div
+                      className={`font-display text-[11px] font-bold ${
+                        isNext ? 'text-[var(--accent)]' : 'text-[var(--text-primary)] group-hover:text-[var(--accent)]'
+                      }`}
+                    >
+                      {step.label}
+                    </div>
+                    <div className="mt-0.5 text-[10.5px] text-[var(--text-secondary)] truncate tabular-nums">
+                      {step.detail}
+                    </div>
+                  </div>
+                </button>
+              );
+            });
+          })()}
+        </div>
       </div>
 
       {/* What-If Scenario Snapshots (up to 3) */}
@@ -712,82 +584,72 @@ export function OverviewDashboardModule({
         </div>
       </div>
 
-      {/* Quick-Jump Command Grid */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Active Workspace Pills Bar */}
+      <nav
+        aria-label="Active workspace shortcuts"
+        className="flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3"
+      >
+        <span className="micro-label mr-1 text-[10px] text-[var(--text-secondary)]">
+          Workspace
+        </span>
         {[
           {
-            tab: 'global-assets' as NavTabId,
-            title: 'Global Assets, AL & CFL',
-            desc: 'Schedule FA/FSI (US RSUs + Form 67 DTAA), Schedule AL (>₹1Cr) & 8-year Loss Ledger.',
-            meta: `${(state.foreignAssets ?? []).length} FA · ${cflSummary.rows.length} CFL`,
-            icon: Globe2,
-          },
-          {
             tab: 'reconciliation' as NavTabId,
-            title: 'AIS vs Form 16 Match',
-            desc: 'Compare Entered Data against Form 16, AIS/TIS, and Broker statements side by side.',
-            meta: reconReport.mismatchCount > 0 ? `${reconReport.mismatchCount} Alert` : `${reconReport.readySourcesCount} Source(s)`,
+            label: 'AIS Match',
+            badge:
+              reconReport.mismatchCount > 0
+                ? `${reconReport.mismatchCount} Alert`
+                : `${reconReport.readySourcesCount}`,
             icon: GitCompareArrows,
           },
           {
+            tab: 'global-assets' as NavTabId,
+            label: 'Global & CFL',
+            badge: `${(state.foreignAssets ?? []).length} FA · ${cflSummary.rows.length} CFL`,
+            icon: Globe2,
+          },
+          {
             tab: 'family-hub' as NavTabId,
-            title: 'Family & HUF Optimizer',
-            desc: `Consolidated taxes across ${profileCount} vault profile(s), splitting tips & Executive Packet.`,
-            meta: `${profileCount} Profile(s)`,
+            label: 'Family Hub',
+            badge: `${profileCount}`,
             icon: Users,
           },
           {
             tab: 'capital-gains' as NavTabId,
-            title: 'Capital Gains & Harvesting',
-            desc: 'Sec 82/54, 86/54F, 85/54EC exemption studio and ₹1.25L 112A harvest meter.',
-            meta: formatINRCompact(result.headBadges.capitalGains),
+            label: 'CG Studio',
+            badge: formatINRCompact(result.headBadges.capitalGains),
             icon: TrendingUp,
           },
           {
             tab: 'advisory' as NavTabId,
-            title: 'Smart CA Advisory',
-            desc: 'Deterministic rupee-impact recommendations tailored to your active profile.',
-            meta: `${advisoryCount} Active Tip(s)`,
+            label: 'Smart Advisory',
+            badge: `${advisoryCount}`,
             icon: Compass,
           },
           {
-            tab: 'import' as NavTabId,
-            title: 'Zero-AI Import Hub',
-            desc: 'Drop Form 16 PDF, Broker XLSX/CSV, AIS JSON, or Prefill ITR JSON locally.',
-            meta: '100% Local',
-            icon: UploadCloud,
+            tab: 'computation' as NavTabId,
+            label: 'CA Computation Sheet',
+            badge: shortFormCode,
+            icon: FileText,
           },
-        ].map((card) => {
-          const Icon = card.icon;
+        ].map((item) => {
+          const Icon = item.icon;
           return (
             <button
-              key={card.tab}
+              key={item.tab}
               type="button"
-              onClick={() => onNavigateTab(card.tab)}
-              className="group flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4 text-left transition-colors hover:border-[var(--accent)]"
+              onClick={() => onNavigateTab(item.tab)}
+              className="group inline-flex min-h-[34px] items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap"
             >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <Icon className="h-4.5 w-4.5 text-[var(--accent)]" strokeWidth={1.75} />
-                  <span className="font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] uppercase tabular-nums">
-                    {card.meta}
-                  </span>
-                </div>
-                <div className="mt-2.5 font-display text-[13px] font-extrabold text-[var(--text-primary)] group-hover:text-[var(--accent)]">
-                  {card.title}
-                </div>
-                <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
-                  {card.desc}
-                </p>
-              </div>
-              <div className="mt-3 inline-flex items-center gap-1 font-display text-[10px] font-bold tracking-wider text-[var(--accent)] uppercase">
-                Open Module
-                <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" strokeWidth={2} />
-              </div>
+              <Icon className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
+              <span>{item.label}</span>
+              <span className="ml-0.5 border-l border-[var(--border)] pl-1.5 font-display text-[9.5px] font-bold tracking-wider text-[var(--text-secondary)] uppercase tabular-nums group-hover:text-[var(--accent)]">
+                {item.badge}
+              </span>
             </button>
           );
         })}
-      </div>
+      </nav>
     </div>
   );
 }

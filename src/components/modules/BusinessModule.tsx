@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle2, Plus, Trash2 } from 'lucide-react';
-import { BusinessInput, TaxComparisonResult } from '../../engine/types';
+import { BusinessInput, TaxComparisonResult, TaxInputState } from '../../engine/types';
 import { RupeeInput } from '../RupeeInput';
 import { formatINR } from '../../utils/formatters';
 import {
@@ -16,10 +16,26 @@ interface BusinessModuleProps {
   business: BusinessInput;
   result: TaxComparisonResult;
   onUpdate: (patch: Partial<BusinessInput>) => void;
+  form10IEA?: TaxInputState['profile']['form10IEA'];
+  onUpdateProfile?: (patch: Partial<TaxInputState['profile']>) => void;
 }
 
-export function BusinessModule({ business, result, onUpdate }: BusinessModuleProps) {
+export function BusinessModule({
+  business,
+  result,
+  onUpdate,
+  form10IEA,
+  onUpdateProfile,
+}: BusinessModuleProps) {
   const newRes = result.newRegime;
+  const safeForm10IEA: NonNullable<TaxInputState['profile']['form10IEA']> = {
+    filedEarlierAY: form10IEA?.filedEarlierAY ?? 'N',
+    earlierAY: form10IEA?.earlierAY ?? '',
+    earlierAckNo: form10IEA?.earlierAckNo ?? '',
+    filedCurrAY: form10IEA?.filedCurrAY ?? 'N',
+    currAYDate: form10IEA?.currAYDate ?? '',
+    currAYAckNo: form10IEA?.currAYAckNo ?? '',
+  };
   const isItr4 = result.itr.form === 'ITR-4 (Sugam)';
   const isItr3 = result.itr.form === 'ITR-3';
   const upgradeReason =
@@ -117,6 +133,109 @@ export function BusinessModule({ business, result, onUpdate }: BusinessModulePro
           </div>
         </div>
       </section>
+
+      {/* Form 10-IEA Regime Election Metadata (ITD Portal) */}
+      {onUpdateProfile && (
+        <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
+          <div className="border-b border-[var(--border)] pb-3 mb-4">
+            <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
+              Form 10-IEA Regime Election Metadata (ITD Portal)
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Required for business/profession filers opting out of or re-entering the New Tax Regime (ITR-3 / ITR-4 · AY 2026–27).
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="profile-10iea-earlier" className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                Form 10-IEA (Earlier AY)
+              </label>
+              <select
+                id="profile-10iea-earlier"
+                value={safeForm10IEA.filedEarlierAY}
+                onChange={(e) =>
+                  onUpdateProfile({
+                    form10IEA: {
+                      ...safeForm10IEA,
+                      filedEarlierAY: e.target.value === 'Y' ? 'Y' : 'N',
+                    },
+                  })
+                }
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              >
+                <option value="N">No</option>
+                <option value="Y">Yes</option>
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="profile-10iea-curr" className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                Form 10-IEA (Current AY)
+              </label>
+              <select
+                id="profile-10iea-curr"
+                value={safeForm10IEA.filedCurrAY}
+                onChange={(e) =>
+                  onUpdateProfile({
+                    form10IEA: {
+                      ...safeForm10IEA,
+                      filedCurrAY: e.target.value === 'Y' ? 'Y' : 'N',
+                    },
+                  })
+                }
+                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              >
+                <option value="N">No</option>
+                <option value="Y">Yes</option>
+              </select>
+            </div>
+            {safeForm10IEA.filedCurrAY === 'Y' && (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="profile-10iea-date" className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                    10-IEA Filing Date (DD-MMM-YYYY)
+                  </label>
+                  <input
+                    id="profile-10iea-date"
+                    type="text"
+                    placeholder="15-Jul-2026"
+                    value={safeForm10IEA.currAYDate}
+                    onChange={(e) =>
+                      onUpdateProfile({
+                        form10IEA: {
+                          ...safeForm10IEA,
+                          currAYDate: e.target.value,
+                        },
+                      })
+                    }
+                    className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="profile-10iea-ack" className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                    10-IEA Acknowledgement No.
+                  </label>
+                  <input
+                    id="profile-10iea-ack"
+                    type="text"
+                    placeholder="123456789012345"
+                    value={safeForm10IEA.currAYAckNo}
+                    onChange={(e) =>
+                      onUpdateProfile({
+                        form10IEA: {
+                          ...safeForm10IEA,
+                          currAYAckNo: e.target.value,
+                        },
+                      })
+                    }
+                    className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                  />
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* 44ADA Presumptive Profession */}
       <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
