@@ -3,6 +3,7 @@ import { evaluateHraCompliance } from '../engine/advisoryEngine';
 import { computeGlobalAssetsSummary } from '../engine/stage6Engine';
 import { ItrFormKey, resolveItrFormKey } from './itrExporter';
 import { formatINR } from '../utils/formatters';
+import { buildSchedule112AExportEntries } from '../utils/schedule112A';
 
 export type ValidationRuleStatus = 'passed' | 'action-needed' | 'na';
 
@@ -858,6 +859,7 @@ export function mergeTaxCalcIntoItdPrefill(
       NetEquityLTCG: Math.round(sp.ltcg112ANetBeforeExemption),
       ExemptionUpTo125k: Math.round(sp.ltcg112AExemptionUsed),
       TaxableEquityLTCG: Math.round(sp.ltcg112ATaxable),
+      Schedule112ADtls: buildSchedule112AExportEntries(cg),
     };
   }
 

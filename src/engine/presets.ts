@@ -188,6 +188,7 @@ export function createEmptyTaxState(): TaxInputState {
       fmv31Jan2018: 0,
       ltcg112ATotalSaleConsideration: 0,
       ltcg112ATotalCostOfAcquisition: 0,
+      schedule112ARows: [],
       vdaDateOfAcquisition: '',
       vdaDateOfTransfer: '',
       vdaIncomeHead: 'Capital Gain',

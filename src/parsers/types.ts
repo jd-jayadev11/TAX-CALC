@@ -685,6 +685,25 @@ export function applyImportPreviewToTaxState(
         next.capitalGains.fmv31Jan2018 = Math.round(p.fmv31Jan2018);
       }
     }
+
+    if (!next.capitalGains.schedule112ARows || next.capitalGains.schedule112ARows.length === 0) {
+      const saleTotal = Math.round(next.capitalGains.ltcg112ATotalSaleConsideration ?? p.totalSaleValue ?? 0);
+      const costTotal = Math.round(next.capitalGains.ltcg112ATotalCostOfAcquisition ?? p.totalCostValue ?? 0);
+      const fmvTotal = Math.round(next.capitalGains.fmv31Jan2018 ?? p.fmv31Jan2018 ?? 0);
+      if (saleTotal > 0 || costTotal > 0 || next.capitalGains.shareName || next.capitalGains.isinCode) {
+        next.capitalGains.schedule112ARows = [
+          {
+            id: `s112a-import-${Date.now()}`,
+            isinCode: (next.capitalGains.isinCode ?? '').toUpperCase(),
+            shareName: next.capitalGains.shareName ?? 'CONSOLIDATED EQUITY LTCG',
+            numShares: saleTotal > 0 ? 1 : 0,
+            salePricePerUnit: saleTotal,
+            costOfAcquisition: costTotal,
+            fmv31Jan2018: fmvTotal,
+          },
+        ];
+      }
+    }
   }
 
   // Apply Salary fields (respecting HUF restriction)

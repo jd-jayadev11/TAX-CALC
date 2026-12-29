@@ -1,15 +1,21 @@
 import React from 'react';
-import { Scale, ShieldAlert } from 'lucide-react';
+import { Plus, Scale, ShieldAlert, Trash2 } from 'lucide-react';
 import {
   CapitalGainsExemptionsInput,
   CapitalGainsHarvestingInput,
   CapitalGainsInput,
   ResidentialStatus,
+  Schedule112ARow,
   TaxComparisonResult,
   TaxInputState,
 } from '../../engine/types';
 import { RupeeInput } from '../RupeeInput';
 import { formatINR } from '../../utils/formatters';
+import {
+  buildCapitalGainsPatchFrom112ARows,
+  computeSchedule112ARowMetrics,
+  summarizeSchedule112ARows,
+} from '../../utils/schedule112A';
 import { CapitalGainsStudioSection } from './CapitalGainsStudioSection';
 
 interface CapitalGainsModuleProps {
@@ -25,6 +31,10 @@ interface CapitalGainsModuleProps {
   onUpdateHarvesting: (patch: Partial<CapitalGainsHarvestingInput>) => void;
 }
 
+function create112ARowId(): string {
+  return `s112a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
 export function CapitalGainsModule({
   state,
   capitalGains,
@@ -38,6 +48,66 @@ export function CapitalGainsModule({
   const sp = result.newRegime.specialBreakdown;
   const reComp = sp.realEstateComparison;
   const isResident = residentialStatus === 'resident';
+  const rows112A = capitalGains.schedule112ARows ?? [];
+  const totals112A = summarizeSchedule112ARows(rows112A);
+
+  const handleAdd112ARow = () => {
+    if (rows112A.length === 0) {
+      const hasExistingScalar =
+        Boolean(capitalGains.isinCode?.trim()) ||
+        Boolean(capitalGains.shareName?.trim()) ||
+        (capitalGains.noOfShares ?? 0) > 0 ||
+        (capitalGains.salePricePerUnit ?? 0) > 0 ||
+        (capitalGains.costOfAcquisition112A ?? 0) > 0 ||
+        (capitalGains.fmv31Jan2018 ?? 0) > 0;
+
+      const firstRow: Schedule112ARow = hasExistingScalar
+        ? {
+            id: create112ARowId(),
+            isinCode: (capitalGains.isinCode ?? '').toUpperCase(),
+            shareName: capitalGains.shareName ?? '',
+            numShares: Math.max(0, capitalGains.noOfShares ?? 0),
+            salePricePerUnit: Math.max(0, capitalGains.salePricePerUnit ?? 0),
+            costOfAcquisition: Math.max(0, capitalGains.costOfAcquisition112A ?? 0),
+            fmv31Jan2018: Math.max(0, capitalGains.fmv31Jan2018 ?? 0),
+          }
+        : {
+            id: create112ARowId(),
+            isinCode: '',
+            shareName: '',
+            numShares: 0,
+            salePricePerUnit: 0,
+            costOfAcquisition: 0,
+            fmv31Jan2018: 0,
+          };
+
+      onUpdate(buildCapitalGainsPatchFrom112ARows([firstRow]));
+      return;
+    }
+
+    const nextRow: Schedule112ARow = {
+      id: create112ARowId(),
+      isinCode: '',
+      shareName: '',
+      numShares: 0,
+      salePricePerUnit: 0,
+      costOfAcquisition: 0,
+      fmv31Jan2018: 0,
+    };
+    onUpdate(buildCapitalGainsPatchFrom112ARows([...rows112A, nextRow]));
+  };
+
+  const handleUpdate112ARow = (id: string, patch: Partial<Schedule112ARow>) => {
+    const nextRows = rows112A.map((row) =>
+      row.id === id ? { ...row, ...patch } : row,
+    );
+    onUpdate(buildCapitalGainsPatchFrom112ARows(nextRows));
+  };
+
+  const handleRemove112ARow = (id: string) => {
+    const nextRows = rows112A.filter((row) => row.id !== id);
+    onUpdate(buildCapitalGainsPatchFrom112ARows(nextRows));
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -52,123 +122,348 @@ export function CapitalGainsModule({
       </div>
 
       {/* Listed Equity & Equity Mutual Funds */}
-      <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
-        <div className="border-b border-[var(--border)] pb-3 mb-4">
+      <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-6">
+        <div className="border-b border-[var(--border)] pb-3">
           <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-            Listed Equity Shares & Equity Mutual Funds
+            Listed Equity Shares &amp; Equity Mutual Funds
           </h2>
         </div>
 
-        <div className="auto-grid-fields-2">
+        <div className="auto-grid-fields-2 gap-4">
           <RupeeInput
             id="cg-111a"
-            label="Short-Term Capital Gains (≤ 12 Months)"
+            label="Short-Term Gains (≤ 12 Months)"
             sectionTag="SEC 111A · 20%"
-            hint={`Taxed @ 20% · Computed tax (New): ${formatINR(sp.stcg111ATax)}`}
+            hint={`Taxed @ 20% · Tax (New): ${formatINR(sp.stcg111ATax)}`}
             value={capitalGains.stcg111A}
             onChange={(v) => onUpdate({ stcg111A: v })}
           />
           <RupeeInput
             id="cg-112a"
-            label="Long-Term Capital Gains (> 12 Months)"
+            label="Long-Term Gains (> 12 Months)"
             sectionTag="SEC 112A · 12.5%"
-            hint={`₹1,25,000 exempt · Taxable: ${formatINR(sp.ltcg112ATaxable)} · Tax: ${formatINR(sp.ltcg112ATax)}`}
+            hint={
+              rows112A.length > 0
+                ? `Synced from ${rows112A.length} sale${rows112A.length === 1 ? '' : 's'} · Taxable: ${formatINR(sp.ltcg112ATaxable)} · Tax: ${formatINR(sp.ltcg112ATax)}`
+                : `₹1,25,000 exempt · Taxable: ${formatINR(sp.ltcg112ATaxable)} · Tax: ${formatINR(sp.ltcg112ATax)}`
+            }
             value={capitalGains.ltcg112A}
             onChange={(v) => onUpdate({ ltcg112A: v })}
           />
         </div>
 
-        {/* Schedule 112A Mandatory Portal Metadata */}
-        <div className="mt-5 border-t border-[var(--border)] pt-4">
-          <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
-            Schedule 112A Transaction Metadata (ITD Portal Save &amp; Confirm)
-          </div>
-          <div className="auto-grid-fields-2">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="cg-112a-isin" className="text-[13px] font-medium text-[var(--text-primary)]">
-                ISIN Code
-              </label>
-              <input
-                id="cg-112a-isin"
-                type="text"
-                placeholder="INE002A01018"
-                value={capitalGains.isinCode ?? ''}
-                onChange={(e) => onUpdate({ isinCode: e.target.value.toUpperCase() })}
-                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
-              />
+        {/* Multi-Scrip Schedule 112A Section */}
+        <div className="border-t border-[var(--border)] pt-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="micro-label text-[10px] text-[var(--text-secondary)]">
+                LONG-TERM EQUITY SALES (SEC 112A)
+              </div>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                Optional: add each stock or mutual fund sold for exact Schedule 112A totals.
+              </p>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="cg-112a-share-name" className="text-[13px] font-medium text-[var(--text-primary)]">
-                Name of Share / Mutual Fund Unit
-              </label>
-              <input
-                id="cg-112a-share-name"
-                type="text"
-                placeholder="RELIANCE INDUSTRIES LTD"
-                value={capitalGains.shareName ?? ''}
-                onChange={(e) => onUpdate({ shareName: e.target.value })}
-                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
-              />
-            </div>
+            <button
+              type="button"
+              onClick={handleAdd112ARow}
+              data-testid="add-112a-sale-btn"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)]/40 bg-[var(--accent-soft)]/40 px-3 py-1.5 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent-soft)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Add Sale
+            </button>
           </div>
-          <div className="mt-4 auto-grid-fields-2">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="cg-112a-qty" className="text-[13px] font-medium text-[var(--text-primary)]">
-                No. of Shares / Units
-              </label>
-              <input
-                id="cg-112a-qty"
-                type="number"
-                min={0}
-                value={capitalGains.noOfShares ?? 0}
-                onChange={(e) => {
-                  const qty = Math.max(0, Math.round(Number(e.target.value) || 0));
-                  onUpdate({ noOfShares: qty });
-                }}
-                className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2.5 text-[15px] font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
-              />
-              <span className="text-[11px] text-[var(--text-secondary)]">
-                Consideration: {formatINR((capitalGains.noOfShares ?? 0) * (capitalGains.salePricePerUnit ?? 0))}
-              </span>
+
+          {rows112A.length === 0 ? (
+            <div className="space-y-4">
+              <p className="text-xs text-[var(--text-secondary)]">
+                Click <span className="font-semibold text-[var(--text-primary)]">+ Add Sale</span> to itemize multiple stocks or funds, or enter a single summary below.
+              </p>
+
+              <div className="auto-grid-fields-2 items-start gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="cg-112a-isin" className="text-[13px] font-medium text-[var(--text-primary)]">
+                    ISIN Code
+                  </label>
+                  <input
+                    id="cg-112a-isin"
+                    type="text"
+                    placeholder="INE002A01018"
+                    value={capitalGains.isinCode ?? ''}
+                    onChange={(e) => onUpdate({ isinCode: e.target.value.toUpperCase() })}
+                    className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="cg-112a-share-name" className="text-[13px] font-medium text-[var(--text-primary)]">
+                    Stock or Mutual Fund Name
+                  </label>
+                  <input
+                    id="cg-112a-share-name"
+                    type="text"
+                    placeholder="RELIANCE INDUSTRIES LTD"
+                    value={capitalGains.shareName ?? ''}
+                    onChange={(e) => onUpdate({ shareName: e.target.value })}
+                    className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-baseline justify-between gap-2 sm:min-h-[2.25rem]">
+                    <label htmlFor="cg-112a-qty" className="text-[13px] font-medium text-[var(--text-primary)]">
+                      Units Sold
+                    </label>
+                    <span className="micro-label shrink-0 text-[10px] text-[var(--text-secondary)]">
+                      QTY
+                    </span>
+                  </div>
+                  <input
+                    id="cg-112a-qty"
+                    type="number"
+                    min={0}
+                    value={capitalGains.noOfShares ?? 0}
+                    onChange={(e) => {
+                      const qty = Math.max(0, Math.round(Number(e.target.value) || 0));
+                      onUpdate({ noOfShares: qty });
+                    }}
+                    className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2.5 text-[15px] font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                  />
+                  <span className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+                    Sale Value: {formatINR((capitalGains.noOfShares ?? 0) * (capitalGains.salePricePerUnit ?? 0))}
+                  </span>
+                </div>
+                <RupeeInput
+                  id="cg-112a-sale-price"
+                  label="Sale Price per Unit"
+                  sectionTag="112A UNIT"
+                  value={capitalGains.salePricePerUnit ?? 0}
+                  onChange={(v) => onUpdate({ salePricePerUnit: v })}
+                />
+                <RupeeInput
+                  id="cg-112a-cost"
+                  label="Total Buy Cost"
+                  sectionTag="TOTAL COST"
+                  value={capitalGains.costOfAcquisition112A ?? 0}
+                  onChange={(v) => onUpdate({ costOfAcquisition112A: v })}
+                />
+                <RupeeInput
+                  id="cg-112a-fmv"
+                  label="31-Jan-2018 Price (Optional)"
+                  sectionTag="GRANDFATHER"
+                  value={capitalGains.fmv31Jan2018 ?? 0}
+                  onChange={(v) => onUpdate({ fmv31Jan2018: v })}
+                />
+                <RupeeInput
+                  id="cg-112a-tot-sale"
+                  label="Total Sale Value"
+                  sectionTag="ITR-1 / 4"
+                  hint="Used for exempt LTCG up to ₹1.25L"
+                  value={capitalGains.ltcg112ATotalSaleConsideration ?? 0}
+                  onChange={(v) => onUpdate({ ltcg112ATotalSaleConsideration: v })}
+                />
+                <RupeeInput
+                  id="cg-112a-tot-cost"
+                  label="Total Buy Cost (112A)"
+                  sectionTag="ITR-1 / 4"
+                  hint="Used for exempt LTCG up to ₹1.25L"
+                  value={capitalGains.ltcg112ATotalCostOfAcquisition ?? 0}
+                  onChange={(v) => onUpdate({ ltcg112ATotalCostOfAcquisition: v })}
+                />
+              </div>
             </div>
-            <RupeeInput
-              id="cg-112a-sale-price"
-              label="Sale Price per Share / Unit"
-              sectionTag="112A UNIT"
-              value={capitalGains.salePricePerUnit ?? 0}
-              onChange={(v) => onUpdate({ salePricePerUnit: v })}
-            />
-            <RupeeInput
-              id="cg-112a-cost"
-              label="Cost of Acquisition (112A)"
-              sectionTag="TOTAL COST"
-              value={capitalGains.costOfAcquisition112A ?? 0}
-              onChange={(v) => onUpdate({ costOfAcquisition112A: v })}
-            />
-            <RupeeInput
-              id="cg-112a-fmv"
-              label="FMV as on 31-Jan-2018"
-              sectionTag="GRANDFATHER"
-              value={capitalGains.fmv31Jan2018 ?? 0}
-              onChange={(v) => onUpdate({ fmv31Jan2018: v })}
-            />
-            <RupeeInput
-              id="cg-112a-tot-sale"
-              label="Total Sale Consideration (ITR-1 / ITR-4)"
-              sectionTag="LTCG112A"
-              hint="For exempt LTCG u/s 112A (gain ≤ ₹1.25L)"
-              value={capitalGains.ltcg112ATotalSaleConsideration ?? 0}
-              onChange={(v) => onUpdate({ ltcg112ATotalSaleConsideration: v })}
-            />
-            <RupeeInput
-              id="cg-112a-tot-cost"
-              label="Total Cost of Acquisition (ITR-1 / ITR-4)"
-              sectionTag="LTCG112A"
-              hint="For exempt LTCG u/s 112A (gain ≤ ₹1.25L)"
-              value={capitalGains.ltcg112ATotalCostOfAcquisition ?? 0}
-              onChange={(v) => onUpdate({ ltcg112ATotalCostOfAcquisition: v })}
-            />
-          </div>
+          ) : (
+            <div className="space-y-4">
+              {rows112A.map((row, idx) => {
+                const metrics = computeSchedule112ARowMetrics(row);
+                const isPrimary = idx === 0;
+                const isinId = isPrimary ? 'cg-112a-isin' : `cg-112a-isin-${idx}`;
+                const nameId = isPrimary ? 'cg-112a-share-name' : `cg-112a-share-name-${idx}`;
+                const qtyId = isPrimary ? 'cg-112a-qty' : `cg-112a-qty-${idx}`;
+                const priceId = isPrimary ? 'cg-112a-sale-price' : `cg-112a-sale-price-${idx}`;
+                const costId = isPrimary ? 'cg-112a-cost' : `cg-112a-cost-${idx}`;
+                const fmvId = isPrimary ? 'cg-112a-fmv' : `cg-112a-fmv-${idx}`;
+
+                return (
+                  <div
+                    key={row.id}
+                    data-testid={`s112a-row-${idx}`}
+                    className="rounded-xl border border-[var(--border)] bg-[var(--bg-canvas)]/70 p-4 space-y-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)]/70 pb-3">
+                      <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                        <span className="font-display text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
+                          Sale #{idx + 1}
+                        </span>
+                        <span
+                          data-testid={`s112a-row-metrics-${idx}`}
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                            metrics.gain < 0
+                              ? 'border-[var(--danger)]/30 bg-[var(--danger)]/10 text-[var(--danger)]'
+                              : 'border-[var(--border)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          Sale: {formatINR(metrics.saleValue)} · Net Gain: {formatINR(metrics.gain)}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemove112ARow(row.id)}
+                        aria-label={`Remove Sale ${idx + 1}`}
+                        data-testid={`remove-112a-row-${idx}`}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--danger)]/40 hover:text-[var(--danger)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Remove
+                      </button>
+                    </div>
+
+                    <div className="auto-grid-fields-2 items-start gap-4">
+                      <div className="flex flex-col gap-1.5">
+                        <label htmlFor={isinId} className="text-[13px] font-medium text-[var(--text-primary)]">
+                          ISIN Code
+                        </label>
+                        <input
+                          id={isinId}
+                          type="text"
+                          placeholder="INE002A01018"
+                          value={row.isinCode}
+                          onChange={(e) =>
+                            handleUpdate112ARow(row.id, {
+                              isinCode: e.target.value.toUpperCase(),
+                            })
+                          }
+                          className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <label htmlFor={nameId} className="text-[13px] font-medium text-[var(--text-primary)]">
+                          Stock or Mutual Fund Name
+                        </label>
+                        <input
+                          id={nameId}
+                          type="text"
+                          placeholder="RELIANCE INDUSTRIES LTD"
+                          value={row.shareName}
+                          onChange={(e) =>
+                            handleUpdate112ARow(row.id, { shareName: e.target.value })
+                          }
+                          className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-baseline justify-between gap-2 sm:min-h-[2.25rem]">
+                          <label htmlFor={qtyId} className="text-[13px] font-medium text-[var(--text-primary)]">
+                            Units Sold
+                          </label>
+                          <span className="micro-label shrink-0 text-[10px] text-[var(--text-secondary)]">
+                            QTY
+                          </span>
+                        </div>
+                        <input
+                          id={qtyId}
+                          type="number"
+                          min={0}
+                          value={row.numShares}
+                          onChange={(e) =>
+                            handleUpdate112ARow(row.id, {
+                              numShares: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                          className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2.5 text-[15px] font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                        />
+                      </div>
+                      <RupeeInput
+                        id={priceId}
+                        label="Sale Price per Unit"
+                        sectionTag="112A UNIT"
+                        value={row.salePricePerUnit}
+                        onChange={(v) =>
+                          handleUpdate112ARow(row.id, { salePricePerUnit: v })
+                        }
+                      />
+                      <RupeeInput
+                        id={costId}
+                        label="Total Buy Cost"
+                        sectionTag="TOTAL COST"
+                        value={row.costOfAcquisition}
+                        onChange={(v) =>
+                          handleUpdate112ARow(row.id, { costOfAcquisition: v })
+                        }
+                      />
+                      <RupeeInput
+                        id={fmvId}
+                        label="31-Jan-2018 Price (Optional)"
+                        sectionTag="GRANDFATHER"
+                        hint={
+                          row.fmv31Jan2018 > 0
+                            ? `Effective cost: ${formatINR(metrics.effectiveCost)}`
+                            : 'Only for pre-Feb 2018 purchases'
+                        }
+                        value={row.fmv31Jan2018}
+                        onChange={(v) =>
+                          handleUpdate112ARow(row.id, { fmv31Jan2018: v })
+                        }
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Auto-calculated 112A Totals Strip */}
+              <div
+                data-testid="s112a-totals-strip"
+                className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--accent)]/25 bg-[var(--accent-soft)]/25 p-4"
+              >
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-6 flex-1 min-w-[220px]">
+                  <div>
+                    <div className="micro-label text-[10px] text-[var(--text-secondary)]">
+                      TOTAL SALE VALUE
+                    </div>
+                    <div
+                      data-testid="s112a-total-sale"
+                      className="mt-0.5 font-display text-base font-bold tabular-nums text-[var(--text-primary)]"
+                    >
+                      {formatINR(totals112A.totalSaleValue)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="micro-label text-[10px] text-[var(--text-secondary)]">
+                      TOTAL BUY COST
+                    </div>
+                    <div
+                      data-testid="s112a-total-cost"
+                      className="mt-0.5 font-display text-base font-bold tabular-nums text-[var(--text-primary)]"
+                    >
+                      {formatINR(totals112A.totalEffectiveCost)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="micro-label text-[10px] text-[var(--text-secondary)]">
+                      NET 112A GAIN
+                    </div>
+                    <div
+                      data-testid="s112a-net-gain"
+                      className={`mt-0.5 font-display text-base font-bold tabular-nums ${
+                        totals112A.netGain < 0
+                          ? 'text-[var(--danger)]'
+                          : 'text-[var(--accent)]'
+                      }`}
+                    >
+                      {formatINR(totals112A.netGain)}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAdd112ARow}
+                  data-testid="add-another-112a-sale-btn"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)]/40 bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent-soft)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add Another Sale
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

@@ -80,14 +80,20 @@ function sheetToMatrix(sheet: XLSX.WorkSheet): unknown[][] {
 }
 
 function findHeaderRowIndex(rows: unknown[][], keywords: string[]): number {
-  for (let i = 0; i < Math.min(rows.length, 40); i++) {
+  let bestIdx = -1;
+  let bestScore = 0;
+  const limit = Math.min(rows.length, 30);
+  for (let i = 0; i < limit; i++) {
     const joined = rows[i]
       .map((cell) => String(cell ?? '').toLowerCase().trim())
       .join(' | ');
-    const hits = keywords.filter((kw) => joined.includes(kw));
-    if (hits.length >= 2) return i;
+    const score = keywords.filter((kw) => joined.includes(kw)).length;
+    if (score >= 2 && score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
   }
-  return -1;
+  return bestIdx;
 }
 
 function findColumnIndex(headerRow: unknown[], patterns: RegExp[]): number {

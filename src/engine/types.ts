@@ -254,6 +254,16 @@ export interface CapitalGainsHarvestingInput {
   simulatedLtcl: number;
 }
 
+export interface Schedule112ARow {
+  id: string;
+  isinCode: string;
+  shareName: string;
+  numShares: number;
+  salePricePerUnit: number;
+  costOfAcquisition: number;
+  fmv31Jan2018: number;
+}
+
 export interface CapitalGainsInput {
   // Listed Equity & Equity MF
   stcg111A: number; // 20%
@@ -283,6 +293,8 @@ export interface CapitalGainsInput {
   // Verified AY 2026-27 ITR-1 inline & ITR-4 /ltcg112a summary totals (gain <= ₹1.25L)
   ltcg112ATotalSaleConsideration?: number;
   ltcg112ATotalCostOfAcquisition?: number;
+  // Optional itemized multi-scrip Schedule 112A transactions (synced back to primary scalars)
+  schedule112ARows?: Schedule112ARow[];
   // ITD Portal Schedule VDA Crypto Metadata (optional)
   vdaDateOfAcquisition?: string; // DD-MMM-YYYY
   vdaDateOfTransfer?: string; // DD-MMM-YYYY

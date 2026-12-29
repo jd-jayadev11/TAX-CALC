@@ -129,6 +129,17 @@ export function sanitizeTaxState(raw: unknown, fallbackEntityType: EntityType = 
         ...empty.capitalGains.harvesting,
         ...(src.capitalGains?.harvesting ?? {}),
       },
+      schedule112ARows: Array.isArray(src.capitalGains?.schedule112ARows)
+        ? src.capitalGains.schedule112ARows.map((row, idx) => ({
+            id: typeof row?.id === 'string' && row.id.trim() ? row.id : `s112a-${idx + 1}`,
+            isinCode: typeof row?.isinCode === 'string' ? row.isinCode.toUpperCase() : '',
+            shareName: typeof row?.shareName === 'string' ? row.shareName : '',
+            numShares: Math.max(0, Number(row?.numShares) || 0),
+            salePricePerUnit: Math.max(0, Number(row?.salePricePerUnit) || 0),
+            costOfAcquisition: Math.max(0, Number(row?.costOfAcquisition) || 0),
+            fmv31Jan2018: Math.max(0, Number(row?.fmv31Jan2018) || 0),
+          }))
+        : [],
     },
     otherSources: { ...empty.otherSources, ...(src.otherSources ?? {}) },
     deductions: { ...empty.deductions, ...(src.deductions ?? {}) },

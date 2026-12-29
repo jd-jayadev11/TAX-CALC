@@ -43,13 +43,16 @@ import {
   createSampleGrowwPreview,
   CustomColumnMapping,
   GUIDED_PORTAL_LINKS,
-  parseCamsKfintechPdfFile,
+  parseBrokerOrMutualFundPdfFile,
   parseUniversalBrokerBuffer,
   UnrecognizedSheetData,
 } from '../../parsers/universalBrokerParser';
 import {
   createSampleAisPreview,
+  extractFirstSupportedFileFromZip,
   parseAisJsonText,
+  parseAisOr26AsPdfFile,
+  parseForm26AsText,
 } from '../../parsers/aisParser';
 import {
   createSampleItdPrefillAndCflPreview,
@@ -116,9 +119,9 @@ export function ImportHubModule({
     };
   }, []);
 
-  // Encrypted Form 16 or CAMS/KFintech PDF unlock state
+  // Encrypted Form 16, Broker/CAMS/KFintech CAS, or AIS/TIS/26AS PDF unlock state
   const [lockedPdfFile, setLockedPdfFile] = useState<File | null>(null);
-  const [lockedPdfSource, setLockedPdfSource] = useState<'form16' | 'broker'>('form16');
+  const [lockedPdfSource, setLockedPdfSource] = useState<'form16' | 'broker' | 'itd'>('form16');
   const [pdfPassword, setPdfPassword] = useState('');
   const [incorrectPassword, setIncorrectPassword] = useState(false);
 
@@ -213,14 +216,17 @@ export function ImportHubModule({
         return;
       }
 
-      if (isJson) {
-        void processItdJsonFile(file);
-      } else if (isPdf) {
-        setErrorMsg('That looks like a .PDF file — use the Form 16 card on the left (or Stocks & Mutual Funds for CAMS/KFintech).');
-      } else if (isSheet) {
-        setErrorMsg('That looks like a spreadsheet — use the Stocks & Mutual Funds card in the middle.');
+      const isZip = lower.endsWith('.zip');
+      const isTxt = lower.endsWith('.txt');
+
+      if (isJson || isPdf || isZip || isTxt || isSheet) {
+        if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+          setErrorMsg('That looks like an Excel broker sheet — use the Stocks & Mutual Funds card in the middle.');
+          return;
+        }
+        void processItdFile(file);
       } else {
-        setErrorMsg('Unsupported file type for ITD import. Please drop a .JSON file.');
+        setErrorMsg('Unsupported file type. Please drop a .JSON, .PDF, .ZIP, .CSV, or .TXT file.');
       }
     },
   });
@@ -262,7 +268,7 @@ export function ImportHubModule({
     setAppliedInfo(null);
     setUnrecognizedSheet(null);
     try {
-      const outcome = await parseCamsKfintechPdfFile(file, password, (pct) => setOcrProgress(pct));
+      const outcome = await parseBrokerOrMutualFundPdfFile(file, password, (pct) => setOcrProgress(pct));
       if (outcome.status === 'ok') {
         loadPreview(outcome.preview);
       } else if (outcome.status === 'needs-password') {
@@ -274,7 +280,7 @@ export function ImportHubModule({
         setErrorMsg(outcome.message);
       }
     } catch {
-      setErrorMsg('Unable to read CAMS/KFintech PDF locally. Verify password or drop the .xlsx version.');
+      setErrorMsg('Unable to read Broker/CAMS/KFintech PDF locally. Verify password or drop the .xlsx version.');
     } finally {
       setOcrProgress(null);
       setBusySource(null);
@@ -286,6 +292,8 @@ export function ImportHubModule({
     if (!lockedPdfFile || !pdfPassword.trim()) return;
     if (lockedPdfSource === 'broker') {
       await processBrokerPdfFile(lockedPdfFile, pdfPassword.trim());
+    } else if (lockedPdfSource === 'itd') {
+      await processItdPdfFile(lockedPdfFile, pdfPassword.trim());
     } else {
       await processForm16File(lockedPdfFile, pdfPassword.trim());
     }
@@ -365,28 +373,109 @@ export function ImportHubModule({
     loadPreview(mappedPreview);
   };
 
-  const processItdJsonFile = async (file: File) => {
+  const processItdPdfFile = async (file: File, password?: string) => {
+    setBusySource('itd');
+    setOcrProgress(null);
+    setErrorMsg(null);
+    setAppliedInfo(null);
+    try {
+      const outcome = await parseAisOr26AsPdfFile(file, password, (pct) => setOcrProgress(pct));
+      if (outcome.status === 'ok') {
+        loadPreview(outcome.preview);
+      } else if (outcome.status === 'needs-password') {
+        setLockedPdfFile(file);
+        setLockedPdfSource('itd');
+        setIncorrectPassword(outcome.incorrectPassword);
+        setPreview(null);
+      } else {
+        setErrorMsg(outcome.message);
+      }
+    } catch {
+      setErrorMsg('Unable to read AIS/TIS/Form 26AS PDF locally.');
+    } finally {
+      setOcrProgress(null);
+      setBusySource(null);
+    }
+  };
+
+  const processItdJsonText = (text: string, fileName: string): boolean => {
+    const itdParsed = parseItdItrJsonText(text, fileName);
+    if (itdParsed.ok) {
+      loadPreview(itdParsed.preview);
+      return true;
+    }
+    const aisParsed = parseAisJsonText(text, fileName);
+    if (aisParsed.ok) {
+      loadPreview(aisParsed.preview);
+      return true;
+    }
+    return false;
+  };
+
+  const processItdFile = async (file: File) => {
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith('.pdf')) {
+      await processItdPdfFile(file);
+      return;
+    }
+
     setBusySource('itd');
     setErrorMsg(null);
     setAppliedInfo(null);
     try {
+      if (lower.endsWith('.zip')) {
+        const extracted = await extractFirstSupportedFileFromZip(await file.arrayBuffer());
+        if (!extracted) {
+          setErrorMsg('No supported .json, .pdf, .txt, or .csv file was found inside this .zip archive.');
+          return;
+        }
+        const innerLower = extracted.name.toLowerCase();
+        if (innerLower.endsWith('.pdf')) {
+          const innerBuf = extracted.bytes.buffer.slice(
+            extracted.bytes.byteOffset,
+            extracted.bytes.byteOffset + extracted.bytes.byteLength,
+          ) as ArrayBuffer;
+          const innerPdf = new File([innerBuf], extracted.name, { type: 'application/pdf' });
+          setBusySource(null);
+          await processItdPdfFile(innerPdf);
+          return;
+        }
+        const innerText = new TextDecoder().decode(extracted.bytes);
+        if (innerLower.endsWith('.json')) {
+          if (!processItdJsonText(innerText, extracted.name)) {
+            setErrorMsg(`Unrecognized JSON structure inside ${extracted.name}.`);
+          }
+          return;
+        }
+        const txtParsed = parseForm26AsText(innerText, extracted.name);
+        if (txtParsed.ok) {
+          loadPreview(txtParsed.preview);
+        } else {
+          setErrorMsg(txtParsed.error);
+        }
+        return;
+      }
+
+      if (lower.endsWith('.txt') || lower.endsWith('.csv')) {
+        const text = await file.text();
+        const txtParsed = parseForm26AsText(text, file.name);
+        if (txtParsed.ok) {
+          loadPreview(txtParsed.preview);
+        } else {
+          setErrorMsg(txtParsed.error);
+        }
+        return;
+      }
+
       const text = await file.text();
-      // Auto-sniff ITD Prefill / Prior-Year ITR Schedule CFL first, then fallback to AIS/TIS JSON
-      const itdParsed = parseItdItrJsonText(text, file.name);
-      if (itdParsed.ok) {
-        loadPreview(itdParsed.preview);
-        return;
+      if (!processItdJsonText(text, file.name)) {
+        setErrorMsg(
+          'Unrecognized ITD JSON structure. Drop an official AIS/TIS JSON, ITD Prefill JSON, or Prior-Year Filed ITR-2/ITR-3 JSON.',
+        );
       }
-      const aisParsed = parseAisJsonText(text, file.name);
-      if (aisParsed.ok) {
-        loadPreview(aisParsed.preview);
-        return;
-      }
-      setErrorMsg(
-        'Unrecognized ITD JSON structure. Drop an official AIS/TIS JSON, ITD Prefill JSON, or Prior-Year Filed ITR-2/ITR-3 JSON.',
-      );
-    } catch {
-      setErrorMsg('Unable to read ITD JSON file locally.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : undefined;
+      setErrorMsg(msg || 'Unable to read ITD file locally.');
     } finally {
       setBusySource(null);
     }
@@ -396,7 +485,7 @@ export function ImportHubModule({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    await processItdJsonFile(file);
+    await processItdFile(file);
   };
 
   // Consume OS PWA file_handlers / window.launchQueue files once into Verification Preview
@@ -407,12 +496,14 @@ export function ImportHubModule({
     onConsumedLaunchedFile?.();
 
     const lower = launchedFile.name.toLowerCase();
-    if (lower.endsWith('.json')) {
-      void processItdJsonFile(launchedFile);
+    if (lower.endsWith('.json') || lower.endsWith('.zip') || lower.endsWith('.txt')) {
+      void processItdFile(launchedFile);
     } else if (lower.endsWith('.xlsx') || lower.endsWith('.xls') || lower.endsWith('.csv')) {
       void processBrokerSheetFile(launchedFile);
     } else if (lower.endsWith('.pdf')) {
-      if (/cams|kfin|karvy|mutual|cas/i.test(launchedFile.name)) {
+      if (/ais|tis|26as/i.test(launchedFile.name)) {
+        void processItdPdfFile(launchedFile);
+      } else if (/cams|kfin|karvy|mutual|cas/i.test(launchedFile.name)) {
         void processBrokerPdfFile(launchedFile);
       } else {
         void processForm16File(launchedFile);
@@ -770,14 +861,14 @@ export function ImportHubModule({
                 <FileJson className="h-4 w-4" strokeWidth={1.75} />
               </div>
               <span className="micro-label text-[10px] text-[var(--accent)] whitespace-nowrap">
-                JSON
+                JSON · PDF
               </span>
             </div>
             <h2 className="mt-3 font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
               AIS, Prefill &amp; Past ITR
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-              Reads AIS/TIS interest &amp; dividends, ITD Prefill TDS/Challans, and past losses.
+              Reads AIS/TIS interest &amp; dividends, Form 26AS TDS/Challans, and past losses (.JSON, .PDF, .ZIP, .TXT).
             </p>
           </div>
 
@@ -789,12 +880,18 @@ export function ImportHubModule({
               className="btn-adaptive flex w-full min-h-[42px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
             >
               <UploadCloud className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              <span>{busySource === 'itd' ? 'Reading JSON...' : 'Upload ITD File (.JSON)'}</span>
+              <span>
+                {busySource === 'itd'
+                  ? ocrProgress !== null
+                    ? `Reading scanned PDF on device (${ocrProgress}%)...`
+                    : 'Reading File...'
+                  : 'Upload AIS / 26AS / Prefill (.JSON / .PDF)'}
+              </span>
             </button>
             <input
               ref={itdInputRef}
               type="file"
-              accept="application/json,.json"
+              accept=".json,.pdf,.zip,.csv,.txt"
               onChange={handleItdJsonUpload}
               className="hidden"
             />
@@ -1011,15 +1108,21 @@ export function ImportHubModule({
             <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[var(--warning)]" strokeWidth={1.75} />
             <div className="flex-1">
               <div className="micro-label text-[10px] text-[var(--warning)]">
-                {lockedPdfSource === 'broker' ? 'PASSWORD-PROTECTED MF STATEMENT PDF' : 'PASSWORD-PROTECTED TRACES PDF'}
+                {lockedPdfSource === 'broker'
+                  ? 'PASSWORD-PROTECTED BROKER / MF PDF'
+                  : lockedPdfSource === 'itd'
+                    ? 'PASSWORD-PROTECTED AIS / TIS / 26AS PDF'
+                    : 'PASSWORD-PROTECTED TRACES PDF'}
               </div>
               <h3 className="mt-0.5 font-display text-sm font-bold text-[var(--text-primary)]">
                 Unlock {lockedPdfFile.name} Locally
               </h3>
               <p className="mt-1 text-xs text-[var(--text-secondary)]">
                 {lockedPdfSource === 'broker'
-                  ? 'Enter the password set when downloading the CAMS/KFintech statement. Password stays strictly in browser RAM.'
-                  : 'TRACES Form 16 passwords are typically your first 5 letters of PAN followed by DOB (DDMMYYYY). Password stays strictly in browser RAM.'}
+                  ? 'Enter the password set when downloading the CAMS/KFintech CAS or broker PDF statement. Password stays strictly in browser RAM.'
+                  : lockedPdfSource === 'itd'
+                    ? 'AIS/TIS/Form 26AS PDF passwords are typically your lowercase/uppercase PAN followed by DOB (DDMMYYYY). Password stays strictly in browser RAM.'
+                    : 'TRACES Form 16 passwords are typically your first 5 letters of PAN followed by DOB (DDMMYYYY). Password stays strictly in browser RAM.'}
               </p>
               <form onSubmit={handleUnlockPdfSubmit} className="mt-3 flex flex-wrap items-center gap-2">
                 <input

@@ -1,6 +1,7 @@
 import { AdvanceTaxSimulationResult } from '../engine/advanceTaxEngine';
 import { computeGlobalAssetsSummary } from '../engine/stage6Engine';
 import { TaxComparisonResult, TaxInputState } from '../engine/types';
+import { buildSchedule112AExportEntries } from '../utils/schedule112A';
 
 export type ItrFormKey = 'ITR1' | 'ITR2' | 'ITR3' | 'ITR4';
 
@@ -201,6 +202,7 @@ export function buildDraftItrJson(
             TaxableEquityLTCG: sp.ltcg112ATaxable,
             TaxAt12_5Percent: sp.ltcg112ATax,
             RemainingTaxFreeHeadroom: sp.exemptions.ltcg112ARemainingTaxFreeHeadroom,
+            Schedule112ADtls: buildSchedule112AExportEntries(cg),
           },
           ScheduleVDA: {
             ConsdRecv: Math.round(cg.cryptoSaleValue),
