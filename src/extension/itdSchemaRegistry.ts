@@ -350,20 +350,26 @@ export interface LearnedFieldRule {
   domId: string;
   labelHint?: string;
   hits: number;
+  failures?: number;
   updatedAt: string;
+  lastSuccessAt?: string;
 }
 
 export interface LearnedOptionRule {
   optionLabel: string;
   hits: number;
+  failures?: number;
   updatedAt: string;
+  lastSuccessAt?: string;
 }
 
 export interface LearnedGateRule {
   workingGateId: string;
   openMode: 'DIRECT' | 'LIST_SUBPAGE';
   hits: number;
+  failures?: number;
   updatedAt: string;
+  lastSuccessAt?: string;
 }
 
 export interface LearnedSchemaStoreV5 {
@@ -410,12 +416,45 @@ function toSafeHits(raw: unknown): number {
   return Math.min(1_000_000, Math.floor(n));
 }
 
+function toSafeFailures(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(1_000_000, Math.floor(n));
+}
+
 function toSafeTimestamp(raw: unknown, fallback: string): string {
   if (typeof raw === 'string' && raw.length >= 10 && raw.length <= 40) {
     const parsed = Date.parse(raw);
     if (Number.isFinite(parsed)) return new Date(parsed).toISOString();
   }
   return fallback;
+}
+
+/**
+ * Exponential time-decayed confidence score with 60-day half-life constant
+ * and explicit failure penalty (-1.5 per failed outcome).
+ */
+export function computeEffectiveConfidence(
+  rule: { hits: number; failures?: number; updatedAt: string; lastSuccessAt?: string },
+  nowMs = Date.now(),
+): number {
+  const refRaw = rule.lastSuccessAt || rule.updatedAt || new Date(nowMs).toISOString();
+  const refTs = Date.parse(refRaw);
+  const daysSinceSuccess = Math.max(
+    0,
+    (nowMs - (Number.isFinite(refTs) ? refTs : nowMs)) / 86400000,
+  );
+  const rawScore = rule.hits * Math.exp(-daysSinceSuccess / 60) - (rule.failures || 0) * 1.5;
+  return Math.max(0, Number(rawScore.toFixed(3)));
+}
+
+export function isExtensionRuleActive(
+  rule: { hits: number; failures?: number; updatedAt: string; lastSuccessAt?: string } | undefined,
+  nowMs = Date.now(),
+): boolean {
+  if (!rule) return false;
+  if ((rule.failures || 0) >= 3) return false;
+  return computeEffectiveConfidence(rule, nowMs) >= 0.75;
 }
 
 export function sanitizeLearnedSchemaStore(raw: unknown): LearnedSchemaStoreV5 {
@@ -434,10 +473,13 @@ export function sanitizeLearnedSchemaStore(raw: unknown): LearnedSchemaStoreV5 {
       const domId = typeof rule.domId === 'string' ? rule.domId.trim() : '';
       if (!isSafeStructuralToken(domId)) continue;
       const labelHintRaw = typeof rule.labelHint === 'string' ? rule.labelHint.trim() : '';
+      const updatedAt = toSafeTimestamp(rule.updatedAt, nowIso);
       const entry: LearnedFieldRule = {
         domId,
         hits: toSafeHits(rule.hits),
-        updatedAt: toSafeTimestamp(rule.updatedAt, nowIso),
+        failures: toSafeFailures(rule.failures),
+        updatedAt,
+        lastSuccessAt: toSafeTimestamp(rule.lastSuccessAt, updatedAt),
       };
       if (labelHintRaw && isSafeStructuralToken(labelHintRaw)) {
         entry.labelHint = labelHintRaw;
@@ -455,10 +497,13 @@ export function sanitizeLearnedSchemaStore(raw: unknown): LearnedSchemaStoreV5 {
       const rule = v as Record<string, unknown>;
       const optionLabel = typeof rule.optionLabel === 'string' ? rule.optionLabel.trim() : '';
       if (!isSafeStructuralToken(optionLabel)) continue;
+      const updatedAt = toSafeTimestamp(rule.updatedAt, nowIso);
       clean.options[k.trim()] = {
         optionLabel,
         hits: toSafeHits(rule.hits),
-        updatedAt: toSafeTimestamp(rule.updatedAt, nowIso),
+        failures: toSafeFailures(rule.failures),
+        updatedAt,
+        lastSuccessAt: toSafeTimestamp(rule.lastSuccessAt, updatedAt),
       };
       count++;
     }
@@ -473,11 +518,14 @@ export function sanitizeLearnedSchemaStore(raw: unknown): LearnedSchemaStoreV5 {
       const workingGateId = typeof rule.workingGateId === 'string' ? rule.workingGateId.trim() : '';
       if (!isSafeStructuralToken(workingGateId)) continue;
       const openMode = rule.openMode === 'LIST_SUBPAGE' ? 'LIST_SUBPAGE' : 'DIRECT';
+      const updatedAt = toSafeTimestamp(rule.updatedAt, nowIso);
       clean.gates[k.trim()] = {
         workingGateId,
         openMode,
         hits: toSafeHits(rule.hits),
-        updatedAt: toSafeTimestamp(rule.updatedAt, nowIso),
+        failures: toSafeFailures(rule.failures),
+        updatedAt,
+        lastSuccessAt: toSafeTimestamp(rule.lastSuccessAt, updatedAt),
       };
       count++;
     }
@@ -499,20 +547,39 @@ export function sanitizeLearnedSchemaStore(raw: unknown): LearnedSchemaStoreV5 {
 }
 
 function shouldReplaceRule(
-  existing: { hits: number; updatedAt: string } | undefined,
-  candidate: { hits: number; updatedAt: string },
+  existing: { hits: number; failures?: number; updatedAt: string; lastSuccessAt?: string } | undefined,
+  candidate: { hits: number; failures?: number; updatedAt: string; lastSuccessAt?: string },
+  nowMs: number,
 ): boolean {
   if (!existing) return true;
-  if (candidate.hits !== existing.hits) return candidate.hits > existing.hits;
+  const candConf = computeEffectiveConfidence(candidate, nowMs);
+  const exConf = computeEffectiveConfidence(existing, nowMs);
+  if (candConf !== exConf) return candConf > exConf;
   return Date.parse(candidate.updatedAt) >= Date.parse(existing.updatedAt);
+}
+
+function pruneSchemaBucket<T extends { hits: number; failures?: number; updatedAt: string; lastSuccessAt?: string }>(
+  bucket: Record<string, T>,
+  nowMs: number,
+): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (const [k, rule] of Object.entries(bucket)) {
+    if ((rule.failures || 0) >= 4) continue;
+    if (computeEffectiveConfidence(rule, nowMs) < 0.25) continue;
+    out[k] = rule;
+  }
+  return out;
 }
 
 export function mergeLearnedSchemaStores(
   base: LearnedSchemaStoreV5,
   incoming: unknown,
+  options?: { pruneOnMerge?: boolean; nowMs?: number },
 ): LearnedSchemaStoreV5 {
   const safeBase = sanitizeLearnedSchemaStore(base);
   const safeInc = sanitizeLearnedSchemaStore(incoming);
+  const nowMs = options?.nowMs ?? Date.now();
+  const pruneOnMerge = options?.pruneOnMerge ?? false;
 
   const merged: LearnedSchemaStoreV5 = {
     version: LEARNED_SCHEMA_VERSION,
@@ -527,19 +594,25 @@ export function mergeLearnedSchemaStores(
   };
 
   for (const [k, rule] of Object.entries(safeInc.fields)) {
-    if (shouldReplaceRule(merged.fields[k], rule)) {
+    if (shouldReplaceRule(merged.fields[k], rule, nowMs)) {
       merged.fields[k] = rule;
     }
   }
   for (const [k, rule] of Object.entries(safeInc.options)) {
-    if (shouldReplaceRule(merged.options[k], rule)) {
+    if (shouldReplaceRule(merged.options[k], rule, nowMs)) {
       merged.options[k] = rule;
     }
   }
   for (const [k, rule] of Object.entries(safeInc.gates)) {
-    if (shouldReplaceRule(merged.gates[k], rule)) {
+    if (shouldReplaceRule(merged.gates[k], rule, nowMs)) {
       merged.gates[k] = rule;
     }
+  }
+
+  if (pruneOnMerge) {
+    merged.fields = pruneSchemaBucket(merged.fields, nowMs);
+    merged.options = pruneSchemaBucket(merged.options, nowMs);
+    merged.gates = pruneSchemaBucket(merged.gates, nowMs);
   }
 
   const formulaSet = new Set<string>([...safeBase.formulaDomIds, ...safeInc.formulaDomIds]);
@@ -550,24 +623,82 @@ export function mergeLearnedSchemaStores(
   const gateCount = Object.keys(merged.gates).length;
   if (fieldCount > MAX_LEARNED_RULES_PER_BUCKET) {
     const trimmed = Object.entries(merged.fields)
-      .sort((a, b) => b[1].hits - a[1].hits || Date.parse(b[1].updatedAt) - Date.parse(a[1].updatedAt))
+      .sort(
+        (a, b) =>
+          computeEffectiveConfidence(b[1], nowMs) - computeEffectiveConfidence(a[1], nowMs) ||
+          Date.parse(b[1].updatedAt) - Date.parse(a[1].updatedAt),
+      )
       .slice(0, MAX_LEARNED_RULES_PER_BUCKET);
     merged.fields = Object.fromEntries(trimmed);
   }
   if (optCount > MAX_LEARNED_RULES_PER_BUCKET) {
     const trimmed = Object.entries(merged.options)
-      .sort((a, b) => b[1].hits - a[1].hits || Date.parse(b[1].updatedAt) - Date.parse(a[1].updatedAt))
+      .sort(
+        (a, b) =>
+          computeEffectiveConfidence(b[1], nowMs) - computeEffectiveConfidence(a[1], nowMs) ||
+          Date.parse(b[1].updatedAt) - Date.parse(a[1].updatedAt),
+      )
       .slice(0, MAX_LEARNED_RULES_PER_BUCKET);
     merged.options = Object.fromEntries(trimmed);
   }
   if (gateCount > MAX_LEARNED_RULES_PER_BUCKET) {
     const trimmed = Object.entries(merged.gates)
-      .sort((a, b) => b[1].hits - a[1].hits || Date.parse(b[1].updatedAt) - Date.parse(a[1].updatedAt))
+      .sort(
+        (a, b) =>
+          computeEffectiveConfidence(b[1], nowMs) - computeEffectiveConfidence(a[1], nowMs) ||
+          Date.parse(b[1].updatedAt) - Date.parse(a[1].updatedAt),
+      )
       .slice(0, MAX_LEARNED_RULES_PER_BUCKET);
     merged.gates = Object.fromEntries(trimmed);
   }
 
   return merged;
+}
+
+/**
+ * Records a live autofill outcome on an extension schema rule so failing or stale
+ * ITD portal mappings automatically demote and retire.
+ */
+export function recordExtensionRuleOutcome(
+  category: 'fields' | 'options' | 'gates',
+  key: string,
+  succeeded: boolean,
+  storeOverride?: LearnedSchemaStoreV5,
+): LearnedSchemaStoreV5 {
+  const current = storeOverride
+    ? sanitizeLearnedSchemaStore(storeOverride)
+    : loadLearnedSchemaFromLocalStorage();
+  const bucket = current[category] as Record<
+    string,
+    LearnedFieldRule | LearnedOptionRule | LearnedGateRule
+  >;
+  const existing = bucket[key];
+  if (!existing) return current;
+
+  const now = new Date().toISOString();
+  const updated = succeeded
+    ? {
+        ...existing,
+        hits: Math.min(1_000_000, existing.hits + 1),
+        updatedAt: now,
+        lastSuccessAt: now,
+      }
+    : {
+        ...existing,
+        failures: Math.min(1_000_000, (existing.failures || 0) + 1),
+        updatedAt: now,
+      };
+
+  const nextStore: LearnedSchemaStoreV5 = {
+    ...current,
+    updatedAt: now,
+    [category]: {
+      ...current[category],
+      [key]: updated,
+    },
+  };
+  saveLearnedSchemaToLocalStorage(nextStore);
+  return nextStore;
 }
 
 export function getLearnedSchemaCounts(store: LearnedSchemaStoreV5): {
@@ -618,8 +749,9 @@ export function applyLearnedSchemaOverlay(store: LearnedSchemaStoreV5): void {
     }
   }
 
-  // 2. Learned field mappings -> augment ITD_SCHEMA_REGISTRY safely
+  // 2. Learned field mappings -> augment ITD_SCHEMA_REGISTRY safely (skip stale/demoted rules)
   for (const [memKey, rule] of Object.entries(clean.fields)) {
+    if (!isExtensionRuleActive(rule)) continue;
     const existing = ITD_SCHEMA_REGISTRY[rule.domId];
     if (existing) {
       if (rule.labelHint) {
@@ -646,8 +778,9 @@ export function applyLearnedSchemaOverlay(store: LearnedSchemaStoreV5): void {
     };
   }
 
-  // 3. Learned dropdown option labels -> augment ITD_PORTAL_OPTION_ALIASES
+  // 3. Learned dropdown option labels -> augment ITD_PORTAL_OPTION_ALIASES (skip stale/demoted rules)
   for (const [optKey, rule] of Object.entries(clean.options)) {
+    if (!isExtensionRuleActive(rule)) continue;
     const sepIdx = optKey.lastIndexOf('::');
     const rawQuery = (sepIdx >= 0 ? optKey.slice(sepIdx + 2) : optKey).trim().toLowerCase();
     if (!rawQuery || !isSafeStructuralToken(rawQuery)) continue;

@@ -1,5 +1,6 @@
 import { Tds1Row } from '../engine/types';
-import { Form16VendorTag, loadLearnedParsers } from './learnedParserRegistry';
+import { Form16VendorTag, isParserRuleActive, loadLearnedParsers } from './learnedParserRegistry';
+import { buildPdfSpatialProfile, lookupSpatialCellValue } from './pdfSpatialFingerprint';
 import { ExtractedFieldRow, ParsedImportPreview } from './types';
 
 export interface PdfTextItem {
@@ -210,7 +211,10 @@ export function extractForm16FromTextItems(
   const deductorTan = detectDeductorTan(lines);
   const assessmentYear = detectAssessmentYear(lines);
   const vendorTag = detectPayrollVendorTag(lines);
-  const learnedAnchors = loadLearnedParsers().form16Anchors;
+  const learnedParserStore = loadLearnedParsers();
+  const learnedAnchors = learnedParserStore.form16Anchors;
+  const learnedPdfSpatial = learnedParserStore.pdfSpatial;
+  const spatialProfile = buildPdfSpatialProfile(items);
   const candidateLineMap: Record<string, { anchorPhrase: string; numbers: number[] }> = {};
 
   const pick = (
@@ -221,7 +225,7 @@ export function extractForm16FromTextItems(
     defaultColumnHint?: 'first' | 'last',
   ): number => {
     const learnedRule = learnedAnchors[`${vendorTag}::${targetField}`];
-    const hint = learnedRule ? learnedRule.columnPick : defaultColumnHint;
+    const hint = learnedRule && isParserRuleActive(learnedRule) ? learnedRule.columnPick : defaultColumnHint;
     const res = findAnchorWithCandidates(lines, patterns, pickStrategy, lookaheadLines, hint);
     if (res.numbers.length > 0 && res.anchorPhrase) {
       candidateLineMap[targetField] = {
@@ -232,7 +236,7 @@ export function extractForm16FromTextItems(
     return res.amount;
   };
 
-  const salary17_1 = pick('salary.basicDa', [
+  let salary17_1 = pick('salary.basicDa', [
     /salary\s+as\s+per\s+provisions\s+contained\s+in\s+section\s*17\s*\(\s*1\s*\)/i,
     /gross\s+salary\s*.*17\s*\(\s*1\s*\)/i,
     /1\s*\.\s*\(a\)\s*salary/i,
@@ -260,7 +264,7 @@ export function extractForm16FromTextItems(
     'last',
   );
 
-  const hraSec10Raw = pick(
+  let hraSec10Raw = pick(
     'salary.hraExempt',
     [
       /house\s+rent\s+allowance\s+under\s+section\s*10\s*\(\s*13a\s*\)/i,
@@ -307,12 +311,12 @@ export function extractForm16FromTextItems(
     /entertainment\s+allowance/i,
   ]);
 
-  const professionalTax = pick('salary.professionalTax', [
+  let professionalTax = pick('salary.professionalTax', [
     /tax\s+on\s+employment\s+under\s+section\s*16\s*\(\s*iii\s*\)/i,
     /professional\s+tax/i,
   ]);
 
-  const sec80C = pick('deductions.sec123_80C', [
+  let sec80C = pick('deductions.sec123_80C', [
     /deduction\s+in\s+respect\s+of\s+life\s+insurance.*80c/i,
     /section\s*80c\b(?!cd)/i,
     /sec\s*123\s*\(\s*80c\s*\)/i,
@@ -323,12 +327,12 @@ export function extractForm16FromTextItems(
     /additional\s+contribution\s+to\s+nps/i,
   ]);
 
-  const sec80CCD2 = pick('salary.employerNps', [
+  let sec80CCD2 = pick('salary.employerNps', [
     /80ccd\s*\(\s*2\s*\)/i,
     /employer.*contribution.*nps/i,
   ]);
 
-  const sec80D = pick('deductions.healthSelfFamily', [
+  let sec80D = pick('deductions.healthSelfFamily', [
     /section\s*80d\b/i,
     /health\s+insurance\s+premia.*80d/i,
   ]);
@@ -354,7 +358,7 @@ export function extractForm16FromTextItems(
   ]);
 
   // Use 'last' instead of 'max' so dual-column TRACES Part A "Total (Rs.) <Paid> <TaxDeducted>" rows pick TDS, not gross salary.
-  const tdsSalary = pick(
+  let tdsSalary = pick(
     'taxesPaid.tdsSalary',
     [
       /total\s*\(\s*rs\.?\s*\).*tax\s+deposited/i,
@@ -367,8 +371,77 @@ export function extractForm16FromTextItems(
     'last',
   );
 
-  // Guard against multi-column overflow: never let Sec 10 exemptions exceed Gross Salary 17(1)
+  // Statutory ratio self-correction for multi-number PDF lines (e.g. [Gross | Exempt | Taxable])
   const exemptionGuardWarnings: string[] = [];
+  const pickValidSmallerCandidate = (
+    candidates: number[] | undefined,
+    currentVal: number,
+    maxAllowed: number,
+  ): number | null => {
+    if (!candidates || candidates.length < 2) return null;
+    const valid = candidates.filter((n) => n > 0 && n < currentVal && n <= maxAllowed);
+    if (valid.length === 0) return null;
+    return Math.max(...valid);
+  };
+
+  if (salary17_1 > 0 && hraSec10Raw > salary17_1 * 0.55) {
+    const correctedHra = pickValidSmallerCandidate(
+      candidateLineMap['salary.hraExempt']?.numbers,
+      hraSec10Raw,
+      salary17_1 * 0.55,
+    );
+    if (correctedHra !== null) {
+      hraSec10Raw = correctedHra;
+      exemptionGuardWarnings.push('Auto-corrected HRA column shift');
+    }
+  }
+
+  if (professionalTax > 2500) {
+    const correctedPt = pickValidSmallerCandidate(
+      candidateLineMap['salary.professionalTax']?.numbers,
+      professionalTax,
+      2500,
+    );
+    if (correctedPt !== null) {
+      professionalTax = correctedPt;
+      exemptionGuardWarnings.push('Auto-corrected Professional Tax column shift');
+    }
+  }
+
+  if (salary17_1 > 0 && tdsSalary > salary17_1 * 0.42) {
+    const correctedTds = pickValidSmallerCandidate(
+      candidateLineMap['taxesPaid.tdsSalary']?.numbers,
+      tdsSalary,
+      salary17_1 * 0.42,
+    );
+    if (correctedTds !== null) {
+      tdsSalary = correctedTds;
+      exemptionGuardWarnings.push('Auto-corrected Salary TDS column shift');
+    }
+  }
+
+  // 2D PDF spatial-grid fallback for active learned geometry rules when anchor extraction returns 0
+  let usedSpatialGeometry = false;
+  const lookupSpatialFallback = (targetField: string): number => {
+    const rule = learnedPdfSpatial[`${spatialProfile.layoutSignature}::${targetField}`];
+    if (!rule || !isParserRuleActive(rule)) return 0;
+    const val = lookupSpatialCellValue(spatialProfile, rule);
+    if (val !== null && val > 0) {
+      usedSpatialGeometry = true;
+      return val;
+    }
+    return 0;
+  };
+
+  if (salary17_1 === 0) salary17_1 = lookupSpatialFallback('salary.basicDa');
+  if (hraSec10Raw === 0) hraSec10Raw = lookupSpatialFallback('salary.hraExempt');
+  if (professionalTax === 0) professionalTax = lookupSpatialFallback('salary.professionalTax');
+  if (sec80C === 0) sec80C = lookupSpatialFallback('deductions.sec123_80C');
+  if (sec80D === 0) sec80D = lookupSpatialFallback('deductions.healthSelfFamily');
+  if (sec80CCD2 === 0) sec80CCD2 = lookupSpatialFallback('salary.employerNps');
+  if (tdsSalary === 0) tdsSalary = lookupSpatialFallback('taxesPaid.tdsSalary');
+
+  // Guard against multi-column overflow: never let Sec 10 exemptions exceed Gross Salary 17(1)
   let ltaSec10 = ltaSec10Raw;
   if (salary17_1 > 0 && ltaSec10 > salary17_1) {
     ltaSec10 = 0;
@@ -638,6 +711,9 @@ export function extractForm16FromTextItems(
   }
 
   const caNotes: string[] = [...exemptionGuardWarnings];
+  if (usedSpatialGeometry) {
+    caNotes.push('Matched field via learned PDF table geometry');
+  }
   if (employerName || deductorTan) {
     caNotes.push(
       `Form 16 Deductor: ${employerName || 'Employer'}${deductorTan ? ` (TAN: ${deductorTan})` : ''}${assessmentYear ? ` · ${assessmentYear}` : ''}.`,
@@ -694,6 +770,7 @@ export function extractForm16FromTextItems(
     recommendedJumpTab: 'salary',
     meta: { vendorTag },
     candidateLineMap: Object.keys(candidateLineMap).length > 0 ? candidateLineMap : undefined,
+    spatialProfile,
   };
 }
 

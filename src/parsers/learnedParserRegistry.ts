@@ -24,7 +24,9 @@ export interface LearnedSheetRule {
   holdingDaysCol?: string;
   assetCol?: string;
   hits: number;
+  failures?: number;
   updatedAt: string;
+  lastSuccessAt?: string;
 }
 
 export interface LearnedForm16AnchorRule {
@@ -34,14 +36,31 @@ export interface LearnedForm16AnchorRule {
   targetField: string;
   columnPick: 'first' | 'last';
   hits: number;
+  failures?: number;
   updatedAt: string;
+  lastSuccessAt?: string;
 }
 
 export interface LearnedJsonCodeRule {
   codeKey: string;
   targetField: string;
   hits: number;
+  failures?: number;
   updatedAt: string;
+  lastSuccessAt?: string;
+}
+
+export interface LearnedPdfSpatialRule {
+  key: string; // e.g. "sp1_a9f4c21e::salary.hraExempt"
+  layoutSignature: string;
+  targetField: string;
+  page: number;
+  rowBucket: number;
+  colBucket: number;
+  hits: number;
+  failures?: number;
+  updatedAt: string;
+  lastSuccessAt?: string;
 }
 
 export interface LearnedParserStoreV1 {
@@ -50,6 +69,7 @@ export interface LearnedParserStoreV1 {
   sheets: Record<string, LearnedSheetRule>;
   form16Anchors: Record<string, LearnedForm16AnchorRule>;
   jsonCodes: Record<string, LearnedJsonCodeRule>;
+  pdfSpatial: Record<string, LearnedPdfSpatialRule>;
 }
 
 export const ALLOWED_LEARNED_TARGET_FIELDS: ReadonlySet<string> = new Set<ImportTargetField>([
@@ -126,6 +146,7 @@ export function createEmptyLearnedParserStore(): LearnedParserStoreV1 {
     sheets: {},
     form16Anchors: {},
     jsonCodes: {},
+    pdfSpatial: {},
   };
 }
 
@@ -167,20 +188,61 @@ function sanitizeHits(raw: unknown): number {
   return Math.min(9999, Math.round(n));
 }
 
-function sanitizeIsoTimestamp(raw: unknown): string {
+function sanitizeFailures(raw: unknown): number {
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(9999, Math.round(n));
+}
+
+function sanitizeIsoTimestamp(raw: unknown, fallback?: string): string {
   if (typeof raw === 'string' && !Number.isNaN(Date.parse(raw))) {
     return new Date(raw).toISOString();
+  }
+  if (fallback && !Number.isNaN(Date.parse(fallback))) {
+    return new Date(fallback).toISOString();
   }
   return new Date().toISOString();
 }
 
-function capBucketSize<T extends { hits: number; updatedAt: string }>(
+/**
+ * Exponential time-decayed confidence score with 60-day half-life constant
+ * and explicit failure penalty (-1.5 per failed outcome).
+ */
+export function computeEffectiveConfidence(
+  rule: { hits: number; failures?: number; updatedAt: string; lastSuccessAt?: string },
+  nowMs = Date.now(),
+): number {
+  const refRaw = rule.lastSuccessAt || rule.updatedAt || new Date(nowMs).toISOString();
+  const refTs = Date.parse(refRaw);
+  const daysSinceSuccess = Math.max(
+    0,
+    (nowMs - (Number.isFinite(refTs) ? refTs : nowMs)) / 86400000,
+  );
+  const rawScore = rule.hits * Math.exp(-daysSinceSuccess / 60) - (rule.failures || 0) * 1.5;
+  return Math.max(0, Number(rawScore.toFixed(3)));
+}
+
+/**
+ * Returns false if a learned parser rule has decayed below threshold or accrued >= 3 failures.
+ */
+export function isParserRuleActive(
+  rule: { hits: number; failures?: number; updatedAt: string; lastSuccessAt?: string } | undefined,
+  nowMs = Date.now(),
+): boolean {
+  if (!rule) return false;
+  if ((rule.failures || 0) >= 3) return false;
+  return computeEffectiveConfidence(rule, nowMs) >= 0.75;
+}
+
+function capBucketSize<T extends { hits: number; failures?: number; updatedAt: string; lastSuccessAt?: string }>(
   bucket: Record<string, T>,
 ): Record<string, T> {
   const entries = Object.entries(bucket);
   if (entries.length <= MAX_RULES_PER_BUCKET) return bucket;
+  const nowMs = Date.now();
   entries.sort((a, b) => {
-    if (b[1].hits !== a[1].hits) return b[1].hits - a[1].hits;
+    const confDiff = computeEffectiveConfidence(b[1], nowMs) - computeEffectiveConfidence(a[1], nowMs);
+    if (confDiff !== 0) return confDiff;
     return b[1].updatedAt.localeCompare(a[1].updatedAt);
   });
   return Object.fromEntries(entries.slice(0, MAX_RULES_PER_BUCKET));
@@ -218,10 +280,13 @@ function sanitizeSheetRule(raw: unknown): LearnedSheetRule | null {
   const signature = sanitizeKey(obj.signature);
   if (!signature) return null;
 
+  const updatedAt = sanitizeIsoTimestamp(obj.updatedAt);
   const rule: LearnedSheetRule = {
     signature,
     hits: sanitizeHits(obj.hits),
-    updatedAt: sanitizeIsoTimestamp(obj.updatedAt),
+    failures: sanitizeFailures(obj.failures),
+    updatedAt,
+    lastSuccessAt: sanitizeIsoTimestamp(obj.lastSuccessAt, updatedAt),
   };
 
   const fields: Array<
@@ -263,6 +328,7 @@ function sanitizeForm16AnchorRule(raw: unknown): LearnedForm16AnchorRule | null 
   const columnPick = obj.columnPick === 'first' || obj.columnPick === 'last' ? obj.columnPick : null;
   if (!columnPick) return null;
 
+  const updatedAt = sanitizeIsoTimestamp(obj.updatedAt);
   const key = `${vendorTag}::${targetField}`;
   return {
     key,
@@ -271,7 +337,9 @@ function sanitizeForm16AnchorRule(raw: unknown): LearnedForm16AnchorRule | null 
     targetField,
     columnPick,
     hits: sanitizeHits(obj.hits),
-    updatedAt: sanitizeIsoTimestamp(obj.updatedAt),
+    failures: sanitizeFailures(obj.failures),
+    updatedAt,
+    lastSuccessAt: sanitizeIsoTimestamp(obj.lastSuccessAt, updatedAt),
   };
 }
 
@@ -283,11 +351,47 @@ function sanitizeJsonCodeRule(raw: unknown): LearnedJsonCodeRule | null {
   const targetField = sanitizeStructuralToken(obj.targetField, 64);
   if (!targetField || !ALLOWED_LEARNED_TARGET_FIELDS.has(targetField)) return null;
 
+  const updatedAt = sanitizeIsoTimestamp(obj.updatedAt);
   return {
     codeKey,
     targetField,
     hits: sanitizeHits(obj.hits),
-    updatedAt: sanitizeIsoTimestamp(obj.updatedAt),
+    failures: sanitizeFailures(obj.failures),
+    updatedAt,
+    lastSuccessAt: sanitizeIsoTimestamp(obj.lastSuccessAt, updatedAt),
+  };
+}
+
+const SPATIAL_SIG_RE = /^sp1_[0-9a-f]{8}$/;
+
+function sanitizePdfSpatialRule(raw: unknown): LearnedPdfSpatialRule | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const layoutSignature = typeof obj.layoutSignature === 'string' ? obj.layoutSignature.trim() : '';
+  if (!SPATIAL_SIG_RE.test(layoutSignature)) return null;
+  const targetField = sanitizeStructuralToken(obj.targetField, 64);
+  if (!targetField || !ALLOWED_LEARNED_TARGET_FIELDS.has(targetField)) return null;
+
+  const page = Number(obj.page);
+  const rowBucket = Number(obj.rowBucket);
+  const colBucket = Number(obj.colBucket);
+  if (!Number.isInteger(page) || page < 1 || page > 6) return null;
+  if (!Number.isInteger(rowBucket) || rowBucket < 0 || rowBucket > 39) return null;
+  if (!Number.isInteger(colBucket) || colBucket < 0 || colBucket > 23) return null;
+
+  const updatedAt = sanitizeIsoTimestamp(obj.updatedAt);
+  const key = `${layoutSignature}::${targetField}`;
+  return {
+    key,
+    layoutSignature,
+    targetField,
+    page,
+    rowBucket,
+    colBucket,
+    hits: sanitizeHits(obj.hits),
+    failures: sanitizeFailures(obj.failures),
+    updatedAt,
+    lastSuccessAt: sanitizeIsoTimestamp(obj.lastSuccessAt, updatedAt),
   };
 }
 
@@ -332,6 +436,17 @@ export function sanitizeLearnedParserStore(raw: unknown): LearnedParserStoreV1 {
     }
   }
 
+  const pdfSpatial: Record<string, LearnedPdfSpatialRule> = {};
+  if (obj.pdfSpatial && typeof obj.pdfSpatial === 'object' && !Array.isArray(obj.pdfSpatial)) {
+    for (const [k, v] of Object.entries(obj.pdfSpatial as Record<string, unknown>)) {
+      if (FORBIDDEN_KEYS.has(k.trim().toLowerCase())) continue;
+      const rule = sanitizePdfSpatialRule(v);
+      if (rule) {
+        pdfSpatial[rule.key] = rule;
+      }
+    }
+  }
+
   return {
     version: '1.0.0',
     updatedAt: typeof obj.updatedAt === 'string' && !Number.isNaN(Date.parse(obj.updatedAt))
@@ -340,6 +455,7 @@ export function sanitizeLearnedParserStore(raw: unknown): LearnedParserStoreV1 {
     sheets: capBucketSize(sheets),
     form16Anchors: capBucketSize(form16Anchors),
     jsonCodes: capBucketSize(jsonCodes),
+    pdfSpatial: capBucketSize(pdfSpatial),
   };
 }
 
@@ -355,80 +471,167 @@ function sheetMappingEquals(a: LearnedSheetRule, b: LearnedSheetRule): boolean {
   );
 }
 
+function pruneStaleBucket<T extends { hits: number; failures?: number; updatedAt: string; lastSuccessAt?: string }>(
+  bucket: Record<string, T>,
+  nowMs: number,
+): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (const [k, rule] of Object.entries(bucket)) {
+    if ((rule.failures || 0) >= 4) continue;
+    if (computeEffectiveConfidence(rule, nowMs) < 0.25) continue;
+    out[k] = rule;
+  }
+  return out;
+}
+
+function mergeSameRuleStats<T extends { hits: number; failures?: number; updatedAt: string; lastSuccessAt?: string }>(
+  existing: T,
+  inc: T,
+  mode: 'server' | 'client',
+): T {
+  const existingFail = existing.failures || 0;
+  const incFail = inc.failures || 0;
+  const isFailureReport = incFail > existingFail;
+  const nextFailures =
+    mode === 'server'
+      ? Math.min(9999, Math.max(existingFail, incFail))
+      : Math.max(existingFail, incFail);
+  const nextHits =
+    mode === 'server'
+      ? isFailureReport
+        ? existing.hits
+        : Math.min(9999, existing.hits + 1)
+      : Math.max(existing.hits, inc.hits);
+  const exLast = existing.lastSuccessAt || existing.updatedAt;
+  const incLast = inc.lastSuccessAt || inc.updatedAt;
+  return {
+    ...existing,
+    hits: nextHits,
+    failures: nextFailures,
+    updatedAt: inc.updatedAt > existing.updatedAt ? inc.updatedAt : existing.updatedAt,
+    lastSuccessAt: isFailureReport
+      ? exLast
+      : incLast > exLast
+        ? incLast
+        : exLast,
+  };
+}
+
 /**
- * Consensus merger used both on the server (to accumulate independent user confirmations)
- * and on the client (adopting only remote rules meeting minRemoteHits >= 2).
+ * Consensus merger used both on the server (to accumulate independent user confirmations
+ * and prune stale/failing rules) and on the client (adopting only remote rules with
+ * time-decayed effective confidence >= 1.5).
  */
 export function mergeLearnedParserStores(
   baseRaw: LearnedParserStoreV1,
   incomingRaw: unknown,
-  options?: { mode?: 'server' | 'client'; minRemoteHits?: number },
+  options?: {
+    mode?: 'server' | 'client';
+    minRemoteHits?: number;
+    minConfidence?: number;
+    pruneOnMerge?: boolean;
+    nowMs?: number;
+  },
 ): LearnedParserStoreV1 {
   const mode = options?.mode ?? 'client';
-  const minRemoteHits = options?.minRemoteHits ?? (mode === 'client' ? 2 : 1);
+  const nowMs = options?.nowMs ?? Date.now();
+  const minRemoteHits = options?.minRemoteHits ?? (mode === 'client' ? 1 : 1);
+  const minConfidence = options?.minConfidence ?? (mode === 'client' ? 1.5 : 0);
+  const pruneOnMerge = options?.pruneOnMerge ?? mode === 'server';
 
   const base = sanitizeLearnedParserStore(baseRaw);
   const incoming = sanitizeLearnedParserStore(incomingRaw);
-  const now = new Date().toISOString();
+  const now = new Date(nowMs).toISOString();
 
-  const sheets: Record<string, LearnedSheetRule> = { ...base.sheets };
+  const shouldAcceptIncoming = (inc: { hits: number; failures?: number; updatedAt: string; lastSuccessAt?: string }): boolean => {
+    if (inc.hits < minRemoteHits) return false;
+    if (mode === 'client' && (inc.failures || 0) >= 3) return false;
+    if (minConfidence > 0 && computeEffectiveConfidence(inc, nowMs) < minConfidence) return false;
+    return true;
+  };
+
+  let sheets: Record<string, LearnedSheetRule> = { ...base.sheets };
   for (const [sig, inc] of Object.entries(incoming.sheets)) {
-    if (inc.hits < minRemoteHits) continue;
     const existing = sheets[sig];
+    if (!shouldAcceptIncoming(inc)) {
+      if (mode === 'server' && existing && sheetMappingEquals(existing, inc) && (inc.failures || 0) > (existing.failures || 0)) {
+        sheets[sig] = mergeSameRuleStats(existing, inc, mode);
+      }
+      continue;
+    }
     if (!existing) {
       sheets[sig] = { ...inc };
     } else if (sheetMappingEquals(existing, inc)) {
-      sheets[sig] = {
-        ...existing,
-        hits:
-          mode === 'server'
-            ? Math.min(9999, existing.hits + 1)
-            : Math.max(existing.hits, inc.hits),
-        updatedAt: inc.updatedAt > existing.updatedAt ? inc.updatedAt : existing.updatedAt,
-      };
-    } else if (inc.hits > existing.hits) {
+      sheets[sig] = mergeSameRuleStats(existing, inc, mode);
+    } else if (computeEffectiveConfidence(inc, nowMs) > computeEffectiveConfidence(existing, nowMs)) {
       sheets[sig] = { ...inc };
     }
   }
 
-  const form16Anchors: Record<string, LearnedForm16AnchorRule> = { ...base.form16Anchors };
+  let form16Anchors: Record<string, LearnedForm16AnchorRule> = { ...base.form16Anchors };
   for (const [key, inc] of Object.entries(incoming.form16Anchors)) {
-    if (inc.hits < minRemoteHits) continue;
     const existing = form16Anchors[key];
+    if (!shouldAcceptIncoming(inc)) {
+      if (mode === 'server' && existing && existing.columnPick === inc.columnPick && (inc.failures || 0) > (existing.failures || 0)) {
+        form16Anchors[key] = mergeSameRuleStats(existing, inc, mode);
+      }
+      continue;
+    }
     if (!existing) {
       form16Anchors[key] = { ...inc };
     } else if (existing.columnPick === inc.columnPick) {
-      form16Anchors[key] = {
-        ...existing,
-        hits:
-          mode === 'server'
-            ? Math.min(9999, existing.hits + 1)
-            : Math.max(existing.hits, inc.hits),
-        updatedAt: inc.updatedAt > existing.updatedAt ? inc.updatedAt : existing.updatedAt,
-      };
-    } else if (inc.hits > existing.hits) {
+      form16Anchors[key] = mergeSameRuleStats(existing, inc, mode);
+    } else if (computeEffectiveConfidence(inc, nowMs) > computeEffectiveConfidence(existing, nowMs)) {
       form16Anchors[key] = { ...inc };
     }
   }
 
-  const jsonCodes: Record<string, LearnedJsonCodeRule> = { ...base.jsonCodes };
+  let jsonCodes: Record<string, LearnedJsonCodeRule> = { ...base.jsonCodes };
   for (const [codeKey, inc] of Object.entries(incoming.jsonCodes)) {
-    if (inc.hits < minRemoteHits) continue;
     const existing = jsonCodes[codeKey];
+    if (!shouldAcceptIncoming(inc)) {
+      if (mode === 'server' && existing && existing.targetField === inc.targetField && (inc.failures || 0) > (existing.failures || 0)) {
+        jsonCodes[codeKey] = mergeSameRuleStats(existing, inc, mode);
+      }
+      continue;
+    }
     if (!existing) {
       jsonCodes[codeKey] = { ...inc };
     } else if (existing.targetField === inc.targetField) {
-      jsonCodes[codeKey] = {
-        ...existing,
-        hits:
-          mode === 'server'
-            ? Math.min(9999, existing.hits + 1)
-            : Math.max(existing.hits, inc.hits),
-        updatedAt: inc.updatedAt > existing.updatedAt ? inc.updatedAt : existing.updatedAt,
-      };
-    } else if (inc.hits > existing.hits) {
+      jsonCodes[codeKey] = mergeSameRuleStats(existing, inc, mode);
+    } else if (computeEffectiveConfidence(inc, nowMs) > computeEffectiveConfidence(existing, nowMs)) {
       jsonCodes[codeKey] = { ...inc };
     }
+  }
+
+  let pdfSpatial: Record<string, LearnedPdfSpatialRule> = { ...base.pdfSpatial };
+  for (const [key, inc] of Object.entries(incoming.pdfSpatial)) {
+    const existing = pdfSpatial[key];
+    const sameCell =
+      existing &&
+      existing.page === inc.page &&
+      existing.rowBucket === inc.rowBucket &&
+      existing.colBucket === inc.colBucket;
+    if (!shouldAcceptIncoming(inc)) {
+      if (mode === 'server' && sameCell && (inc.failures || 0) > (existing.failures || 0)) {
+        pdfSpatial[key] = mergeSameRuleStats(existing, inc, mode);
+      }
+      continue;
+    }
+    if (!existing) {
+      pdfSpatial[key] = { ...inc };
+    } else if (sameCell) {
+      pdfSpatial[key] = mergeSameRuleStats(existing, inc, mode);
+    } else if (computeEffectiveConfidence(inc, nowMs) > computeEffectiveConfidence(existing, nowMs)) {
+      pdfSpatial[key] = { ...inc };
+    }
+  }
+
+  if (pruneOnMerge) {
+    sheets = pruneStaleBucket(sheets, nowMs);
+    form16Anchors = pruneStaleBucket(form16Anchors, nowMs);
+    jsonCodes = pruneStaleBucket(jsonCodes, nowMs);
+    pdfSpatial = pruneStaleBucket(pdfSpatial, nowMs);
   }
 
   return {
@@ -437,6 +640,7 @@ export function mergeLearnedParserStores(
     sheets: capBucketSize(sheets),
     form16Anchors: capBucketSize(form16Anchors),
     jsonCodes: capBucketSize(jsonCodes),
+    pdfSpatial: capBucketSize(pdfSpatial),
   };
 }
 
@@ -445,7 +649,8 @@ export function getLearnedParserCount(store?: LearnedParserStoreV1): number {
   return (
     Object.keys(s.sheets).length +
     Object.keys(s.form16Anchors).length +
-    Object.keys(s.jsonCodes).length
+    Object.keys(s.jsonCodes).length +
+    Object.keys(s.pdfSpatial).length
   );
 }
 
@@ -516,14 +721,22 @@ export function recordLearnedSheetMapping(params: {
   const candidate = sanitizeSheetRule({
     ...params,
     hits: 1,
+    failures: 0,
     updatedAt: now,
+    lastSuccessAt: now,
   });
   const current = loadLearnedParsers();
   if (!candidate) return current;
 
   const existing = current.sheets[candidate.signature];
   const nextRule: LearnedSheetRule = existing && sheetMappingEquals(existing, candidate)
-    ? { ...existing, hits: Math.min(9999, existing.hits + 1), updatedAt: now }
+    ? {
+        ...existing,
+        hits: Math.min(9999, existing.hits + 1),
+        failures: existing.failures || 0,
+        updatedAt: now,
+        lastSuccessAt: now,
+      }
     : candidate;
 
   const nextStore: LearnedParserStoreV1 = {
@@ -535,7 +748,13 @@ export function recordLearnedSheetMapping(params: {
 
   const pending = loadPendingDelta();
   pending.updatedAt = now;
-  pending.sheets[candidate.signature] = { ...candidate, hits: 1, updatedAt: now };
+  pending.sheets[candidate.signature] = {
+    ...candidate,
+    hits: 1,
+    failures: 0,
+    updatedAt: now,
+    lastSuccessAt: now,
+  };
   savePendingDelta(pending);
   return nextStore;
 }
@@ -551,7 +770,9 @@ export function recordLearnedForm16Anchor(params: {
     ...params,
     key: `${params.vendorTag}::${params.targetField}`,
     hits: 1,
+    failures: 0,
     updatedAt: now,
+    lastSuccessAt: now,
   });
   const current = loadLearnedParsers();
   if (!candidate) return current;
@@ -559,7 +780,13 @@ export function recordLearnedForm16Anchor(params: {
   const existing = current.form16Anchors[candidate.key];
   const nextRule: LearnedForm16AnchorRule =
     existing && existing.columnPick === candidate.columnPick
-      ? { ...existing, hits: Math.min(9999, existing.hits + 1), updatedAt: now }
+      ? {
+          ...existing,
+          hits: Math.min(9999, existing.hits + 1),
+          failures: existing.failures || 0,
+          updatedAt: now,
+          lastSuccessAt: now,
+        }
       : candidate;
 
   const nextStore: LearnedParserStoreV1 = {
@@ -571,7 +798,13 @@ export function recordLearnedForm16Anchor(params: {
 
   const pending = loadPendingDelta();
   pending.updatedAt = now;
-  pending.form16Anchors[candidate.key] = { ...candidate, hits: 1, updatedAt: now };
+  pending.form16Anchors[candidate.key] = {
+    ...candidate,
+    hits: 1,
+    failures: 0,
+    updatedAt: now,
+    lastSuccessAt: now,
+  };
   savePendingDelta(pending);
   return nextStore;
 }
@@ -585,7 +818,9 @@ export function recordLearnedJsonCode(
     codeKey,
     targetField,
     hits: 1,
+    failures: 0,
     updatedAt: now,
+    lastSuccessAt: now,
   });
   const current = loadLearnedParsers();
   if (!candidate) return current;
@@ -593,7 +828,13 @@ export function recordLearnedJsonCode(
   const existing = current.jsonCodes[candidate.codeKey];
   const nextRule: LearnedJsonCodeRule =
     existing && existing.targetField === candidate.targetField
-      ? { ...existing, hits: Math.min(9999, existing.hits + 1), updatedAt: now }
+      ? {
+          ...existing,
+          hits: Math.min(9999, existing.hits + 1),
+          failures: existing.failures || 0,
+          updatedAt: now,
+          lastSuccessAt: now,
+        }
       : candidate;
 
   const nextStore: LearnedParserStoreV1 = {
@@ -605,14 +846,129 @@ export function recordLearnedJsonCode(
 
   const pending = loadPendingDelta();
   pending.updatedAt = now;
-  pending.jsonCodes[candidate.codeKey] = { ...candidate, hits: 1, updatedAt: now };
+  pending.jsonCodes[candidate.codeKey] = {
+    ...candidate,
+    hits: 1,
+    failures: 0,
+    updatedAt: now,
+    lastSuccessAt: now,
+  };
+  savePendingDelta(pending);
+  return nextStore;
+}
+
+/**
+ * Records a quantized 2D PDF spatial-grid cell rule (zero PII — only coordinates & target path).
+ */
+export function recordLearnedPdfSpatialRule(
+  layoutSignature: string,
+  targetField: string,
+  cell: { page: number; rowBucket: number; colBucket: number },
+): LearnedParserStoreV1 {
+  const now = new Date().toISOString();
+  const candidate = sanitizePdfSpatialRule({
+    key: `${layoutSignature}::${targetField}`,
+    layoutSignature,
+    targetField,
+    page: cell.page,
+    rowBucket: cell.rowBucket,
+    colBucket: cell.colBucket,
+    hits: 1,
+    failures: 0,
+    updatedAt: now,
+    lastSuccessAt: now,
+  });
+  const current = loadLearnedParsers();
+  if (!candidate) return current;
+
+  const existing = current.pdfSpatial[candidate.key];
+  const sameCell =
+    existing &&
+    existing.page === candidate.page &&
+    existing.rowBucket === candidate.rowBucket &&
+    existing.colBucket === candidate.colBucket;
+  const nextRule: LearnedPdfSpatialRule = sameCell
+    ? {
+        ...existing,
+        hits: Math.min(9999, existing.hits + 1),
+        failures: existing.failures || 0,
+        updatedAt: now,
+        lastSuccessAt: now,
+      }
+    : candidate;
+
+  const nextStore: LearnedParserStoreV1 = {
+    ...current,
+    updatedAt: now,
+    pdfSpatial: capBucketSize({ ...current.pdfSpatial, [candidate.key]: nextRule }),
+  };
+  saveLearnedParsers(nextStore);
+
+  const pending = loadPendingDelta();
+  pending.updatedAt = now;
+  pending.pdfSpatial[candidate.key] = {
+    ...candidate,
+    hits: 1,
+    failures: 0,
+    updatedAt: now,
+    lastSuccessAt: now,
+  };
+  savePendingDelta(pending);
+  return nextStore;
+}
+
+/**
+ * Records a user verification outcome on an existing learned rule:
+ * - succeeded=true refreshes lastSuccessAt and increments hits
+ * - succeeded=false increments failures and triggers auto-demotion once thresholds are breached
+ */
+export function recordParserRuleOutcome(
+  category: 'sheets' | 'form16Anchors' | 'jsonCodes' | 'pdfSpatial',
+  key: string,
+  succeeded: boolean,
+): LearnedParserStoreV1 {
+  const current = loadLearnedParsers();
+  const bucket = current[category] as Record<
+    string,
+    LearnedSheetRule | LearnedForm16AnchorRule | LearnedJsonCodeRule | LearnedPdfSpatialRule
+  >;
+  const existing = bucket[key];
+  if (!existing) return current;
+
+  const now = new Date().toISOString();
+  const updated = succeeded
+    ? {
+        ...existing,
+        hits: Math.min(9999, existing.hits + 1),
+        updatedAt: now,
+        lastSuccessAt: now,
+      }
+    : {
+        ...existing,
+        failures: Math.min(9999, (existing.failures || 0) + 1),
+        updatedAt: now,
+      };
+
+  const nextStore: LearnedParserStoreV1 = {
+    ...current,
+    updatedAt: now,
+    [category]: {
+      ...current[category],
+      [key]: updated,
+    },
+  };
+  saveLearnedParsers(nextStore);
+
+  const pending = loadPendingDelta();
+  pending.updatedAt = now;
+  (pending[category] as Record<string, typeof updated>)[key] = { ...updated };
   savePendingDelta(pending);
   return nextStore;
 }
 
 /**
  * Syncs newly learned structural rules with `/api/schema-sync` and merges back
- * only remote consensus rules with `hits >= 2`.
+ * only remote consensus rules with effective time-decayed confidence >= 1.5.
  */
 export async function syncLearnedParsersWithCloud(): Promise<LearnedParserStoreV1> {
   const local = loadLearnedParsers();
@@ -643,7 +999,7 @@ export async function syncLearnedParsersWithCloud(): Promise<LearnedParserStoreV
 
     const merged = mergeLearnedParserStores(local, data.parsers, {
       mode: 'client',
-      minRemoteHits: 2,
+      minConfidence: 1.5,
     });
     saveLearnedParsers(merged);
     return merged;

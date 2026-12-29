@@ -7,7 +7,7 @@ import {
   Tds1Row,
   Tds2Row,
 } from '../engine/types';
-import { loadLearnedParsers } from './learnedParserRegistry';
+import { isParserRuleActive, loadLearnedParsers } from './learnedParserRegistry';
 import { ExtractedFieldRow, ImportTargetField, ParsedImportPreview } from './types';
 
 function toNum(v: unknown): number {
@@ -334,7 +334,8 @@ export function parseItdItrJsonText(
     } else if (sec.includes('194J') || sec.includes('194JB') || sec.includes('PROF')) {
       profReceipts194J += grossAmt;
     } else if (!sec.includes('194S') && !sec.includes('194I') && !sec.includes('194-I') && sec) {
-      const learned = learnedJsonCodes[sec];
+      const learnedCandidate = learnedJsonCodes[sec];
+      const learned = learnedCandidate && isParserRuleActive(learnedCandidate) ? learnedCandidate : undefined;
       if (learned) {
         const val = learned.targetField.startsWith('taxesPaid.')
           ? tdsAmt

@@ -12,6 +12,7 @@ import {
   Tds1Row,
   Tds2Row,
 } from '../engine/types';
+import type { PdfSpatialProfile } from './pdfSpatialFingerprint';
 
 export type ImportSourceType =
   | 'form16'
@@ -132,6 +133,8 @@ export interface ParsedImportPreview {
   };
   /** PDF anchor lines with all candidate numeric tokens found per targetField (Form 16 reverse-matching) */
   candidateLineMap?: Record<string, { anchorPhrase: string; numbers: number[] }>;
+  /** Zero-PII 2D spatial layout fingerprint and numeric cell candidates for PDF self-learning */
+  spatialProfile?: PdfSpatialProfile;
 }
 
 function appendUniqueNote(existing: string | undefined, note: string): string {
@@ -912,4 +915,74 @@ export function applyImportPreviewToTaxState(
   }
 
   return next;
+}
+
+/**
+ * Deterministic cross-field sanity auditor executed before rendering the Import
+ * Verification Preview table. Flags unusual ratios in plain English without mutating data.
+ */
+export function auditImportPreviewAnomalies(preview: ParsedImportPreview): string[] {
+  const warnings: string[] = [];
+  const totals = new Map<string, number>();
+
+  for (const row of preview.rows) {
+    if (row.informationalOnly) continue;
+    const amt = Number(row.amount) || 0;
+    if (amt <= 0) continue;
+    totals.set(row.targetField, (totals.get(row.targetField) ?? 0) + amt);
+  }
+
+  const get = (...fields: ImportTargetField[]): number =>
+    fields.reduce((acc, f) => acc + (totals.get(f) ?? 0), 0);
+
+  const grossSalary = get('salary.basicDa', 'salary.perquisites', 'salary.profitsInLieu');
+  const tdsSalary = get('taxesPaid.tdsSalary');
+  const hraExempt = get('salary.hraExempt');
+  const ltcg112A = get('capitalGains.ltcg112A');
+  const totalSale112A = preview.schedule112APatch?.totalSaleValue ?? 0;
+  const totalCost112A = preview.schedule112APatch?.totalCostValue ?? 0;
+  const grossReceipts44ADA = get('business.grossReceipts44ADA');
+  const businessProfit = get('business.fnoNetPnl', 'business.intradayNetPnl');
+  const tdsOther = get('taxesPaid.tdsOther');
+  const otherPlusBiz = get(
+    'otherSources.savingsInterest',
+    'otherSources.fdRdBondInterest',
+    'otherSources.dividends',
+    'otherSources.itRefundInterest',
+    'business.grossReceipts44ADA',
+    'business.fnoNetPnl',
+    'business.intradayNetPnl',
+  );
+
+  if (grossSalary > 0 && tdsSalary > grossSalary * 0.4) {
+    warnings.push(
+      'TDS on Salary exceeds 40% of Gross Salary — check if Gross Salary and TDS were swapped or shifted by a decimal.',
+    );
+  }
+
+  if (grossSalary > 0 && hraExempt > grossSalary * 0.5) {
+    warnings.push(
+      'HRA Exempt exceeds 50% of Gross Salary — please verify your metro/basic salary split.',
+    );
+  }
+
+  if (ltcg112A > 0 && totalSale112A > 0 && totalCost112A > 0 && totalSale112A < totalCost112A) {
+    warnings.push(
+      'Positive LTCG 112A gain reported while Total Sale Value is less than Total Buy Cost — please verify buy and sell totals.',
+    );
+  }
+
+  if (grossReceipts44ADA > 0 && businessProfit > grossReceipts44ADA) {
+    warnings.push(
+      'Business profit exceeds 100% of Gross Receipts (44ADA) — check turnover vs profit columns.',
+    );
+  }
+
+  if (otherPlusBiz > 0 && tdsOther > otherPlusBiz * 0.35) {
+    warnings.push(
+      'TDS Other exceeds 35% of Other Sources + Business income — informational check (could be property sale 194-IA or crypto 194S TDS).',
+    );
+  }
+
+  return warnings;
 }

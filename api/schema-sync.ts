@@ -292,7 +292,9 @@ export default async function handler(
 
     if (hasSchemaPayload || !hasParserPayload) {
       const incomingRaw = bodyObj.delta ?? bodyObj.store ?? bodyObj;
-      const merged = mergeLearnedSchemaStores(currentStore, incomingRaw);
+      const merged = mergeLearnedSchemaStores(currentStore, incomingRaw, {
+        pruneOnMerge: true,
+      });
       merged.updatedAt = new Date().toISOString();
       const writeRes = await writeGlobalStore(merged);
       currentStore = merged;
@@ -304,6 +306,7 @@ export default async function handler(
       const mergedParsers = mergeLearnedParserStores(currentParsers, incomingParsers, {
         mode: 'server',
         minRemoteHits: 1,
+        pruneOnMerge: true,
       });
       mergedParsers.updatedAt = new Date().toISOString();
       const writeRes = await writeGlobalParsers(mergedParsers);

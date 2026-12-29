@@ -1,6 +1,6 @@
 import { ChallanRow } from '../engine/types';
 import { PdfTextItem, reconstructLinesFromPdfItems } from './form16Parser';
-import { loadLearnedParsers } from './learnedParserRegistry';
+import { isParserRuleActive, LearnedJsonCodeRule, loadLearnedParsers } from './learnedParserRegistry';
 import { ExtractedFieldRow, ImportTargetField, ParsedImportPreview } from './types';
 
 export type AisPdfParseOutcome =
@@ -31,7 +31,7 @@ interface AisAccumulator {
   matchedCodes: Set<string>;
   learnedBuckets: Map<string, { codeKey: string; targetField: ImportTargetField; amount: number }>;
   unmappedEntries: Map<string, UnmappedAisEntry>;
-  learnedJsonCodes: Record<string, { codeKey: string; targetField: string }>;
+  learnedJsonCodes: Record<string, LearnedJsonCodeRule>;
 }
 
 function toNum(v: unknown): number {
@@ -113,10 +113,11 @@ function classifyAndAccumulateEntry(entry: Record<string, unknown>, acc: AisAccu
       : codeRaw || catRaw || subCatRaw;
 
   // Check learned JSON code rules before built-in fallback heuristics
-  const learnedRule =
+  const candidateLearned =
     (codeKey && acc.learnedJsonCodes[codeKey]) ||
     (codeRaw && acc.learnedJsonCodes[codeRaw]) ||
     undefined;
+  const learnedRule = candidateLearned && isParserRuleActive(candidateLearned) ? candidateLearned : undefined;
   if (learnedRule) {
     const val = tdsAmount > 0 && learnedRule.targetField.startsWith('taxesPaid.')
       ? tdsAmount

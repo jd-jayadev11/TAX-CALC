@@ -21,6 +21,7 @@ import { ImportedFileRecord } from '../../state/vault';
 import { formatINR } from '../../utils/formatters';
 import {
   applySmartCrossSourceDeduplication,
+  auditImportPreviewAnomalies,
   ImportMergeMode,
   ImportTargetField,
   ParsedImportPreview,
@@ -28,11 +29,15 @@ import {
 import {
   computeHeaderSignature,
   getLearnedParserCount,
+  loadLearnedParsers,
   recordLearnedForm16Anchor,
   recordLearnedJsonCode,
+  recordLearnedPdfSpatialRule,
   recordLearnedSheetMapping,
+  recordParserRuleOutcome,
   syncLearnedParsersWithCloud,
 } from '../../parsers/learnedParserRegistry';
+import { findMatchingSpatialCell } from '../../parsers/pdfSpatialFingerprint';
 import {
   createSampleForm16Preview,
   parseForm16PdfFile,
@@ -107,6 +112,7 @@ export function ImportHubModule({
   const [parserRuleCount, setParserRuleCount] = useState<number>(() => getLearnedParserCount());
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState<string>('');
+  const [editedRowIds, setEditedRowIds] = useState<Set<string>>(new Set());
   const [chosenUnmappedTargets, setChosenUnmappedTargets] = useState<Record<string, ImportTargetField>>({});
 
   useEffect(() => {
@@ -166,6 +172,7 @@ export function ImportHubModule({
     setPdfPassword('');
     setIncorrectPassword(false);
     setUnrecognizedSheet(null);
+    setEditedRowIds(new Set());
   };
 
   const makeDropHandlers = (card: 'form16' | 'broker' | 'itd') => ({
@@ -532,51 +539,165 @@ export function ImportHubModule({
     const targetRow = preview.rows.find((r) => r.id === rowId);
     if (!targetRow) return;
 
+    const amountChanged = parsedNum !== targetRow.amount;
+    if (amountChanged) {
+      setEditedRowIds((prev) => {
+        const next = new Set(prev);
+        next.add(rowId);
+        return next;
+      });
+    }
+
     setPreview({
       ...preview,
       rows: preview.rows.map((r) => (r.id === rowId ? { ...r, amount: parsedNum } : r)),
     });
 
-    if (preview.source === 'form16' && preview.candidateLineMap) {
-      const candidate = preview.candidateLineMap[targetRow.targetField];
-      if (candidate && candidate.numbers.length > 0) {
-        const firstVal = candidate.numbers[0];
-        const lastVal = candidate.numbers[candidate.numbers.length - 1];
-        let columnPick: 'first' | 'last' | null = null;
-        if (parsedNum === firstVal) {
-          columnPick = 'first';
-        } else if (candidate.numbers.length > 1 && parsedNum === lastVal) {
-          columnPick = 'last';
-        }
-        if (columnPick) {
-          const store = recordLearnedForm16Anchor({
-            vendorTag: preview.meta?.vendorTag || 'GENERIC',
-            anchorPhrase: candidate.anchorPhrase,
-            targetField: targetRow.targetField,
-            columnPick,
-          });
-          setParserRuleCount(getLearnedParserCount(store));
-          void syncLearnedParsersWithCloud().then((synced) => {
-            setParserRuleCount(getLearnedParserCount(synced));
-          });
+    let shouldSyncAfterEdit = false;
+
+    if (preview.source === 'form16') {
+      const vendorTag = preview.meta?.vendorTag || 'GENERIC';
+      const anchorKey = `${vendorTag}::${targetRow.targetField}`;
+      const existingAnchor = loadLearnedParsers().form16Anchors[anchorKey];
+      if (amountChanged && existingAnchor) {
+        const demoted = recordParserRuleOutcome('form16Anchors', anchorKey, false);
+        setParserRuleCount(getLearnedParserCount(demoted));
+        shouldSyncAfterEdit = true;
+      }
+
+      if (preview.candidateLineMap) {
+        const candidate = preview.candidateLineMap[targetRow.targetField];
+        if (candidate && candidate.numbers.length > 0) {
+          const firstVal = candidate.numbers[0];
+          const lastVal = candidate.numbers[candidate.numbers.length - 1];
+          let columnPick: 'first' | 'last' | null = null;
+          if (parsedNum === firstVal) {
+            columnPick = 'first';
+          } else if (candidate.numbers.length > 1 && parsedNum === lastVal) {
+            columnPick = 'last';
+          }
+          if (columnPick && (!existingAnchor || existingAnchor.columnPick !== columnPick || amountChanged)) {
+            const store = recordLearnedForm16Anchor({
+              vendorTag,
+              anchorPhrase: candidate.anchorPhrase,
+              targetField: targetRow.targetField,
+              columnPick,
+            });
+            setParserRuleCount(getLearnedParserCount(store));
+            shouldSyncAfterEdit = true;
+          }
         }
       }
+    }
+
+    if (preview.spatialProfile && parsedNum > 0) {
+      const spatialKey = `${preview.spatialProfile.layoutSignature}::${targetRow.targetField}`;
+      const existingSpatial = loadLearnedParsers().pdfSpatial[spatialKey];
+      if (amountChanged && existingSpatial) {
+        const demoted = recordParserRuleOutcome('pdfSpatial', spatialKey, false);
+        setParserRuleCount(getLearnedParserCount(demoted));
+        shouldSyncAfterEdit = true;
+      }
+      const matchedCell = findMatchingSpatialCell(preview.spatialProfile, parsedNum);
+      if (matchedCell) {
+        const store = recordLearnedPdfSpatialRule(
+          preview.spatialProfile.layoutSignature,
+          targetRow.targetField,
+          matchedCell,
+        );
+        setParserRuleCount(getLearnedParserCount(store));
+        shouldSyncAfterEdit = true;
+      }
+    }
+
+    if (shouldSyncAfterEdit) {
+      void syncLearnedParsersWithCloud().then((synced) => {
+        setParserRuleCount(getLearnedParserCount(synced));
+      });
     }
   };
 
   const handleApply = () => {
     if (!preview) return;
-    let learnedAnyJsonCode = false;
-    for (const row of preview.rows) {
-      if (!selectedIds.has(row.id) || row.informationalOnly || !row.unmappedCodeKey) continue;
-      const chosenTarget = chosenUnmappedTargets[row.id];
-      if (chosenTarget) {
-        const store = recordLearnedJsonCode(row.unmappedCodeKey, chosenTarget);
-        setParserRuleCount(getLearnedParserCount(store));
-        learnedAnyJsonCode = true;
+    let shouldSyncParsers = false;
+    const learnedStore = loadLearnedParsers();
+
+    // Boost confidence for learned Form 16 anchor rules confirmed without edits
+    if (preview.source === 'form16' && preview.meta?.vendorTag) {
+      const vendorTag = preview.meta.vendorTag;
+      const seenKeys = new Set<string>();
+      for (const row of preview.rows) {
+        if (!selectedIds.has(row.id) || row.informationalOnly || editedRowIds.has(row.id)) continue;
+        const anchorKey = `${vendorTag}::${row.targetField}`;
+        if (seenKeys.has(anchorKey)) continue;
+        if (learnedStore.form16Anchors[anchorKey]) {
+          seenKeys.add(anchorKey);
+          const updated = recordParserRuleOutcome('form16Anchors', anchorKey, true);
+          setParserRuleCount(getLearnedParserCount(updated));
+          shouldSyncParsers = true;
+        }
       }
     }
-    if (learnedAnyJsonCode) {
+
+    // Boost confidence for learned broker sheet column signatures confirmed without edits
+    if (
+      (preview.source === 'universal-broker' || preview.source === 'zerodha') &&
+      preview.meta?.headerSignature &&
+      learnedStore.sheets[preview.meta.headerSignature]
+    ) {
+      const anyBrokerEdited = preview.rows.some(
+        (r) => selectedIds.has(r.id) && !r.informationalOnly && editedRowIds.has(r.id),
+      );
+      const updated = recordParserRuleOutcome(
+        'sheets',
+        preview.meta.headerSignature,
+        !anyBrokerEdited,
+      );
+      setParserRuleCount(getLearnedParserCount(updated));
+      shouldSyncParsers = true;
+    }
+
+    // Boost confidence for learned 2D PDF spatial-grid rules confirmed without edits
+    if (preview.spatialProfile) {
+      const seenSpatialKeys = new Set<string>();
+      for (const row of preview.rows) {
+        if (!selectedIds.has(row.id) || row.informationalOnly || editedRowIds.has(row.id)) continue;
+        const spatialKey = `${preview.spatialProfile.layoutSignature}::${row.targetField}`;
+        if (seenSpatialKeys.has(spatialKey)) continue;
+        if (learnedStore.pdfSpatial[spatialKey]) {
+          seenSpatialKeys.add(spatialKey);
+          const updated = recordParserRuleOutcome('pdfSpatial', spatialKey, true);
+          setParserRuleCount(getLearnedParserCount(updated));
+          shouldSyncParsers = true;
+        }
+      }
+    }
+
+    // Record newly mapped JSON codes and reinforce existing learned JSON codes
+    for (const row of preview.rows) {
+      if (!selectedIds.has(row.id) || row.informationalOnly) continue;
+      if (row.unmappedCodeKey) {
+        const chosenTarget = chosenUnmappedTargets[row.id];
+        if (chosenTarget) {
+          const store = recordLearnedJsonCode(row.unmappedCodeKey, chosenTarget);
+          setParserRuleCount(getLearnedParserCount(store));
+          shouldSyncParsers = true;
+        }
+      } else if (row.sectionTag?.startsWith('LEARNED · ')) {
+        const codeKey = row.sectionTag.slice('LEARNED · '.length).trim();
+        if (codeKey && learnedStore.jsonCodes[codeKey]) {
+          const updated = recordParserRuleOutcome(
+            'jsonCodes',
+            codeKey,
+            !editedRowIds.has(row.id),
+          );
+          setParserRuleCount(getLearnedParserCount(updated));
+          shouldSyncParsers = true;
+        }
+      }
+    }
+
+    if (shouldSyncParsers) {
       void syncLearnedParsersWithCloud().then((synced) => {
         setParserRuleCount(getLearnedParserCount(synced));
       });
@@ -596,6 +717,8 @@ export function ImportHubModule({
   const actionableSelectedCount = preview
     ? preview.rows.filter((r) => selectedIds.has(r.id) && !r.informationalOnly).length
     : 0;
+
+  const previewAnomalies = preview ? auditImportPreviewAnomalies(preview) : [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -1290,6 +1413,25 @@ export function ImportHubModule({
             <div className="mt-4 flex items-start gap-2.5 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-soft)] px-3.5 py-2.5 text-xs font-semibold text-[var(--warning)]">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
               <span>{preview.auditWarning}</span>
+            </div>
+          )}
+
+          {/* Cross-Field Smart Sanity Check Callout */}
+          {previewAnomalies.length > 0 && (
+            <div
+              data-testid="import-anomaly-callout"
+              role="alert"
+              className="mt-4 rounded-[var(--radius-control)] border border-[var(--warning)]/60 bg-[var(--warning-soft)] px-3.5 py-3 text-xs text-[var(--warning)]"
+            >
+              <div className="flex items-center gap-2 font-display text-[11px] font-bold uppercase tracking-wider">
+                <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <span>Smart Sanity Check — Please Verify</span>
+              </div>
+              <ul className="mt-1.5 list-disc space-y-1 pl-5 font-medium">
+                {previewAnomalies.map((msg, idx) => (
+                  <li key={idx}>{msg}</li>
+                ))}
+              </ul>
             </div>
           )}
 

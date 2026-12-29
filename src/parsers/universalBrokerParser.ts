@@ -2,7 +2,8 @@ import type * as XLSXTypes from 'xlsx';
 import { FivePeriodTuple } from '../engine/types';
 import { getPeriodIndexForDate } from '../engine/advanceTaxEngine';
 import { PdfTextItem, reconstructLinesFromPdfItems } from './form16Parser';
-import { computeHeaderSignature, loadLearnedParsers } from './learnedParserRegistry';
+import { computeHeaderSignature, isParserRuleActive, loadLearnedParsers } from './learnedParserRegistry';
+import { buildPdfSpatialProfile, lookupSpatialCellValue } from './pdfSpatialFingerprint';
 import { ExtractedFieldRow, ParsedImportPreview, Schedule112APatch } from './types';
 
 let cachedXlsxModule: typeof XLSXTypes | null = null;
@@ -1421,7 +1422,8 @@ export async function parseUniversalBrokerBuffer(
 
     // Check Self-Learning Parser Registry before falling back to Custom Mapper
     if (headerSignature) {
-      const learnedSheet = loadLearnedParsers().sheets[headerSignature];
+      const learnedCandidate = loadLearnedParsers().sheets[headerSignature];
+      const learnedSheet = learnedCandidate && isParserRuleActive(learnedCandidate) ? learnedCandidate : undefined;
       if (learnedSheet) {
         const findHeaderIdxByName = (name?: string) => {
           if (!name) return -1;
@@ -1850,7 +1852,7 @@ export function extractCamsKfintechFromTextItems(
     return 0;
   };
 
-  const stcg111A = extractLineAmount(
+  let stcg111A = extractLineAmount(
     [
       /equity.*short\s*term/i,
       /short\s*term\s*capital\s*gain\s*(?:\(equity\)|equity|u\/s\s*111a)?/i,
@@ -1858,7 +1860,7 @@ export function extractCamsKfintechFromTextItems(
     ],
     true,
   );
-  const ltcg112A = extractLineAmount(
+  let ltcg112A = extractLineAmount(
     [
       /equity.*long\s*term/i,
       /long\s*term\s*capital\s*gain\s*(?:\(equity\)|equity|u\/s\s*112a)?/i,
@@ -1866,7 +1868,7 @@ export function extractCamsKfintechFromTextItems(
     ],
     true,
   );
-  const debtMfStcg = extractLineAmount(
+  let debtMfStcg = extractLineAmount(
     [
       /debt.*(?:short\s*term|50aa|gain)/i,
       /non[-\s]*equity\s*short\s*term/i,
@@ -1912,7 +1914,7 @@ export function extractCamsKfintechFromTextItems(
     ],
     /\b(?:charges|brokerage|stt|turnover|gst)\b/i,
   );
-  const grossDividends = extractLineAmountFiltered(
+  let grossDividends = extractLineAmountFiltered(
     [
       /(?:total\s*|gross\s*)?dividend(?:s)?\s*(?:income|received|amount|total)?/i,
     ],
@@ -1922,6 +1924,26 @@ export function extractCamsKfintechFromTextItems(
     /tds\s*(?:on|deducted\s*on)\s*dividend/i,
   ]);
 
+  // 2D PDF spatial-grid fallback for active learned geometry rules when text anchor matching returns 0
+  const spatialProfile = buildPdfSpatialProfile(items);
+  const learnedPdfSpatial = loadLearnedParsers().pdfSpatial;
+  let usedSpatialGeometry = false;
+  const lookupSpatialFallback = (targetField: string): number => {
+    const rule = learnedPdfSpatial[`${spatialProfile.layoutSignature}::${targetField}`];
+    if (!rule || !isParserRuleActive(rule)) return 0;
+    const val = lookupSpatialCellValue(spatialProfile, rule);
+    if (val !== null && val > 0) {
+      usedSpatialGeometry = true;
+      return val;
+    }
+    return 0;
+  };
+
+  if (stcg111A === 0) stcg111A = lookupSpatialFallback('capitalGains.stcg111A');
+  if (ltcg112A === 0) ltcg112A = lookupSpatialFallback('capitalGains.ltcg112A');
+  if (debtMfStcg === 0) debtMfStcg = lookupSpatialFallback('capitalGains.debtAndOtherStcg');
+  if (grossDividends === 0) grossDividends = lookupSpatialFallback('otherSources.dividends');
+
   const totalStcl = (stcg111A < 0 ? Math.abs(stcg111A) : 0) + (debtMfStcg < 0 ? Math.abs(debtMfStcg) : 0) + Math.abs(explicitStcl);
   const totalLtcl = (ltcg112A < 0 ? Math.abs(ltcg112A) : 0) + (otherLtcg112 < 0 ? Math.abs(otherLtcg112) : 0) + Math.abs(explicitLtcl);
   const hasEquityBrokerExtras = intradayNetPnl !== 0 || fnoGrossPnl !== 0 || grossDividends > 0;
@@ -1929,7 +1951,17 @@ export function extractCamsKfintechFromTextItems(
     ? 'Broker Tax P&L PDF Statement'
     : 'CAMS / KFintech PDF Statement';
 
-  return buildBrokerPreview({
+  const notes = [
+    `Extracted summary Capital Gains / Broker P&L blocks from ${reconstructedLines.length} reading-order PDF line(s).`,
+    'For exact quarter-wise 234C dates, prefer the Excel (.xlsx) export.',
+  ];
+  const caNotes: string[] = [];
+  if (usedSpatialGeometry) {
+    notes.push('Matched field via learned PDF table geometry');
+    caNotes.push('Matched field via learned PDF table geometry');
+  }
+
+  const preview = buildBrokerPreview({
     fileName,
     fileHash,
     detectedBroker,
@@ -1950,11 +1982,11 @@ export function extractCamsKfintechFromTextItems(
     qLtcg112A: [0, 0, Math.max(0, ltcg112A), 0, 0],
     qOtherCg: [0, 0, Math.max(0, Math.max(0, debtMfStcg) + Math.max(0, otherLtcg112)), 0, 0],
     qDividends: [0, 0, Math.max(0, grossDividends), 0, 0],
-    notes: [
-      `Extracted summary Capital Gains / Broker P&L blocks from ${reconstructedLines.length} reading-order PDF line(s).`,
-      'For exact quarter-wise 234C dates, prefer the Excel (.xlsx) export.',
-    ],
+    notes,
+    caNotes: caNotes.length > 0 ? caNotes : undefined,
   });
+  preview.spatialProfile = spatialProfile;
+  return preview;
 }
 
 /**
