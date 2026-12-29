@@ -291,22 +291,22 @@ export function ComputationSheetModule({
       {/* Screen Header */}
       <div className="no-print flex flex-col gap-2.5 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <div className="micro-label text-[var(--accent)]">SCHEDULE · TY 2026–27 · IT ACT 2025</div>
-          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-            Complete Tax Computation Sheet
+          <div className="micro-label text-[var(--accent)]">FULL BREAKDOWN · TY 2026–27</div>
+          <h1 className="mt-1 font-display fluid-h1 font-extrabold tracking-tight text-[var(--text-primary)]">
+            Tax Summary &amp; Checklist
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            {profileName} · {statusLabel} · {ageLabel} · Side-by-side New vs Old Regime schedule.
+            {profileName} · {statusLabel} · {ageLabel}
           </p>
         </div>
 
         <button
           type="button"
           onClick={handlePrintComputation}
-          className="inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-2 rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold leading-none text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+          className="btn-adaptive inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-2 rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] hover:opacity-90 transition-opacity shrink-0"
         >
           <Printer className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          Print Computation
+          <span>Print Summary</span>
         </button>
       </div>
 
@@ -315,10 +315,10 @@ export function ComputationSheetModule({
         <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <div className="micro-label text-[10px] text-[var(--accent)]">
-              OUTBOUND OFFICIAL ITD BRIDGE · 100% LOCAL EXPORT
+              DOWNLOAD FOR CA OR OFFLINE UTILITY
             </div>
             <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Download structured draft schedules mapped to ITD Offline Utility keys (<code className="font-mono text-[11px]">ScheduleS</code>, <code className="font-mono text-[11px]">ScheduleCGFor23</code>, <code className="font-mono text-[11px]">Schedule112A</code>, <code className="font-mono text-[11px]">PartB-TTI</code>) for CA review.
+              Export ready-to-review ITR JSON, capital gains CSV, or summary notes.
             </div>
           </div>
 
@@ -326,32 +326,32 @@ export function ComputationSheetModule({
             <button
               type="button"
               onClick={handleExportDraftItrJson}
-              className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2 font-display text-[10px] font-bold uppercase tracking-wider leading-none text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors whitespace-nowrap"
+              className="btn-adaptive inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2 font-display text-[10px] font-bold uppercase tracking-wider text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
             >
               <FileJson className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              Export Draft {shortForm} JSON
+              <span>Export Draft {shortForm} JSON</span>
             </button>
 
             <button
               type="button"
               onClick={handleExport112ACsv}
-              className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 font-display text-[10px] font-bold uppercase tracking-wider leading-none text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors whitespace-nowrap"
+              className="btn-adaptive inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 font-display text-[10px] font-bold uppercase tracking-wider text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
             >
               <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              112A CSV
+              <span>112A CSV</span>
             </button>
 
             <button
               type="button"
               onClick={handleCopyCaPack}
-              className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 font-display text-[10px] font-bold uppercase tracking-wider leading-none text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors whitespace-nowrap"
+              className="btn-adaptive inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 font-display text-[10px] font-bold uppercase tracking-wider text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
             >
               {copiedCaNotes ? (
                 <Check className="h-3.5 w-3.5 shrink-0 text-[var(--success)]" strokeWidth={2} />
               ) : (
                 <ClipboardCopy className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               )}
-              {copiedCaNotes ? 'Copied' : 'Copy CA Notes'}
+              <span>{copiedCaNotes ? 'Copied' : 'Copy CA Notes'}</span>
             </button>
           </div>
         </div>
@@ -724,10 +724,10 @@ export function ComputationSheetModule({
             <ClipboardCheck className="h-4 w-4 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
             <div>
               <h2 className="font-display text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                Part E — Audit-Proof Statutory Document &amp; Filing Checklist
+                Documents to Keep Ready
               </h2>
               <p className="text-[11px] text-[var(--text-secondary)]">
-                Auto-generated strictly from active claims in this computation. Check off proofs as you archive them.
+                Generated automatically from your active claims. Check off each item as you save it.
               </p>
             </div>
           </div>

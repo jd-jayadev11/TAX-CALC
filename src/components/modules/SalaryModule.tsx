@@ -65,12 +65,12 @@ export function SalaryModule({
       {/* Module Header */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2.5 border-b border-[var(--border)] pb-4">
         <div className="min-w-0">
-          <div className="micro-label text-[var(--accent)]">HEAD 01 · SEC 15–17 (IT ACT 2025)</div>
-          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-            Income from Salary
+          <div className="micro-label text-[var(--accent)]">SALARY INCOME</div>
+          <h1 className="fluid-h1 mt-1 font-display font-extrabold tracking-tight text-[var(--text-primary)]">
+            Salary &amp; HRA
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Standard Deduction auto-applied: {formatINR(75_000)} (New Regime) · {formatINR(50_000)} (Old Regime).
+            Standard deduction is applied automatically: {formatINR(75_000)} (New) · {formatINR(50_000)} (Old).
           </p>
         </div>
 
@@ -78,7 +78,7 @@ export function SalaryModule({
           <button
             type="button"
             onClick={onAddEmployer}
-            className="inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold leading-none text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors whitespace-nowrap shrink-0"
+            className="btn-adaptive inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors shrink-0"
           >
             <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
             Add Employer
@@ -92,10 +92,10 @@ export function SalaryModule({
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[var(--warning)]" strokeWidth={1.75} />
           <div>
             <div className="font-display text-xs font-extrabold uppercase tracking-wider text-[var(--warning)]">
-              HUF ENTITY CANNOT EARN SALARY
+              Salary Not Applicable for HUF
             </div>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-primary)]">
-              Under the Income Tax Act, a Hindu Undivided Family (HUF) is a separate juristic person and cannot be an employee. Salary head, Standard Deduction, HRA, and Employer NPS u/s 80CCD(2) are statutorily disabled. Use House Property, Business/F&amp;O, Capital Gains, Other Sources, and Deductions (80C, 80D, 80G).
+              HUF profiles cannot earn salary.
             </p>
           </div>
         </section>
@@ -172,12 +172,12 @@ export function SalaryModule({
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
+            <div className="auto-grid-fields-2">
               <RupeeInput
                 id={`${emp.id}-basic`}
                 label="Basic Salary + Dearness Allowance"
                 sectionTag="SEC 17(1)"
-                hint="Base for HRA exemption & Employer NPS cap"
+                hint="Used for HRA & NPS limits"
                 value={emp.basicDa}
                 onChange={(v) => onUpdateEmployer(emp.id, { basicDa: v })}
               />
@@ -185,7 +185,7 @@ export function SalaryModule({
                 id={`${emp.id}-hra`}
                 label="House Rent Allowance (HRA) Received"
                 sectionTag="SEC 10(13A)"
-                hint="Exempt only in Old Regime via HRA calculator below"
+                hint="Tax-free portion applies in Old Regime"
                 value={emp.hraReceived}
                 onChange={(v) => onUpdateEmployer(emp.id, { hraReceived: v })}
               />
@@ -193,7 +193,7 @@ export function SalaryModule({
                 id={`${emp.id}-special`}
                 label="Special, Bonus & Other Allowances"
                 sectionTag="TAXABLE"
-                hint="Performance bonus, special, conveyance, medical allowances"
+                hint="Bonus, special, and conveyance pay"
                 value={emp.specialAllowances}
                 onChange={(v) => onUpdateEmployer(emp.id, { specialAllowances: v })}
               />
@@ -201,7 +201,7 @@ export function SalaryModule({
                 id={`${emp.id}-perq`}
                 label="Value of Perquisites (ESOPs, Car, Housing)"
                 sectionTag="SEC 17(2)"
-                hint="As reported in Form 12BA / Form 16 Part B"
+                hint="RSUs, ESOPs, company car, etc."
                 value={emp.perquisites}
                 onChange={(v) => onUpdateEmployer(emp.id, { perquisites: v })}
               />
@@ -217,7 +217,7 @@ export function SalaryModule({
                 label="Exempt LTA Claimed (Old Regime Only)"
                 sectionTag="OLD ONLY"
                 cap={emp.ltaReceived > 0 ? emp.ltaReceived : null}
-                hint="Cannot exceed LTA received"
+                hint="Up to LTA received"
                 value={emp.ltaExempt}
                 onChange={(v) => onUpdateEmployer(emp.id, { ltaExempt: v })}
               />
@@ -225,7 +225,7 @@ export function SalaryModule({
                 id={`${emp.id}-profits`}
                 label="Profits in Lieu of Salary"
                 sectionTag="SEC 17(3)"
-                hint="Joining bonus, severance, notice pay recovery"
+                hint="Joining bonus or notice pay"
                 value={emp.profitsInLieu}
                 onChange={(v) => onUpdateEmployer(emp.id, { profitsInLieu: v })}
               />
@@ -233,7 +233,7 @@ export function SalaryModule({
                 id={`${emp.id}-nps`}
                 label="Employer NPS Contribution"
                 sectionTag="80CCD(2)"
-                hint="Auto-deducted up to 14% Basic+DA (New) / 10% (Old)"
+                hint="Up to 14% Basic (New) / 10% (Old)"
                 value={emp.employerNps}
                 onChange={(v) => onUpdateEmployer(emp.id, { employerNps: v })}
               />
@@ -242,7 +242,7 @@ export function SalaryModule({
                 label="Professional Tax Paid"
                 sectionTag="SEC 16(iii) · OLD"
                 cap={2_500}
-                hint="State professional tax deducted on payslip"
+                hint="Deducted on payslip (max ₹2,500)"
                 value={emp.professionalTax}
                 onChange={(v) => onUpdateEmployer(emp.id, { professionalTax: v })}
               />
@@ -358,7 +358,7 @@ export function SalaryModule({
               </span>
             </div>
             <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Statutory 3-rule minimum auto-applied to Old Regime computation.
+              Calculates tax-free HRA automatically for Old Regime.
             </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
@@ -436,7 +436,7 @@ export function SalaryModule({
               <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-2.5">
                 Statutory 3-Rule Minimum (Least of the Three)
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="auto-grid-cards-3">
                 {[
                   {
                     label: '1. Actual HRA Received',
@@ -486,28 +486,28 @@ export function SalaryModule({
         <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
           Computed Net Salary Summary
         </div>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <div>
+        <div className="auto-grid-kpi-4">
+          <div className="min-w-0">
             <div className="text-xs text-[var(--text-secondary)]">Gross Salary</div>
-            <div className="mt-1 font-display text-base font-bold tabular-nums">
+            <div className="fluid-kpi-num mt-1 font-display font-bold tabular-nums">
               {formatINR(result.newRegime.grossSalary)}
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-xs text-[var(--text-secondary)]">New Std Deduction</div>
-            <div className="mt-1 font-display text-base font-bold tabular-nums text-[var(--success)]">
+            <div className="fluid-kpi-num mt-1 font-display font-bold tabular-nums text-[var(--success)]">
               −{formatINR(result.newRegime.standardDeduction)}
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-xs text-[var(--text-secondary)]">New Net Salary</div>
-            <div className="mt-1 font-display text-base font-bold tabular-nums">
+            <div className="fluid-kpi-num mt-1 font-display font-bold tabular-nums">
               {formatINR(result.newRegime.netSalary)}
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-xs text-[var(--text-secondary)]">Old Net Salary</div>
-            <div className="mt-1 font-display text-base font-bold tabular-nums">
+            <div className="fluid-kpi-num mt-1 font-display font-bold tabular-nums">
               {formatINR(result.oldRegime.netSalary)}
             </div>
           </div>

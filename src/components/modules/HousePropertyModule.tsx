@@ -32,12 +32,12 @@ export function HousePropertyModule({
     <div className="flex flex-col gap-6">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2.5 border-b border-[var(--border)] pb-4">
         <div className="min-w-0">
-          <div className="micro-label text-[var(--accent)]">HEAD 02 · SEC 22–27 (IT ACT 2025)</div>
-          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-            Income from House Property
+          <div className="micro-label text-[var(--accent)]">HOUSE PROPERTY</div>
+          <h1 className="fluid-h1 mt-1 font-display font-extrabold tracking-tight text-[var(--text-primary)]">
+            Home Loan &amp; Rental Income
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Up to 2 Self-Occupied properties at ₹0 NAV. Old Regime caps self-occupied interest & inter-head loss set-off at {formatINR(2_00_000)}; New Regime allows ₹0 inter-head loss set-off.
+            Add up to 2 self-occupied homes or any rented properties. 30% maintenance deduction is automatic on rent.
           </p>
         </div>
 
@@ -46,7 +46,7 @@ export function HousePropertyModule({
             type="button"
             disabled={selfOccupiedCount >= 2}
             onClick={() => onAddProperty('self-occupied')}
-            className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold leading-none text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+            className="btn-adaptive inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
           >
             <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
             Self-Occupied
@@ -54,7 +54,7 @@ export function HousePropertyModule({
           <button
             type="button"
             onClick={() => onAddProperty('let-out')}
-            className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-2 text-xs font-semibold leading-none text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap"
+            className="btn-adaptive inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--accent-contrast)] hover:opacity-90 transition-opacity"
           >
             <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
             Let-Out Property
@@ -69,20 +69,20 @@ export function HousePropertyModule({
             No Properties Added
           </h2>
           <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[var(--text-secondary)]">
-            Add a self-occupied home with a housing loan (for Old Regime Sec 24(b) deduction up to ₹2 Lakh) or a let-out rental property (with automatic 30% standard maintenance u/s 24(a)).
+            Add your home loan (up to ₹2L deduction in Old Regime) or rental property.
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => onAddProperty('self-occupied')}
-              className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-2 text-xs font-semibold leading-none text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap"
+              className="btn-adaptive inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors"
             >
               Add Self-Occupied Home
             </button>
             <button
               type="button"
               onClick={() => onAddProperty('let-out')}
-              className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold leading-none text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap"
+              className="btn-adaptive inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-contrast)] hover:opacity-90 transition-opacity"
             >
               Add Let-Out Property
             </button>
@@ -162,7 +162,7 @@ export function HousePropertyModule({
               </div>
 
               {isLetOut ? (
-                <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-3">
+                <div className="auto-grid-cards-3">
                   <RupeeInput
                     id={`${prop.id}-rent`}
                     label="Gross Annual Rent Received"
@@ -203,9 +203,9 @@ export function HousePropertyModule({
               {/* Verified AY 2026-27 ITD Portal Property Metadata (NO Aadhaar) */}
               <div className="mt-5 border-t border-[var(--border)] pt-4">
                 <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
-                  ITD Portal Property Details (Address, Owner, Tenant &amp; Loan u/s 24(b))
+                  Property, Tenant &amp; Loan Details (For Portal Filing)
                 </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="auto-grid-fields-2">
                   <div className="flex flex-col gap-1.5 sm:col-span-2">
                     <label htmlFor={`${prop.id}-addr`} className="text-[12px] font-medium text-[var(--text-primary)]">
                       Flat / Door / Building Address
@@ -366,7 +366,7 @@ export function HousePropertyModule({
                 </div>
 
                 {isLetOut && (
-                  <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3 border-t border-[var(--border)] pt-3">
+                  <div className="mt-4 auto-grid-fields-2 border-t border-[var(--border)] pt-3">
                     <div className="flex flex-col gap-1.5">
                       <label htmlFor={`${prop.id}-tenant-name`} className="text-[12px] font-medium text-[var(--text-primary)]">
                         Tenant Name
@@ -434,7 +434,7 @@ export function HousePropertyModule({
                 )}
 
                 {/* Sec 24(b) Home Loan Subform Details */}
-                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3 border-t border-[var(--border)] pt-3">
+                <div className="mt-4 auto-grid-fields-2 border-t border-[var(--border)] pt-3">
                   <div className="flex flex-col gap-1.5">
                     <label htmlFor={`${prop.id}-loan-from`} className="text-[12px] font-medium text-[var(--text-primary)]">
                       Loan Taken From
@@ -581,13 +581,13 @@ export function HousePropertyModule({
               </div>
 
               {/* Property computation strip */}
-              <div className="mt-5 grid grid-cols-2 gap-3 border-t border-[var(--border)] pt-3.5 sm:grid-cols-4 text-xs">
+              <div className="mt-5 auto-grid-kpi-4 border-t border-[var(--border)] pt-3.5 text-xs">
                 <div>
                   <span className="text-[var(--text-secondary)]">Net Annual Value</span>
                   <div className="mt-0.5 font-display font-bold tabular-nums">{formatINR(nav)}</div>
                 </div>
                 <div>
-                  <span className="text-[var(--text-secondary)]">30% Std Maint u/s 24(a)</span>
+                  <span className="text-[var(--text-secondary)]">30% Maintenance Deduction</span>
                   <div className="mt-0.5 font-display font-bold tabular-nums text-[var(--success)]">
                     −{formatINR(stdMaint)}
                   </div>
@@ -614,30 +614,30 @@ export function HousePropertyModule({
       {properties.length > 0 && (
         <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
           <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
-            Aggregate Inter-Head Set-Off & Carry-Forward
+            Total Property Impact &amp; Loss Carry-Forward
           </div>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <div>
+          <div className="auto-grid-kpi-4">
+            <div className="min-w-0">
               <div className="text-xs text-[var(--text-secondary)]">New Regime Impact</div>
-              <div className="mt-1 font-display text-base font-bold tabular-nums">
+              <div className="fluid-kpi-num mt-1 font-display font-bold tabular-nums">
                 {formatINR(result.newRegime.housePropertyNet)}
               </div>
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="text-xs text-[var(--text-secondary)]">New Loss Carry-Fwd</div>
-              <div className="mt-1 font-display text-base font-bold tabular-nums text-[var(--warning)]">
+              <div className="fluid-kpi-num mt-1 font-display font-bold tabular-nums text-[var(--warning)]">
                 {formatINR(result.newRegime.losses.housePropertyLossCarryForward)}
               </div>
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="text-xs text-[var(--text-secondary)]">Old Regime Impact</div>
-              <div className="mt-1 font-display text-base font-bold tabular-nums">
+              <div className="fluid-kpi-num mt-1 font-display font-bold tabular-nums">
                 {formatINR(result.oldRegime.housePropertyNet)}
               </div>
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="text-xs text-[var(--text-secondary)]">Old Loss Carry-Fwd</div>
-              <div className="mt-1 font-display text-base font-bold tabular-nums text-[var(--warning)]">
+              <div className="fluid-kpi-num mt-1 font-display font-bold tabular-nums text-[var(--warning)]">
                 {formatINR(result.oldRegime.losses.housePropertyLossCarryForward)}
               </div>
             </div>

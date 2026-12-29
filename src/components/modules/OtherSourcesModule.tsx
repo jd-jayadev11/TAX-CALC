@@ -17,12 +17,12 @@ export function OtherSourcesModule({
   return (
     <div className="flex flex-col gap-6">
       <div className="border-b border-[var(--border)] pb-4">
-        <div className="micro-label text-[var(--accent)]">HEAD 05 · SEC 56–59 (IT ACT 2025)</div>
-        <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-          Income from Other Sources
+        <div className="micro-label text-[var(--accent)]">OTHER INCOME</div>
+        <h1 className="fluid-h1 mt-1 font-display font-extrabold tracking-tight text-[var(--text-primary)]">
+          Interest, Dividends &amp; Other Income
         </h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Interest, dividends (15% surcharge cap), family pension auto-deduction, taxable gifts, and flat-30% lottery/online gaming winnings.
+          Savings/FD interest, dividends, family pension, gifts above ₹50K, and lottery/gaming winnings.
         </p>
       </div>
 
@@ -33,7 +33,7 @@ export function OtherSourcesModule({
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div className="auto-grid-fields-2">
           <RupeeInput
             id="os-savings"
             label="Savings Bank Account Interest"
@@ -98,7 +98,7 @@ export function OtherSourcesModule({
         <div className="mt-5 border-t border-[var(--border)] pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <span className="micro-label text-[10px] text-[var(--text-secondary)]">
-              Quarterly Dividend Breakup (Q1–Q5 · Schedule OS)
+              Dividend Split by Quarter (For Advance Tax)
             </span>
             <span className="text-[11px] font-semibold tabular-nums text-[var(--text-secondary)]">
               Sum:{' '}
@@ -149,28 +149,28 @@ export function OtherSourcesModule({
         <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
           Computed Net Other Sources
         </div>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <div>
+        <div className="auto-grid-kpi-4">
+          <div className="min-w-0">
             <div className="text-xs text-[var(--text-secondary)]">Normal Taxable (New)</div>
-            <div className="mt-1 font-display text-base font-bold tabular-nums">
+            <div className="fluid-kpi-num mt-1 font-display font-bold tabular-nums">
               {formatINR(result.newRegime.otherSourcesNormalNet)}
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-xs text-[var(--text-secondary)]">Normal Taxable (Old)</div>
-            <div className="mt-1 font-display text-base font-bold tabular-nums">
+            <div className="fluid-kpi-num mt-1 font-display font-bold tabular-nums">
               {formatINR(result.oldRegime.otherSourcesNormalNet)}
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-xs text-[var(--text-secondary)]">Lottery / Gaming</div>
-            <div className="mt-1 font-display text-base font-bold tabular-nums">
+            <div className="fluid-kpi-num mt-1 font-display font-bold tabular-nums">
               {formatINR(result.newRegime.lotteryIncome)}
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="text-xs text-[var(--text-secondary)]">Flat 30% Lottery Tax</div>
-            <div className="mt-1 font-display text-base font-bold tabular-nums text-[var(--warning)]">
+            <div className="fluid-kpi-num mt-1 font-display font-bold tabular-nums text-[var(--warning)]">
               {formatINR(result.newRegime.specialBreakdown.lotteryTax)}
             </div>
           </div>

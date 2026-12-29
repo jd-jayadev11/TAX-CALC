@@ -69,12 +69,12 @@ export function TaxCurvesChart({ curve, recommendedRegime }: TaxCurvesChartProps
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="micro-label text-[10px] text-[var(--accent)]">
-            INTERACTIVE REGIME CURVE · ₹0 TO ₹1 CRORE
+            TAX COMPARISON · ₹0 TO ₹1 CRORE
           </div>
           <h3 className="mt-1 font-display text-[15px] font-extrabold text-[var(--text-primary)]">
             {mode === 'rate'
-              ? 'Effective Tax Rate & Marginal Cliffs'
-              : 'Total Tax Liability Curve (New vs Old)'}
+              ? 'Tax Rate Across Income Levels'
+              : 'Total Tax Across Income Levels'}
           </h3>
         </div>
 
@@ -347,24 +347,24 @@ export function TaxCurvesChart({ curve, recommendedRegime }: TaxCurvesChartProps
       </div>
 
       {/* Live Readout Strip */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-[11.5px] tabular-nums">
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-[11.5px] leading-snug tabular-nums">
         {hovered ? (
           <>
-            <span className="font-display text-[10.5px] font-bold tracking-wider text-[var(--text-primary)] uppercase">
+            <span className="font-display text-[10.5px] font-bold tracking-wider text-[var(--text-primary)] uppercase break-words">
               At {hovered.label} Income
             </span>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span className="font-semibold text-[var(--accent)]">
+              <span className="font-semibold text-[var(--accent)] break-words">
                 New: {formatINR(hovered.newTax)} ({hovered.newEffectiveRate}%)
               </span>
-              <span className="font-semibold text-[var(--success)]">
+              <span className="font-semibold text-[var(--success)] break-words">
                 Old: {formatINR(hovered.oldTax)} ({hovered.oldEffectiveRate}%)
               </span>
             </div>
           </>
         ) : (
-          <span className="text-[var(--text-secondary)]">
-            Hover across the curve to inspect exact New vs Old tax at any income level up to ₹1 Cr.
+          <span className="text-[var(--text-secondary)] break-words">
+            Hover across the chart to compare New vs Old tax at any income level up to ₹1 Cr.
           </span>
         )}
       </div>

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -52,6 +52,8 @@ interface ImportHubModuleProps {
     mode: ImportMergeMode,
   ) => void;
   onNavigateTab: (tab: NavTabId) => void;
+  launchedFile?: File | null;
+  onConsumedLaunchedFile?: () => void;
 }
 
 export function ImportHubModule({
@@ -60,6 +62,8 @@ export function ImportHubModule({
   importedFiles,
   onApplyImport,
   onNavigateTab,
+  launchedFile = null,
+  onConsumedLaunchedFile,
 }: ImportHubModuleProps) {
   const [preview, setPreview] = useState<ParsedImportPreview | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -184,15 +188,7 @@ export function ImportHubModule({
     }
   };
 
-  const handleUniversalBrokerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    const lower = file.name.toLowerCase();
-    if (lower.endsWith('.pdf')) {
-      await processBrokerPdfFile(file);
-      return;
-    }
+  const processBrokerSheetFile = async (file: File) => {
     setBusySource('broker');
     setErrorMsg(null);
     setAppliedInfo(null);
@@ -234,16 +230,25 @@ export function ImportHubModule({
     }
   };
 
+  const handleUniversalBrokerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith('.pdf')) {
+      await processBrokerPdfFile(file);
+      return;
+    }
+    await processBrokerSheetFile(file);
+  };
+
   const handleApplyCustomMapper = () => {
     if (!unrecognizedSheet) return;
     const mappedPreview = applyCustomColumnMapping(unrecognizedSheet, colMapping);
     loadPreview(mappedPreview);
   };
 
-  const handleItdJsonUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const processItdJsonFile = async (file: File) => {
     setBusySource('itd');
     setErrorMsg(null);
     setAppliedInfo(null);
@@ -269,6 +274,34 @@ export function ImportHubModule({
       setBusySource(null);
     }
   };
+
+  const handleItdJsonUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await processItdJsonFile(file);
+  };
+
+  // Consume OS PWA file_handlers / window.launchQueue files once into Verification Preview
+  const lastConsumedLaunchedFileRef = useRef<File | null>(null);
+  useEffect(() => {
+    if (!launchedFile || lastConsumedLaunchedFileRef.current === launchedFile) return;
+    lastConsumedLaunchedFileRef.current = launchedFile;
+    onConsumedLaunchedFile?.();
+
+    const lower = launchedFile.name.toLowerCase();
+    if (lower.endsWith('.json')) {
+      void processItdJsonFile(launchedFile);
+    } else if (lower.endsWith('.xlsx') || lower.endsWith('.xls') || lower.endsWith('.csv')) {
+      void processBrokerSheetFile(launchedFile);
+    } else if (lower.endsWith('.pdf')) {
+      if (/cams|kfin|karvy|mutual|cas/i.test(launchedFile.name)) {
+        void processBrokerPdfFile(launchedFile);
+      } else {
+        void processForm16File(launchedFile);
+      }
+    }
+  }, [launchedFile, onConsumedLaunchedFile]);
 
   const toggleRow = (id: string) => {
     setSelectedIds((prev) => {
@@ -303,20 +336,20 @@ export function ImportHubModule({
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2.5 border-b border-[var(--border)] pb-4">
         <div className="min-w-0">
           <div className="micro-label text-[var(--accent)]">
-            UNIVERSAL ZERO-AI AUTO-SNIFFER · 100% BROWSER MEMORY
+            PRIVATE LOCAL IMPORT
           </div>
-          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-            Import Tax Statements &amp; ITD Bridge
+          <h1 className="mt-1 font-display fluid-h1 font-extrabold tracking-tight text-[var(--text-primary)]">
+            Import Tax Documents
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Drop Form 16 PDFs, Multi-Broker/CAMS statements, AIS JSON, ITD Prefill JSON, or Prior-Year ITR JSON locally into{' '}
-            <strong className="text-[var(--text-primary)]">{activeProfileName}</strong>.
+            Drop your Form 16, broker P&amp;L, or ITD JSON to fill{' '}
+            <strong className="text-[var(--text-primary)]">{activeProfileName}</strong> automatically.
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-[var(--radius-control)] border border-[var(--success)]/40 bg-[var(--success-soft)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider uppercase leading-none text-[var(--success)] shrink-0">
+        <div className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-[var(--radius-control)] border border-[var(--success)]/40 bg-[var(--success-soft)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider uppercase leading-snug text-[var(--success)] shrink-0">
           <ShieldCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-          <span>100% Local Parsing • No Credentials Ever Shared</span>
+          <span>Private · Stays on Device</span>
         </div>
       </div>
 
@@ -324,10 +357,10 @@ export function ImportHubModule({
       <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="micro-label text-[10px] text-[var(--text-secondary)]">
-            GUIDED PORTAL LAUNCHERS — DOWNLOAD DIRECTLY FROM OFFICIAL SOURCE &amp; DROP BELOW
+            QUICK DOWNLOAD LINKS — GET FILES FROM OFFICIAL PORTALS
           </div>
           <span className="text-[11px] text-[var(--text-secondary)]">
-            Hover any portal for 3-step download path
+            Hover for steps
           </span>
         </div>
 
@@ -367,23 +400,23 @@ export function ImportHubModule({
       </section>
 
       {/* 3-Card Local Dropzone */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="auto-grid-cards-3">
         {/* Card A: Form 16 PDF */}
-        <section className="theme-surface flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
+        <section className="theme-surface min-w-0 flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
                 <FileText className="h-4 w-4" strokeWidth={1.75} />
               </div>
-              <span className="micro-label text-[10px] text-[var(--text-secondary)]">
-                TRACES PDF
+              <span className="micro-label text-[10px] text-[var(--text-secondary)] whitespace-nowrap">
+                PDF
               </span>
             </div>
             <h2 className="mt-3 font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-              Form 16 / Form 130
+              Form 16 Salary PDF
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-              Extracts Part A TDS/TAN and Part B Sec 17(1)–(3), HRA, LTA, PT, 80C, 80CCD(1B)/(2), 80D, 80E, and 80G. Supports encrypted PDFs.
+              Reads salary, exemptions, deductions, and TDS. Works with password-locked PDFs.
             </p>
             {entityType === 'huf' && (
               <p className="mt-2 text-[11px] font-semibold text-[var(--warning)]">
@@ -397,10 +430,10 @@ export function ImportHubModule({
               type="button"
               disabled={busySource === 'form16'}
               onClick={() => form16InputRef.current?.click()}
-              className="flex w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
+              className="btn-adaptive flex w-full min-h-[42px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
             >
-              <UploadCloud className="h-4 w-4" strokeWidth={1.75} />
-              {busySource === 'form16' ? 'Parsing PDF locally...' : 'Select Form 16 (.PDF)'}
+              <UploadCloud className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <span>{busySource === 'form16' ? 'Reading PDF...' : 'Upload Form 16 (.PDF)'}</span>
             </button>
             <input
               ref={form16InputRef}
@@ -412,29 +445,29 @@ export function ImportHubModule({
             <button
               type="button"
               onClick={() => loadPreview(createSampleForm16Preview())}
-              className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors"
+              className="btn-adaptive w-full min-h-[36px] rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 font-display text-[10px] font-bold tracking-wider uppercase text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors"
             >
-              LOAD SAMPLE FORM 16 DATA
+              Try Sample Form 16
             </button>
           </div>
         </section>
 
         {/* Card B: Universal Multi-Broker & CAMS/KFintech Auto-Sniffer */}
-        <section className="theme-surface flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
+        <section className="theme-surface min-w-0 flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
                 <FileSpreadsheet className="h-4 w-4" strokeWidth={1.75} />
               </div>
-              <span className="micro-label text-[10px] text-[var(--accent)]">
-                AUTO-SNIFFER · XLSX/CSV/PDF
+              <span className="micro-label text-[10px] text-[var(--accent)] whitespace-nowrap">
+                XLSX · CSV · PDF
               </span>
             </div>
             <h2 className="mt-3 font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-              Universal Broker &amp; MF CG
+              Stocks &amp; Mutual Funds
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-              Auto-detects Zerodha/Coin, Groww, Upstox, AngelOne, ICICI Direct, Dhan, INDmoney, Kuvera, HDFC Sky, Kotak, Motilal, 5paisa, and CAMS/KFintech MF (incl. locked PDFs) with duplicate guard.
+              Supports Zerodha, Groww, Upstox, AngelOne, ICICI, Dhan, CAMS &amp; KFintech.
             </p>
           </div>
 
@@ -443,10 +476,14 @@ export function ImportHubModule({
               type="button"
               disabled={busySource === 'broker'}
               onClick={() => brokerInputRef.current?.click()}
-              className="flex w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
+              className="btn-adaptive flex w-full min-h-[42px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
             >
-              <UploadCloud className="h-4 w-4" strokeWidth={1.75} />
-              {busySource === 'broker' ? 'Sniffing Statement...' : 'Drop Broker / MF (.XLSX / .CSV / .PDF)'}
+              <UploadCloud className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <span>
+                {busySource === 'broker'
+                  ? 'Reading Statement...'
+                  : 'Upload Statement (.XLSX / .CSV / .PDF)'}
+              </span>
             </button>
             <input
               ref={brokerInputRef}
@@ -462,44 +499,44 @@ export function ImportHubModule({
                   const { createSampleZerodhaPreview } = await import('../../parsers/zerodhaParser');
                   loadPreview(createSampleZerodhaPreview());
                 }}
-                className="inline-flex min-h-[36px] flex-1 min-w-[64px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9px] font-bold tracking-wide leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+                className="btn-adaptive inline-flex min-h-[36px] flex-1 min-w-[64px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wide uppercase text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors"
               >
-                ZERODHA
+                Zerodha
               </button>
               <button
                 type="button"
                 onClick={async () => loadPreview(await createSampleGrowwPreview())}
-                className="inline-flex min-h-[36px] flex-1 min-w-[60px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9px] font-bold tracking-wide leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+                className="btn-adaptive inline-flex min-h-[36px] flex-1 min-w-[60px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wide uppercase text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors"
               >
-                GROWW
+                Groww
               </button>
               <button
                 type="button"
                 onClick={async () => loadPreview(await createSampleCamsKfintechPreview())}
-                className="inline-flex min-h-[36px] flex-1 min-w-[64px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9px] font-bold tracking-wide leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+                className="btn-adaptive inline-flex min-h-[36px] flex-1 min-w-[60px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wide uppercase text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors"
               >
-                CAMS MF
+                CAMS
               </button>
             </div>
           </div>
         </section>
 
         {/* Card C: ITD AIS / TIS, Official Prefill & Prior-Year ITR Schedule CFL JSON */}
-        <section className="theme-surface flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
+        <section className="theme-surface min-w-0 flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
                 <FileJson className="h-4 w-4" strokeWidth={1.75} />
               </div>
-              <span className="micro-label text-[10px] text-[var(--accent)]">
-                ITD JSON BRIDGE
+              <span className="micro-label text-[10px] text-[var(--accent)] whitespace-nowrap">
+                JSON
               </span>
             </div>
             <h2 className="mt-3 font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-              AIS, Prefill &amp; Prior ITR
+              AIS, Prefill &amp; Past ITR
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-              Auto-reads AIS/TIS JSON, Official ITD Prefill JSON (TDS1/TDS2/TCS &amp; Challan 280 ledger), and Prior-Year ITR-2/3 JSON (<strong className="text-[var(--text-primary)]">Schedule CFL</strong> carried-forward losses).
+              Reads AIS/TIS interest &amp; dividends, ITD Prefill TDS/Challans, and past losses.
             </p>
           </div>
 
@@ -508,10 +545,10 @@ export function ImportHubModule({
               type="button"
               disabled={busySource === 'itd'}
               onClick={() => itdInputRef.current?.click()}
-              className="flex w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
+              className="btn-adaptive flex w-full min-h-[42px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
             >
-              <UploadCloud className="h-4 w-4" strokeWidth={1.75} />
-              {busySource === 'itd' ? 'Parsing ITD JSON...' : 'Select AIS / Prefill / ITR (.JSON)'}
+              <UploadCloud className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <span>{busySource === 'itd' ? 'Reading JSON...' : 'Upload ITD File (.JSON)'}</span>
             </button>
             <input
               ref={itdInputRef}
@@ -524,16 +561,16 @@ export function ImportHubModule({
               <button
                 type="button"
                 onClick={() => loadPreview(createSampleAisPreview())}
-                className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wider leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+                className="btn-adaptive inline-flex min-h-[36px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wider uppercase text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors"
               >
-                SAMPLE AIS
+                Sample AIS
               </button>
               <button
                 type="button"
                 onClick={() => loadPreview(createSampleItdPrefillAndCflPreview())}
-                className="inline-flex min-h-[38px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wider leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+                className="btn-adaptive inline-flex min-h-[36px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 font-display text-[9.5px] font-bold tracking-wider uppercase text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors"
               >
-                PREFILL + CFL
+                Sample Prefill
               </button>
             </div>
           </div>
@@ -548,13 +585,13 @@ export function ImportHubModule({
               <SlidersHorizontal className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
               <div>
                 <div className="micro-label text-[10px] text-[var(--accent)]">
-                  UNIVERSAL 30-SECOND CUSTOM COLUMN MAPPER · {unrecognizedSheet.fileName}
+                  COLUMN MATCHER · {unrecognizedSheet.fileName}
                 </div>
                 <h2 className="mt-0.5 font-display text-base font-extrabold text-[var(--text-primary)]">
-                  Map Your Broker Statement Columns Locally
+                  Match Your Columns
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                  We detected {unrecognizedSheet.headers.length} columns and {unrecognizedSheet.matrix.length} rows on sheet &ldquo;{unrecognizedSheet.sheetName}&rdquo;. Assign 4 dropdowns below to extract &amp; verify.
+                  Detected {unrecognizedSheet.headers.length} columns and {unrecognizedSheet.matrix.length} rows on &ldquo;{unrecognizedSheet.sheetName}&rdquo;. Match the 4 dropdowns below.
                 </p>
               </div>
             </div>
@@ -799,10 +836,10 @@ export function ImportHubModule({
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border)] pb-4">
             <div>
               <div className="micro-label text-[10px] text-[var(--accent)]">
-                MANDATORY REVIEW STEP · {preview.detectedBroker ? `${preview.detectedBroker.toUpperCase()} · ` : ''}{preview.fileName}
+                REVIEW BEFORE APPLYING · {preview.detectedBroker ? `${preview.detectedBroker.toUpperCase()} · ` : ''}{preview.fileName}
               </div>
               <h2 className="mt-1 font-display text-base font-extrabold uppercase tracking-wide text-[var(--text-primary)]">
-                Verify Extracted Data Before Applying
+                Review Before Applying
               </h2>
               <div className="mt-1 flex flex-col gap-0.5 text-xs text-[var(--text-secondary)]">
                 {preview.summaryNotes.map((note) => (
@@ -1008,7 +1045,7 @@ export function ImportHubModule({
               <button
                 type="button"
                 onClick={() => setPreview(null)}
-                className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold leading-none text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap"
+                className="btn-adaptive inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 Discard
               </button>
@@ -1016,9 +1053,9 @@ export function ImportHubModule({
                 type="button"
                 disabled={actionableSelectedCount === 0}
                 onClick={handleApply}
-                className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 font-display text-xs font-bold tracking-wider leading-none text-[var(--accent-contrast)] disabled:opacity-40 transition-opacity whitespace-nowrap"
+                className="btn-adaptive inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 font-display text-xs font-bold tracking-wider text-[var(--accent-contrast)] disabled:opacity-40 transition-opacity"
               >
-                Apply Verified Data
+                Apply Data
               </button>
             </div>
           </div>

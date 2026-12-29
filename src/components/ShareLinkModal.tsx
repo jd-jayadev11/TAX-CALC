@@ -137,13 +137,13 @@ export function ShareLinkModal({
           <div>
             <div className="flex items-center gap-1.5 micro-label text-[10px] text-[var(--accent)]">
               <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
-              ZERO-SERVER SHARE · CLIENT-SIDE ONLY
+              PRIVATE SHARE LINK
             </div>
             <h2 className="mt-1 font-display text-lg font-extrabold tracking-tight text-[var(--text-primary)]">
               Share / CA Review Link
             </h2>
             <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Profile: <strong className="text-[var(--text-primary)]">{profileName}</strong> · Opens in Safe Read-Only Sandbox Mode without touching the recipient&apos;s vault.
+              Profile: <strong className="text-[var(--text-primary)]">{profileName}</strong> · Opens in safe view-only mode without changing the recipient&apos;s saved profiles.
             </p>
           </div>
           <button
@@ -175,12 +175,12 @@ export function ShareLinkModal({
                 <Unlock className="h-3.5 w-3.5 text-[var(--text-secondary)]" strokeWidth={1.75} />
               )}
               <span className="font-display text-[11px] font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                Lock with 4–6 Digit PIN (AES-256-GCM)
+                Protect with 4–6 Digit PIN
               </span>
             </label>
 
             <span className="font-display text-[9px] font-bold uppercase tracking-wider text-[var(--success)] whitespace-nowrap">
-              {pinEnabled ? 'ENCRYPTED #HASH' : 'PLAIN #HASH'}
+              {pinEnabled ? 'PIN Protected' : 'Open Link'}
             </span>
           </div>
 
@@ -208,7 +208,7 @@ export function ShareLinkModal({
               <span className="text-[11px] text-[var(--text-secondary)] whitespace-nowrap">
                 {pin.length > 0 && !isValidSharePin(pin)
                   ? 'Need 4 to 6 digits'
-                  : 'PBKDF2 100k + SHA-256'}
+                  : 'Encrypted locally'}
               </span>
             </div>
           )}
@@ -218,7 +218,7 @@ export function ShareLinkModal({
         <div className="mt-4">
           <div className="flex items-center justify-between gap-2">
             <span className="micro-label text-[10px] text-[var(--text-secondary)]">
-              Self-Contained #Fragment URL (Never Sent to Any Server)
+              Shareable Link (Opens in safe view-only mode)
             </span>
             {shareUrl && (
               <span className="text-[10px] font-semibold tabular-nums text-[var(--text-secondary)]">
@@ -273,11 +273,11 @@ export function ShareLinkModal({
         {/* Security Assurance Footer */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-[11px] text-[var(--text-secondary)]">
           <span className="flex items-center gap-1.5">
-            <Link2 className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
-            Compressed via native <code className="font-mono text-[10px]">deflate-raw</code> in URL fragment
+            <Link2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
+            Data stays inside the link — never stored on any server.
           </span>
           <span className="font-display text-[10px] font-bold uppercase tracking-wider text-[var(--success)]">
-            ZERO SERVER LOGS
+            PRIVATE &amp; LOCAL
           </span>
         </div>
       </div>
@@ -335,15 +335,15 @@ export function SandboxPinUnlockModal({
       >
         <div className="flex items-center gap-2 micro-label text-[10px] text-[var(--accent)]">
           <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
-          AES-256-GCM ENCRYPTED SHARE LINK
+          PRIVATE SHARE LINK
         </div>
         <h2 className="mt-1 font-display text-lg font-extrabold tracking-tight text-[var(--text-primary)]">
-          Enter PIN to Unlock CA Preview
+          Enter PIN to View Tax Summary
         </h2>
         <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-          Decryption runs 100% locally in your browser. Opening this link launches{' '}
-          <strong className="text-[var(--text-primary)]">Read-Only Sandbox Mode</strong> and will
-          never overwrite your existing Family Vault profiles.
+          Unlocked privately inside your browser. This opens in{' '}
+          <strong className="text-[var(--text-primary)]">view-only mode</strong> and never changes
+          your saved profiles.
         </p>
 
         <div className="mt-4">
@@ -418,10 +418,10 @@ export function SandboxModeBanner({
           <Eye className="h-4 w-4 shrink-0 text-[var(--warning)]" strokeWidth={2} />
           <div className="min-w-0">
             <span className="font-display text-[11px] font-extrabold uppercase tracking-wider text-[var(--warning)]">
-              SHARED CA SANDBOX MODE (READ-ONLY PREVIEW)
+              VIEW-ONLY SHARED PROFILE
             </span>
             <span className="ml-2 text-xs font-semibold text-[var(--text-primary)]">
-              Viewing: {profileName} · Your local Family Vault is untouched.
+              Viewing: {profileName} · Your saved profiles are untouched.
             </span>
           </div>
         </div>

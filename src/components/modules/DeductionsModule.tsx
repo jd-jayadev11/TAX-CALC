@@ -50,12 +50,12 @@ export function DeductionsModule({
   return (
     <div className="flex flex-col gap-6">
       <div className="border-b border-[var(--border)] pb-4">
-        <div className="micro-label text-[var(--accent)]">CHAPTER VI-A · IT ACT 2025 (SEC 123–138)</div>
-        <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-          Deductions &amp; Tax Shelters
+        <div className="micro-label text-[var(--accent)]">TAX DEDUCTIONS</div>
+        <h1 className="fluid-h1 mt-1 font-display font-extrabold tracking-tight text-[var(--text-primary)]">
+          Tax-Saving Deductions
         </h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Dual-labeled with Income Tax Act, 2025 sections and familiar 1961 Act equivalents. Total allowed: {formatINR(result.newRegime.totalChapter6ADeductions)} (New) · {formatINR(result.oldRegime.totalChapter6ADeductions)} (Old).
+          Allowed deductions: {formatINR(result.newRegime.totalChapter6ADeductions)} (New Regime) · {formatINR(result.oldRegime.totalChapter6ADeductions)} (Old Regime).
         </p>
       </div>
 
@@ -63,21 +63,21 @@ export function DeductionsModule({
       <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3 mb-4">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                Eligible Under Both Regimes
+                Allowed in Both Regimes
               </h2>
               <span className="micro-label text-[10px] text-[var(--success)]">
                 · NEW + OLD REGIME
               </span>
             </div>
             <p className="text-xs text-[var(--text-secondary)]">
-              Employer NPS u/s 124 (80CCD(2)) is auto-imported from Salary and capped by Basic+DA percentage.
+              Employer NPS (up to 14% of Basic in New Regime) is pulled automatically from Salary.
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div className="auto-grid-fields-2">
           <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-4">
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-[13px] font-semibold text-[var(--text-primary)]">
@@ -90,7 +90,7 @@ export function DeductionsModule({
 
             {isHuf ? (
               <div className="mt-3 rounded border border-[var(--warning)] bg-[var(--warning-soft)] px-3 py-2 text-[11px] font-semibold text-[var(--warning)]">
-                HUF ENTITY CANNOT EARN SALARY — Employer NPS u/s 80CCD(2) is statutorily disabled for HUF profiles.
+                HUF profiles cannot earn salary, so Employer NPS (80CCD(2)) is not available.
               </div>
             ) : (
               <>
@@ -146,27 +146,27 @@ export function DeductionsModule({
       <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3 mb-4">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                Old Regime Deductions
+                Old Regime Only
               </h2>
               <span className="micro-label text-[10px] text-[var(--warning)]">
                 · OLD REGIME ONLY
               </span>
             </div>
             <p className="text-xs text-[var(--text-secondary)]">
-              Automatically zeroed in New Regime while fully applied in Old Regime comparison.
+              Ignored in New Regime; applied automatically when comparing Old Regime.
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
+        <div className="auto-grid-fields-2">
           <RupeeInput
             id="ded-80c"
             label="EPF, PPF, ELSS, LIC, Home Loan Principal, Tuition"
             sectionTag="SEC 123 (80C)"
             cap={1_50_000}
-            hint="Statutory ceiling ₹1,50,000"
+            hint="Max limit ₹1,50,000"
             value={deductions.sec123_80C}
             onChange={(v) => onUpdate({ sec123_80C: v })}
           />

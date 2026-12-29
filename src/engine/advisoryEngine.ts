@@ -361,15 +361,15 @@ export function generateSmartAdvisory(
           priority: 'high',
           category: 'Salary Arbitrage',
           sectionTag: 'SEC 124 (80CCD(2)) · NEW REGIME',
-          title: 'Restructure Special Allowance into 14% Employer NPS',
+          title: 'Shift Special Allowance to Employer NPS (14%)',
           potentialSaving: saving,
           savingLabel: `POTENTIAL SAVING: ${formatINR(saving)}`,
-          summary: `Employer NPS is one of the only Chapter VI-A shelters allowed in the New Regime (up to 14% of Basic+DA = ${formatINR(maxNewNps)}). You have ${formatINR(npsGap)} of unused NPS headroom.`,
+          summary: `Employer NPS is allowed in the New Regime up to 14% of Basic+DA (${formatINR(maxNewNps)}). You still have ${formatINR(npsGap)} of unused limit.`,
           actionSteps: [
-            `Ask HR/Payroll to route ${formatINR(shiftable)} from taxable Special Allowance into Corporate NPS Tier-I.`,
-            `Reduces New Regime taxable income without increasing CTC, saving ${formatINR(saving)} in tax + cess.`,
+            `Ask payroll to move ${formatINR(shiftable)} from Special Allowance into Corporate NPS.`,
+            `Lowers New Regime taxable income without raising CTC, saving ${formatINR(saving)}.`,
           ],
-          ctaLabel: 'Open Salary Head',
+          ctaLabel: 'Open Salary',
           jumpTab: 'salary',
         });
       }
@@ -393,15 +393,15 @@ export function generateSmartAdvisory(
         priority: 'high',
         category: 'Marginal Relief Cliff',
         sectionTag: 'SEC 156 (87A) · 100% CLIFF ZONE',
-        title: `Escape the ₹12L Marginal Relief Cliff (Save ${formatINR(taxOnCliff)})`,
+        title: `Lower Income Below ₹12L to Save ${formatINR(taxOnCliff)}`,
         potentialSaving: taxOnCliff,
         savingLabel: `POTENTIAL SAVING: ${formatINR(taxOnCliff)}`,
-        summary: `Your New Regime Normal Taxable Income is ${formatINR(newR.normalTaxableIncome)} — only ${formatINR(excessOver12L)} above ₹12,00,000. In this zone, the effective marginal tax rate is up to 100% of every rupee above ₹12L.`,
+        summary: `Your taxable income (${formatINR(newR.normalTaxableIncome)}) is just ${formatINR(excessOver12L)} above ₹12,00,000. Above this point, extra rupees can be taxed up to 100%.`,
         actionSteps: [
-          `Reduce normal taxable income by just ${formatINR(excessOver12L)} via Employer NPS u/s 124 (80CCD(2)) or eligible business expense.`,
-          `Drops New Regime normal slab tax immediately to ₹0 via full Sec 156 (87A) rebate.`,
+          `Trim taxable income by ${formatINR(excessOver12L)} via Employer NPS or business expenses.`,
+          `Drops New Regime normal tax straight to ₹0 under Section 87A.`,
         ],
-        ctaLabel: 'Optimize Salary / NPS',
+        ctaLabel: 'Open Salary / NPS',
         jumpTab: isHuf ? 'business' : 'salary',
       });
     }
@@ -417,20 +417,20 @@ export function generateSmartAdvisory(
     if (reTaxWithCess > 0) {
       const twoHouseNote =
         taxableReLtcg <= 2_00_00_000
-          ? 'Because your property LTCG is ≤ ₹2 Crore, you qualify for the once-in-a-lifetime 2 residential houses reinvestment option.'
-          : 'Reinvestment exemption under Sec 82 (54) is capped at ₹10 Crore.';
+          ? 'Since your gain is ≤ ₹2 Cr, you can reinvest in up to 2 homes once.'
+          : 'Reinvestment exemption under Section 54 is capped at ₹10 Cr.';
       cards.push({
         id: 'adv-sec82-85',
         priority: 'high',
         category: 'Capital Gains Exemption',
         sectionTag: 'SEC 82 (54) & SEC 85 (54EC)',
-        title: 'Eliminate Real Estate LTCG Tax via House Reinvestment or 54EC Bonds',
+        title: 'Save Property Gains Tax via New Home or 54EC Bonds',
         potentialSaving: reTaxWithCess,
         savingLabel: `POTENTIAL SAVING: ${formatINR(reTaxWithCess)}`,
-        summary: `You have ${formatINR(taxableReLtcg)} of taxable property LTCG (tax + cess ~${formatINR(reTaxWithCess)}). Capital Gains exemptions reduce tax in BOTH New and Old Regimes.`,
+        summary: `You have ${formatINR(taxableReLtcg)} of taxable property gains (~${formatINR(reTaxWithCess)} tax). These exemptions work in both regimes.`,
         actionSteps: [
-          `Invest gains in a residential house u/s 82 (54) or park in CGAS before ITR due date. ${twoHouseNote}`,
-          `Or invest up to ₹50,00,000 in REC/PFC/IRFC/NHAI 5-year bonds u/s 85 (54EC) within 6 months of sale (can combine with Sec 82).`,
+          `Reinvest gains in a house (Sec 54) or park in CGAS before filing. ${twoHouseNote}`,
+          `Or invest up to ₹50 Lakh in 54EC bonds within 6 months of sale.`,
         ],
         ctaLabel: 'Open Exemption Studio',
         jumpTab: 'capital-gains',
@@ -448,15 +448,15 @@ export function generateSmartAdvisory(
         priority: 'high',
         category: 'Capital Gains Exemption',
         sectionTag: 'SEC 86 (54F) · BOTH REGIMES',
-        title: 'Shelter Equity / Gold / Unlisted LTCG via Residential House Purchase',
+        title: 'Save Equity, Gold & Unlisted LTCG Tax via Home Purchase',
         potentialSaving: nonHouseTaxWithCess,
         savingLabel: `POTENTIAL SAVING: ${formatINR(nonHouseTaxWithCess)}`,
-        summary: `You owe ~${formatINR(nonHouseTaxWithCess)} on ${formatINR(taxableNonHouseLtcg)} of taxable Equity/Gold/Unlisted LTCG. Sec 86 (54F) grants proportionate exemption up to ₹10 Crore investment in a new residential house (if owning ≤ 1 house on transfer date).`,
+        summary: `You owe ~${formatINR(nonHouseTaxWithCess)} on ${formatINR(taxableNonHouseLtcg)} of long-term gains. Section 54F shields gains up to ₹10 Cr if you buy a home and own at most one house.`,
         actionSteps: [
-          'Model your Net Sale Consideration and Planned House Investment inside the interactive Sec 86 (54F) Studio.',
-          'Remember: Purchase 1 yr before or 2 yrs after transfer, or construct within 3 yrs; deposit unutilized proceeds in CGAS before ITR due date.',
+          'Enter your sale proceeds and planned home budget in the 54F Studio.',
+          'Buy 1 yr before or 2 yrs after sale (3 yrs to build); use CGAS before filing.',
         ],
-        ctaLabel: 'Simulate Sec 86 (54F)',
+        ctaLabel: 'Try 54F Exemption',
         jumpTab: 'capital-gains',
       });
     }
@@ -471,15 +471,15 @@ export function generateSmartAdvisory(
       priority: headroom112A >= 50_000 ? 'medium' : 'info',
       category: 'Tax Harvesting',
       sectionTag: 'SEC 198 (112A) · ANNUAL ₹1.25L',
-      title: `Harvest ${formatINR(headroom112A)} of Tax-Free Equity LTCG Before 31 March`,
+      title: `Book ${formatINR(headroom112A)} of Tax-Free Equity Gains Before 31 March`,
       potentialSaving: futureTaxSaved,
       savingLabel: `FUTURE TAX SAVED: ${formatINR(futureTaxSaved)}`,
-      summary: `Your unused annual ₹1,25,000 tax-free Equity LTCG quota is ${formatINR(headroom112A)}. It does not carry forward if unused before 31 March 2027.`,
+      summary: `You have ${formatINR(headroom112A)} left in your ₹1.25 Lakh yearly tax-free equity LTCG limit. Any unused limit expires on 31 March 2027.`,
       actionSteps: [
-        `Book up to ${formatINR(headroom112A)} of unrealized long-term gains in listed equity or equity mutual funds and re-buy to step up your acquisition cost basis.`,
-        `Locks in up to ${formatINR(futureTaxSaved)} in future 12.5% + 4% cess tax savings permanently.`,
+        `Sell and re-buy up to ${formatINR(headroom112A)} of long-term equity gains to raise your cost price.`,
+        `Saves up to ${formatINR(futureTaxSaved)} in future capital gains tax permanently.`,
       ],
-      ctaLabel: 'Open Harvesting Meter',
+      ctaLabel: 'Open Gain Harvester',
       jumpTab: 'capital-gains',
     });
   }
@@ -495,15 +495,15 @@ export function generateSmartAdvisory(
       priority: stcgTaxWithCess > 10_000 ? 'medium' : 'info',
       category: 'Tax Harvesting',
       sectionTag: 'SEC 110 (70) · LOSS HARVEST',
-      title: 'Offset Realized Equity Gains with Unrealized Portfolio Losses',
+      title: 'Offset Equity Gains with Unrealized Portfolio Losses',
       potentialSaving: stcgTaxWithCess + ltcgTaxWithCess,
       savingLabel: `UP TO ${formatINR(stcgTaxWithCess + ltcgTaxWithCess)} SHELTERABLE`,
-      summary: `You currently owe ${formatINR(stcgTaxWithCess)} on 20% STCG and ${formatINR(ltcgTaxWithCess)} on 12.5% Equity LTCG. Booking unrealized losses before 31 March immediately reduces this tax.`,
+      summary: `You owe ${formatINR(stcgTaxWithCess)} on short-term and ${formatINR(ltcgTaxWithCess)} on long-term equity gains. Booking losses before 31 March cuts this tax directly.`,
       actionSteps: [
-        'Short-Term Capital Losses (STCL) offset 20% STCG first (saving 20.8% per rupee), then 12.5% LTCG.',
-        'Long-Term Capital Losses (LTCL) offset LTCG only (saving 13% per rupee). Use the simulator in Capital Gains.',
+        'Short-term losses cancel 20% STCG first, then 12.5% LTCG.',
+        'Long-term losses cancel LTCG only. Test amounts in Capital Gains.',
       ],
-      ctaLabel: 'Simulate Loss Harvesting',
+      ctaLabel: 'Test Loss Harvesting',
       jumpTab: 'capital-gains',
     });
   }
@@ -526,13 +526,13 @@ export function generateSmartAdvisory(
         priority: 'high',
         category: 'Business & Profession',
         sectionTag: 'SEC 58 (44ADA) · 50% PRESUMPTIVE',
-        title: 'Elect 50% Statutory Presumptive Floor under Sec 44ADA',
+        title: 'Use the 50% Profit Option Under Section 44ADA',
         potentialSaving: saving,
         savingLabel: `POTENTIAL SAVING: ${formatINR(saving)}`,
-        summary: `You declared ${biz.profitPercent44ADA}% profit on ${formatINR(biz.grossReceipts44ADA)} of professional receipts (≤ ₹75L limit). Lowering declared profit to the 50% presumptive floor (where actual net profit permits) cuts tax immediately.`,
+        summary: `You entered ${biz.profitPercent44ADA}% profit on ${formatINR(biz.grossReceipts44ADA)} of freelance receipts (within ₹75L). Declaring 50% profit lowers your tax right away.`,
         actionSteps: [
-          `Reduces taxable professional income from ${formatINR(bestR.business44ADA)} to ${formatINR(Math.round(biz.grossReceipts44ADA * 0.5))}.`,
-          'Also enables the single-installment Advance Tax option (100% by 15 March) if you have no F&O/regular business.',
+          `Lowers taxable profit from ${formatINR(bestR.business44ADA)} to ${formatINR(Math.round(biz.grossReceipts44ADA * 0.5))}.`,
+          'Also lets you pay advance tax in one installment by 15 March.',
         ],
         ctaLabel: 'Review Business & 44ADA',
         jumpTab: 'business',
@@ -559,15 +559,15 @@ export function generateSmartAdvisory(
         priority: 'medium',
         category: 'Business & Profession',
         sectionTag: 'SEC 58 (44ADA) · PRESUMPTIVE CHECK',
-        title: 'Check Eligibility to Switch Regular Books to Sec 44ADA (50% Presumptive)',
+        title: 'Check If You Qualify for 50% Freelance Tax (44ADA)',
         potentialSaving: saving,
         savingLabel: `UP TO ${formatINR(saving)} SAVING`,
-        summary: `If your ${formatINR(biz.regularBooksNetProfit)} regular business profit comes from a notified profession (tech consulting, design, engineering, medical, legal, CA) with gross receipts ≤ ₹75L, Sec 44ADA lets you declare 50% deemed profit with no books of accounts.`,
+        summary: `If your ${formatINR(biz.regularBooksNetProfit)} profit is from tech, design, medical, legal, or CA work with receipts ≤ ₹75L, you may declare 50% profit under 44ADA.`,
         actionSteps: [
-          'Verify your gross professional receipts are ≤ ₹75 Lakh (with ≥ 95% digital receipts).',
-          'Move gross receipts into the Sec 44ADA block to test 50% presumptive taxation & ITR-4 eligibility.',
+          'Check that gross receipts are ≤ ₹75 Lakh (95%+ received digitally).',
+          'Move receipts into the 44ADA section to check ITR-4 eligibility.',
         ],
-        ctaLabel: 'Open Business Head',
+        ctaLabel: 'Open Business',
         jumpTab: 'business',
       });
     }
@@ -611,7 +611,7 @@ export function generateSmartAdvisory(
         title: `Old Regime Is Within ${formatINR(oldGap)} of Beating New Regime`,
         potentialSaving: Math.min(oldGap, Math.round(unusedTotal * 0.312)),
         savingLabel: `NEED ${formatINR(comparison.breakeven.additionalDeductionNeeded)} DEDUCTIONS`,
-        summary: `You need ${formatINR(comparison.breakeven.additionalDeductionNeeded)} of additional Old-Regime deductions to overtake New Regime, and you currently have ${formatINR(unusedTotal)} in unutilized Chapter VI-A limits.`,
+        summary: `Adding ${formatINR(comparison.breakeven.additionalDeductionNeeded)} more in Old-Regime deductions flips the winner. You have ${formatINR(unusedTotal)} of unused limits left.`,
         actionSteps: buckets,
         ctaLabel: 'Explore Deductions',
         jumpTab: 'deductions',
@@ -628,15 +628,15 @@ export function generateSmartAdvisory(
         priority: 'high',
         category: 'HRA & TDS Compliance',
         sectionTag: 'SEC 393(1) SL. 2(i) (194-IB)',
-        title: `Mandatory 2% Rent TDS (${formatINR(hraComp.annualTdsAt2Percent)}) via Form 26QC`,
+        title: `Deduct 2% Rent TDS (${formatINR(hraComp.annualTdsAt2Percent)}) via Form 26QC`,
         potentialSaving: 0,
-        savingLabel: 'STATUTORY COMPLIANCE',
-        summary: `Monthly rent per landlord (${formatINR(hraComp.effectiveMonthlyRentPerOwner)}) exceeds ₹50,000. You must deduct 2% TDS in March (or last tenancy month) and file Form 26QC within 30 days to avoid 1%–1.5%/month interest & late fees.`,
+        savingLabel: 'COMPLIANCE ACTION',
+        summary: `Monthly rent per owner (${formatINR(hraComp.effectiveMonthlyRentPerOwner)}) exceeds ₹50,000. Deduct 2% TDS in March (or last month) and file Form 26QC within 30 days.`,
         actionSteps: [
-          `Deduct ${formatINR(hraComp.annualTdsAt2Percent)} (2% of ${formatINR(hraComp.annualRent)}) and issue Form 16C to landlord.`,
+          `Deduct ${formatINR(hraComp.annualTdsAt2Percent)} (2% of ${formatINR(hraComp.annualRent)}) and give Form 16C to your landlord.`,
           !hraComp.panValidFormat
-            ? `Landlord PAN missing/invalid — Sec 206AA triggers 20% TDS (capped at last month's rent ${formatINR(hraComp.annualTdsWithoutPan20PercentCapped)}).`
-            : 'Landlord PAN validated. If property has co-owners, toggle Co-Owner Split in HRA to re-check the ₹50,000/month per-owner limit.',
+            ? `Without a valid Landlord PAN, TDS jumps to 20% (capped at ${formatINR(hraComp.annualTdsWithoutPan20PercentCapped)}).`
+            : 'Landlord PAN is valid. Turn on Co-Owner Split in HRA if there are multiple owners.',
         ],
         ctaLabel: 'Open HRA & Receipts',
         jumpTab: 'salary',
@@ -647,15 +647,15 @@ export function generateSmartAdvisory(
         priority: 'medium',
         category: 'HRA & TDS Compliance',
         sectionTag: 'CBDT CIRCULAR · HRA PROOF',
-        title: 'Landlord PAN Mandatory for Annual Rent Above ₹1,00,000',
+        title: 'Landlord PAN Required for Rent Above ₹1 Lakh/Year',
         potentialSaving: 0,
         savingLabel: 'COMPLIANCE ACTION',
-        summary: `Annual rent of ${formatINR(hraComp.annualRent)} exceeds ₹1,00,000. Payroll/ITR verification requires a valid 10-character Landlord PAN and signed rent receipts.`,
+        summary: `Your annual rent (${formatINR(hraComp.annualRent)}) exceeds ₹1,00,000. Keep a valid 10-character Landlord PAN and signed rent receipts.`,
         actionSteps: [
-          'Enter and validate Landlord PAN (AAAAA9999A) inside the Salary → HRA Compliance panel.',
-          'Generate and print 12-month or quarterly Rent Receipts directly from the HRA tool.',
+          'Add your landlord’s PAN under Salary → HRA.',
+          'Print ready-to-sign rent receipts directly from the HRA tool.',
         ],
-        ctaLabel: 'Validate PAN & Receipts',
+        ctaLabel: 'Add Landlord PAN',
         jumpTab: 'salary',
       });
     }
@@ -666,22 +666,22 @@ export function generateSmartAdvisory(
   const cfItems: string[] = [];
   if (loss.intradaySpeculativeLossCarryForward > 0) {
     cfItems.push(
-      `Speculative Intraday Loss: ${formatINR(loss.intradaySpeculativeLossCarryForward)} (4-year carry-forward; offsets future speculative profits only).`,
+      `Intraday Loss: ${formatINR(loss.intradaySpeculativeLossCarryForward)} (carry forward 4 yrs for intraday profits).`,
     );
   }
   if (loss.fnoLossCarryForward > 0) {
     cfItems.push(
-      `F&O / Non-Speculative Business Loss: ${formatINR(loss.fnoLossCarryForward)} (8-year carry-forward; requires ${comparison.itr.form}).`,
+      `F&O / Business Loss: ${formatINR(loss.fnoLossCarryForward)} (carry forward 8 yrs; file ${comparison.itr.form}).`,
     );
   }
   if (loss.stclCarryForward > 0 || loss.ltclCarryForward > 0) {
     cfItems.push(
-      `Capital Losses: STCL ${formatINR(loss.stclCarryForward)} + LTCL ${formatINR(loss.ltclCarryForward)} (8-year carry-forward; requires ${comparison.itr.form}).`,
+      `Capital Losses: STCL ${formatINR(loss.stclCarryForward)} + LTCL ${formatINR(loss.ltclCarryForward)} (carry forward 8 yrs).`,
     );
   }
   if (loss.housePropertyLossCarryForward > 0) {
     cfItems.push(
-      `Unabsorbed House Property Loss: ${formatINR(loss.housePropertyLossCarryForward)} (8-year carry-forward; offsets future HP income).`,
+      `House Property Loss: ${formatINR(loss.housePropertyLossCarryForward)} (carry forward 8 yrs).`,
     );
   }
 
@@ -700,12 +700,12 @@ export function generateSmartAdvisory(
       priority: 'medium',
       category: 'Loss Carry-Forward',
       sectionTag: `SEC 139(3) · ${comparison.itr.form}`,
-      title: `File ${comparison.itr.form} Before Statutory Due Date to Preserve ${formatINR(totalLossCF)} in Losses`,
+      title: `File ${comparison.itr.form} on Time to Carry Forward ${formatINR(totalLossCF)} in Losses`,
       potentialSaving: Math.round(totalLossCF * 0.2),
       savingLabel: `LOSS SHIELD: ${formatINR(totalLossCF)}`,
-      summary: `Filing a belated return forfeits carry-forward rights for Capital, F&O, and Speculative losses. File on time before ${isAuditLikely ? '31 Oct 2027 (Audit) / 31 Jul 2027 (Non-Audit)' : '31 July 2027'}.`,
+      summary: `Late filing cancels carry-forward for capital, F&O, and intraday losses. File before ${isAuditLikely ? '31 Oct 2027 (Audit) / 31 Jul 2027 (Non-Audit)' : '31 July 2027'}.`,
       actionSteps: cfItems,
-      ctaLabel: 'View Computation Sheet',
+      ctaLabel: 'View Tax Summary',
       jumpTab: 'computation',
     });
   }

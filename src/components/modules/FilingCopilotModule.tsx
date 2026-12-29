@@ -264,15 +264,13 @@ export function FilingCopilotModule({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="micro-label text-[10px] text-[var(--accent)]">
-              ZERO-SERVER ITD FILING COMMAND CENTER · TY 2026–27 (AY 2027–28)
+              E-FILING ASSISTANT
             </div>
-            <h2 className="mt-1 font-display text-[20px] font-extrabold tracking-tight text-[var(--text-primary)]">
-              ITD Portal Filing Co-Pilot
+            <h2 className="mt-1 font-display fluid-h1 font-extrabold tracking-tight text-[var(--text-primary)]">
+              File on Income Tax Portal
             </h2>
             <p className="mt-1 max-w-[68ch] text-[13px] text-[var(--text-secondary)]">
-              File directly on <span className="font-semibold text-[var(--text-primary)]">eportal.incometax.gov.in</span>{' '}
-              with 1-click comma-free integer copy, surgical Prefill-JSON merging with 25 statutory rules,
-              or the local Manifest V3 Chrome/Edge Autofill Extension.
+              Copy clean numbers, merge into your ITD Prefill JSON, or auto-fill with our Chrome extension.
             </p>
           </div>
 
@@ -304,32 +302,32 @@ export function FilingCopilotModule({
         <div
           role="tablist"
           aria-label="Filing Co-Pilot Modes"
-          className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-4"
+          className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] gap-2"
         >
           {(
             [
               {
                 id: 'mirror',
-                label: '1. Online ITD Mirror',
-                sub: '5-Step 1-Click Raw Copy',
+                label: '1. Copy & Paste',
+                sub: 'Step-by-step portal values',
                 icon: Layers,
               },
               {
                 id: 'merger',
-                label: '2. Prefill Merger',
-                sub: '25-Rule Pre-Validator',
+                label: '2. Merge Prefill JSON',
+                sub: '25-check ready file',
                 icon: FileJson,
               },
               {
                 id: 'extension',
-                label: '3. Chrome Extension',
-                sub: 'MV3 ZIP + Signed Bridge',
+                label: '3. Chrome Auto-Pilot',
+                sub: '1-click portal autofill',
                 icon: Puzzle,
               },
               {
                 id: 'sandbox',
-                label: '4. Autofill Sandbox',
-                sub: 'Live Mock ITD Portal',
+                label: '4. Practice Sandbox',
+                sub: 'Test autofill safely',
                 icon: FlaskConical,
               },
             ] as const
@@ -343,21 +341,23 @@ export function FilingCopilotModule({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setMode(tab.id)}
-                className={`flex items-center gap-2.5 rounded-[var(--radius-control)] border px-3 py-2.5 text-left transition-colors ${
+                className={`flex min-w-0 items-start gap-2.5 rounded-[var(--radius-control)] border px-3 py-2.5 text-left transition-colors ${
                   active
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
                     : 'border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--text-secondary)]/50 hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Icon
-                  className={`h-4 w-4 shrink-0 ${active ? 'text-[var(--accent)]' : ''}`}
+                  className={`mt-0.5 h-4 w-4 shrink-0 ${active ? 'text-[var(--accent)]' : ''}`}
                   strokeWidth={1.75}
                 />
                 <div className="min-w-0">
-                  <div className="font-display text-[11px] font-bold tracking-wide uppercase truncate">
+                  <div className="font-display text-[11px] font-bold tracking-wide uppercase leading-snug">
                     {tab.label}
                   </div>
-                  <div className="text-[11px] text-[var(--text-secondary)] truncate">{tab.sub}</div>
+                  <div className="mt-0.5 text-[11px] text-[var(--text-secondary)] leading-snug">
+                    {tab.sub}
+                  </div>
                 </div>
               </button>
             );
@@ -379,7 +379,7 @@ export function FilingCopilotModule({
             )}
             <div className="min-w-0">
               <div className="micro-label text-[9.5px] text-[var(--text-secondary)]">
-                LIVE PRE-FILING CHECK &amp; {targetFormKey} JSON INTEGRITY
+                PRE-FILING CHECK · {targetFormKey}
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] tabular-nums">
                 <span className="font-semibold text-[var(--success)]">
@@ -392,7 +392,7 @@ export function FilingCopilotModule({
                       : 'text-[var(--text-secondary)]'
                   }`}
                 >
-                  {liveReadiness.actionNeededCount} Action Needed
+                  {liveReadiness.actionNeededCount} To Review
                 </span>
                 <span
                   className={`font-semibold ${
@@ -400,7 +400,7 @@ export function FilingCopilotModule({
                   }`}
                 >
                   JSON {draftIntegrity.passedCount}/{draftIntegrity.checks.length}{' '}
-                  {draftIntegrity.ok ? 'Balanced' : 'Mismatch'}
+                  {draftIntegrity.ok ? 'Ready' : 'Mismatch'}
                 </span>
               </div>
             </div>
@@ -415,25 +415,25 @@ export function FilingCopilotModule({
                   draftJson,
                 )
               }
-              className="inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--text-primary)] uppercase hover:border-[var(--accent)] whitespace-nowrap"
+              className="btn-adaptive inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)]"
             >
               <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              DRAFT JSON
+              <span>DRAFT JSON</span>
             </button>
             <button
               type="button"
               aria-expanded={showReadinessDrawer}
               onClick={() => setShowReadinessDrawer((prev) => !prev)}
-              className="inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)]/45 bg-[var(--accent-soft)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--accent)] uppercase hover:border-[var(--accent)] whitespace-nowrap"
+              className="btn-adaptive inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)]/45 bg-[var(--accent-soft)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--accent)] uppercase hover:border-[var(--accent)]"
             >
               {showReadinessDrawer ? (
                 <>
-                  HIDE CHECKS
+                  <span>HIDE CHECKS</span>
                   <ChevronUp className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
                 </>
               ) : (
                 <>
-                  VIEW CHECKS
+                  <span>VIEW CHECKS</span>
                   <ChevronDown className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
                 </>
               )}
@@ -535,8 +535,8 @@ export function FilingCopilotModule({
         <div className="space-y-4">
           {/* Progress Header */}
           <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
                 <div className="micro-label text-[10px] text-[var(--text-secondary)]">
                   E-FILING PROGRESS TRACKER
                 </div>
@@ -550,23 +550,23 @@ export function FilingCopilotModule({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <a
                   href="https://eportal.incometax.gov.in/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--text-primary)] uppercase hover:border-[var(--accent)] whitespace-nowrap"
+                  className="btn-adaptive inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)]"
                 >
                   <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                  OPEN ITD PORTAL
+                  <span>Open ITD Portal</span>
                 </a>
                 <button
                   type="button"
                   onClick={() => setCopiedIds({})}
-                  className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--text-secondary)] uppercase hover:text-[var(--text-primary)] whitespace-nowrap"
+                  className="btn-adaptive inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] uppercase hover:text-[var(--text-primary)]"
                 >
                   <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                  RESET PROGRESS
+                  <span>Reset</span>
                 </button>
               </div>
             </div>
@@ -783,7 +783,7 @@ export function FilingCopilotModule({
                           <button
                             type="button"
                             onClick={() => void handleCopyMirrorField(field.id, field.rawValue)}
-                            className={`inline-flex min-h-[42px] min-w-[144px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border px-3 py-2 font-display text-[10px] font-bold tracking-wider leading-none uppercase whitespace-nowrap transition-colors ${
+                            className={`btn-adaptive inline-flex min-h-[42px] min-w-[132px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border px-3 py-2 font-display text-[10px] font-bold tracking-wider uppercase transition-colors ${
                               isDone
                                 ? 'border-[var(--success)] bg-[var(--success-soft)] text-[var(--success)]'
                                 : 'border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]'
@@ -792,12 +792,12 @@ export function FilingCopilotModule({
                             {isDone ? (
                               <>
                                 <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                                {justCopied ? 'COPIED!' : 'COPIED / DONE'}
+                                <span>{justCopied ? 'Copied!' : 'Copied'}</span>
                               </>
                             ) : (
                               <>
                                 <Copy className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                                {field.isNumeric ? 'COPY RAW INTEGER' : 'COPY VALUE'}
+                                <span>{field.isNumeric ? 'Copy Number' : 'Copy Value'}</span>
                               </>
                             )}
                           </button>
@@ -821,15 +821,13 @@ export function FilingCopilotModule({
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
               <div className="min-w-0">
                 <div className="micro-label text-[10px] text-[var(--accent)]">
-                  SURGICAL PREFILL MERGER · PRESERVES PERSONAL, BANK &amp; TAN ARRAYS
+                  PREFILL MERGER · KEEPS BANK &amp; TAN DATA
                 </div>
                 <h3 className="mt-1 font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                  Drop Official ITD Portal Prefill JSON
+                  Merge Into Your ITD Prefill JSON
                 </h3>
                 <p className="mt-1 max-w-[66ch] text-[12.5px] text-[var(--text-secondary)]">
-                  Download your pre-filled JSON from e-Filing Portal → Offline Utility, then merge
-                  TAX CALC.&apos;s winning regime and schedules into it locally while running all 25 statutory
-                  pre-validation rules.
+                  Upload your downloaded ITD Prefill JSON to insert your calculated numbers and run 25 checks locally.
                 </p>
               </div>
 
@@ -844,18 +842,18 @@ export function FilingCopilotModule({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider leading-none text-[var(--accent-contrast)] uppercase hover:opacity-90 whitespace-nowrap"
+                  className="btn-adaptive inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90"
                 >
                   <Upload className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                  LOAD PREFILL .JSON
+                  <span>Load Prefill .JSON</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleLoadSamplePrefill}
-                  className="inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider leading-none text-[var(--text-primary)] uppercase hover:border-[var(--accent)] whitespace-nowrap"
+                  className="btn-adaptive inline-flex flex-1 sm:flex-initial min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)]"
                 >
                   <FileCheck2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                  LOAD SAMPLE PREFILL
+                  <span>Try Sample</span>
                 </button>
               </div>
             </div>
@@ -1036,15 +1034,13 @@ export function FilingCopilotModule({
             <div className="flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
               <div>
                 <div className="micro-label text-[10px] text-[var(--accent)]">
-                  STEP 1 · CHECKSUMMED BRIDGE BUNDLE
+                  STEP 1 · SYNC YOUR DATA
                 </div>
                 <h3 className="mt-1 font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                  Copy Signed Autofill Payload
+                  Copy Autofill Data
                 </h3>
                 <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-                  Copies the checksum-verified <code className="font-semibold">TAX_CALC_ITD_BRIDGE_V1</code>{' '}
-                  bundle to your clipboard and broadcasts locally via origin-scoped{' '}
-                  <code className="font-semibold">window.postMessage</code> for instant zero-paste sync.
+                  Copies your verified tax data to clipboard and syncs directly with the Chrome extension.
                 </p>
 
                 <div className="mt-3 grid grid-cols-2 gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3 text-[11.5px] tabular-nums">
@@ -1065,7 +1061,7 @@ export function FilingCopilotModule({
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-[var(--text-secondary)]">INTEGRITY CHECKSUM</div>
+                    <div className="text-[10px] text-[var(--text-secondary)]">CHECKSUM</div>
                     <div className="font-mono text-[11px] font-bold text-[var(--success)]">
                       {signedPayload.checksum}
                     </div>
@@ -1076,10 +1072,10 @@ export function FilingCopilotModule({
               <button
                 type="button"
                 onClick={() => void handleCopySignedPayload()}
-                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2.5 font-display text-[11px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90"
+                className="btn-adaptive mt-4 inline-flex w-full min-h-[42px] items-center justify-center gap-2 rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2.5 font-display text-[11px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90"
               >
-                <ClipboardCheck className="h-4 w-4" strokeWidth={1.75} />
-                COPY SIGNED AUTOFILL PAYLOAD
+                <ClipboardCheck className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <span>Copy Autofill Data</span>
               </button>
             </div>
 
@@ -1112,16 +1108,13 @@ export function FilingCopilotModule({
               <div className="hidden lg:flex lg:flex-col lg:justify-between lg:h-full">
                 <div>
                   <div className="micro-label text-[10px] text-[var(--accent)]">
-                    STEP 2 · MANIFEST V3 EXTENSION v{EXTENSION_VERSION}
+                    STEP 2 · EXTENSION v{EXTENSION_VERSION}
                   </div>
                   <h3 className="mt-1 font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                    Download Chrome / Edge Extension (.ZIP)
+                    Download Chrome / Edge Extension
                   </h3>
                   <p className="mt-1 text-[12.5px] text-[var(--text-secondary)]">
-                    Hands-free Auto-Pilot v{EXTENSION_VERSION} with Live DOM Introspection for{' '}
-                    <strong className="text-[var(--text-primary)]">ITR-1/2/3/4</strong>, MAIN-world iframe SYNC TAB,
-                    strict schedule &amp; field-type writing, two-step Save/Confirm orchestration,
-                    and zero URL-tampering session kill-switch.
+                    Fills ITR-1, ITR-2, ITR-3, and ITR-4 directly in your open browser tab with 1 click.
                   </p>
 
                   <ol className="mt-3 space-y-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3 text-[12px] text-[var(--text-primary)]">
@@ -1142,10 +1135,10 @@ export function FilingCopilotModule({
                 <button
                   type="button"
                   onClick={handleDownloadExtension}
-                  className="mt-4 inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2.5 font-display text-[11px] font-bold tracking-wider text-[var(--accent)] uppercase hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
+                  className="btn-adaptive mt-4 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2.5 font-display text-[11px] font-bold tracking-wider text-[var(--accent)] uppercase hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
                 >
-                  <Download className="h-4 w-4" strokeWidth={1.75} />
-                  DOWNLOAD CHROME / EDGE EXTENSION (.ZIP)
+                  <Download className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  <span>Download Extension (.ZIP)</span>
                 </button>
               </div>
             </div>
@@ -1219,10 +1212,10 @@ export function FilingCopilotModule({
             <button
               type="button"
               onClick={() => setMode('sandbox')}
-              className="inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider leading-none text-[var(--accent-contrast)] uppercase hover:opacity-90 whitespace-nowrap shrink-0"
+              className="btn-adaptive inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90 shrink-0"
             >
               <FlaskConical className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              OPEN AUTOFILL SANDBOX
+              <span>Open Practice Sandbox</span>
             </button>
           </div>
         </div>

@@ -178,24 +178,16 @@ export function TopHeader({
       {/* Row 1: Single Sleek 56px Bar on Desktop, Compact Bar on Mobile */}
       <div className="pwa-safe-x mx-auto flex min-h-[46px] lg:h-14 max-w-[1600px] items-center justify-between gap-2 lg:gap-3 pb-1.5 lg:pb-0">
         {/* Brand Zone (+ Desktop Profile Vault Switcher & Inline Status/Age Segmented Pills) */}
-        <div className="flex items-center gap-2 lg:gap-2.5 min-w-0">
+        <div className="flex flex-1 items-center gap-2 lg:gap-2.5 min-w-0">
           <div className="flex items-center gap-2 shrink-0">
             <span className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[var(--text-primary)] whitespace-nowrap leading-none">
               TAX CALC<span className="text-[var(--accent)]">.</span>
             </span>
             <span
-              title="100% Local Engine · Zero Server Uploads · TY 2026–27"
-              className="hidden 2xl:inline-flex items-center gap-1 micro-label text-[9.5px] text-[var(--text-secondary)] whitespace-nowrap"
+              title="100% Private · Offline Ready · TY 2026–27"
+              className="hidden 2xl:inline-flex items-center micro-label text-[9.5px] text-[var(--text-secondary)] whitespace-nowrap"
             >
-              <Lock className="h-3 w-3 text-[var(--success)] shrink-0" strokeWidth={1.75} />
-              TY 2026–27 · LOCAL
-            </span>
-            <span
-              title="100% Local Engine · Zero Server Uploads"
-              aria-label="100% Local Engine · Zero Server Uploads"
-              className="hidden lg:inline-flex 2xl:hidden items-center justify-center text-[var(--success)] shrink-0"
-            >
-              <Lock className="h-3 w-3" strokeWidth={1.75} />
+              TY 2026–27
             </span>
           </div>
 
@@ -584,7 +576,7 @@ export function TopHeader({
             <div className="flex items-center justify-center gap-1.5 border-t border-[var(--border)] pt-3 text-[10px] font-semibold text-[var(--text-secondary)]">
               <Lock className="h-3 w-3 text-[var(--success)] shrink-0" strokeWidth={1.75} />
               <span className="font-display tracking-wider uppercase">
-                100% Local Engine · Zero Server Uploads
+                100% Private · Offline Ready
               </span>
             </div>
           </div>

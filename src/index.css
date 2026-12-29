@@ -490,3 +490,61 @@ input[type="checkbox"]:focus-visible {
   outline-offset: 2px;
 }
 
+/* Container-query adaptive workspace root */
+.adaptive-pane {
+  container-type: inline-size;
+  container-name: workspace;
+}
+
+/* Self-adapting grids that reflow automatically by actual container space */
+.auto-grid-cards-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 248px), 1fr));
+  gap: 1rem;
+}
+.auto-grid-kpi-4 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 0.75rem;
+}
+@container workspace (max-width: 359px) {
+  .auto-grid-kpi-4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container workspace (min-width: 360px) and (max-width: 759px) {
+  .auto-grid-kpi-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container workspace (min-width: 760px) {
+  .auto-grid-kpi-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.auto-grid-fields-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 1rem;
+}
+
+/* Fluid KPI numerals & headings that scale smoothly without ellipsis truncation */
+.fluid-kpi-num {
+  font-size: clamp(1.05rem, 2.2cqi + 0.65rem, 1.4rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.fluid-h1 {
+  font-size: clamp(1.25rem, 2.4cqi + 0.75rem, 1.55rem);
+  line-height: 1.22;
+}
+
+/* Adaptive buttons: allow clean balanced 2-line wrap on narrow containers instead of spilling */
+.btn-adaptive {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  text-wrap: balance;
+  text-align: center;
+  line-height: 1.25;
+}

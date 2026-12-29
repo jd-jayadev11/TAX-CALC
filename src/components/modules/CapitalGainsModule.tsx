@@ -42,12 +42,12 @@ export function CapitalGainsModule({
   return (
     <div className="flex flex-col gap-6">
       <div className="border-b border-[var(--border)] pb-4">
-        <div className="micro-label text-[var(--accent)]">HEAD 04 · SEC 45–55 · SPECIAL RATES</div>
-        <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-          Capital Gains & Virtual Digital Assets
+        <div className="micro-label text-[var(--accent)]">INVESTMENT GAINS</div>
+        <h1 className="fluid-h1 mt-1 font-display font-extrabold tracking-tight text-[var(--text-primary)]">
+          Stocks, Mutual Funds, Property &amp; Crypto
         </h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Listed Equity STCG @ 20% (111A), Equity LTCG @ 12.5% above ₹1.25L (112A), Real Estate grandfathering comparator, Debt MF at slab, and Crypto VDA @ flat 30%.
+          Equity STCG (20%), Equity LTCG (12.5% above ₹1.25L), Property sale, Debt funds, and Crypto (30%).
         </p>
       </div>
 
@@ -59,7 +59,7 @@ export function CapitalGainsModule({
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div className="auto-grid-fields-2">
           <RupeeInput
             id="cg-111a"
             label="Short-Term Capital Gains (≤ 12 Months)"
@@ -83,7 +83,7 @@ export function CapitalGainsModule({
           <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
             Schedule 112A Transaction Metadata (ITD Portal Save &amp; Confirm)
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="auto-grid-fields-2">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="cg-112a-isin" className="text-[13px] font-medium text-[var(--text-primary)]">
                 ISIN Code
@@ -97,7 +97,7 @@ export function CapitalGainsModule({
                 className="w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
               />
             </div>
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <div className="flex flex-col gap-1.5">
               <label htmlFor="cg-112a-share-name" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Name of Share / Mutual Fund Unit
               </label>
@@ -111,7 +111,7 @@ export function CapitalGainsModule({
               />
             </div>
           </div>
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="mt-4 auto-grid-fields-2">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="cg-112a-qty" className="text-[13px] font-medium text-[var(--text-primary)]">
                 No. of Shares / Units
@@ -188,7 +188,7 @@ export function CapitalGainsModule({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div className="auto-grid-fields-2">
           <RupeeInput
             id="cg-re-sale"
             label="Net Sale Consideration"
@@ -221,18 +221,18 @@ export function CapitalGainsModule({
             />
             <div>
               <span className="text-sm font-semibold text-[var(--text-primary)]">
-                Acquired before 23 July 2024 (Resident Grandfathering Option)
+                Bought before 23 July 2024 (Compare 12.5% vs 20% with indexation)
               </span>
               <p className="text-xs text-[var(--text-secondary)]">
                 {isResident
-                  ? 'Enter CII Indexed Cost below—engine automatically selects the lower tax between 12.5% without indexation and 20% with indexation.'
-                  : 'Available only to Resident Individuals & HUFs (switch status to Resident to compare).'}
+                  ? 'We automatically pick whichever option gives you lower tax.'
+                  : 'Available for Indian residents only.'}
               </p>
             </div>
           </label>
 
           {isResident && capitalGains.realEstate.acquiredBeforeJuly23_2024 && (
-            <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 items-start">
+            <div className="mt-4 auto-grid-fields-2 items-start">
               <RupeeInput
                 id="cg-re-indexed"
                 label="Indexed Cost of Acquisition (CII Adjusted)"
@@ -289,7 +289,7 @@ export function CapitalGainsModule({
           <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
             Property Transfer &amp; Buyer Metadata (ITD Portal Mandatory)
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="auto-grid-fields-2">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="cg-re-purchase-date" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Purchase Date (DD-MMM-YYYY)
@@ -403,7 +403,7 @@ export function CapitalGainsModule({
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div className="auto-grid-fields-2">
           <RupeeInput
             id="cg-other-112"
             label="Gold, Unlisted & Overseas Shares LTCG (> 24m)"
@@ -443,7 +443,7 @@ export function CapitalGainsModule({
           <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
             Schedule VDA Transaction Metadata (ITD Portal Mandatory)
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="auto-grid-fields-2">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="cg-vda-acq-date" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Date of Acquisition (DD-MMM-YYYY)
@@ -499,11 +499,11 @@ export function CapitalGainsModule({
             Intra-Head Capital Loss Set-Off (Current / Brought Forward)
           </h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            STCL offsets both STCG and LTCG; LTCL offsets ONLY LTCG. Neither can offset Crypto VDA gains.
+            Short-term losses offset both STCG &amp; LTCG. Long-term losses offset LTCG only.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div className="auto-grid-fields-2">
           <RupeeInput
             id="cg-stcl"
             label="Short-Term Capital Loss (STCL)"

@@ -234,47 +234,47 @@ export function GlobalAssetsModule({ state, result, onUpdateState }: GlobalAsset
   return (
     <div className="flex flex-col gap-6">
       {/* Header */}
-      <div className="flex flex-col gap-3 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border)] pb-4">
+        <div className="min-w-0 flex-1 basis-[280px]">
           <div className="micro-label text-[10px] text-[var(--accent)]">
-            SCHEDULES FA · FSI · TR (FORM 67) · AL · CFL
+            FOREIGN ASSETS &amp; PAST LOSSES
           </div>
-          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-            Global Assets, AL &amp; Loss Ledger
+          <h1 className="fluid-h1 mt-1 font-display font-extrabold tracking-tight text-[var(--text-primary)]">
+            Foreign Stocks (RSU), Net Worth &amp; Past Losses
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Track US RSUs/foreign holdings, DTAA Form 67 tax credits, Schedule AL (&gt;₹1 Cr), and 8-year carry-forward losses.
+            Disclose US RSUs/foreign accounts (Schedule FA), foreign tax credit (Form 67), assets &gt;₹1 Cr (Schedule AL), and past losses (CFL).
           </p>
         </div>
 
         <button
           type="button"
           onClick={handleLoadSampleRsu}
-          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)] whitespace-nowrap self-start sm:self-auto"
+          className="btn-adaptive inline-flex shrink-0 min-h-[38px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)] sm:whitespace-nowrap"
         >
-          <FilePlus2 className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+          <FilePlus2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
           Load Sample US RSU
         </button>
       </div>
 
       {/* Inner Switcher */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className="auto-grid-cards-3">
         {[
           {
             id: 'fa-fsi' as InnerTab,
-            label: 'Schedule FA / FSI & DTAA',
+            label: 'Schedule FA & Foreign Tax',
             sub: `${foreignAssets.length} Asset(s) · FTC ${formatINR(summary.totalDtaaCreditEligibleInr)}`,
             icon: Globe2,
           },
           {
             id: 'schedule-al' as InnerTab,
-            label: 'Schedule AL (>₹1 Cr)',
+            label: 'Assets & Liabilities (>₹1 Cr)',
             sub: summary.scheduleAlRequired ? 'MANDATORY' : 'Optional below ₹1 Cr',
             icon: Landmark,
           },
           {
             id: 'cfl' as InnerTab,
-            label: 'Schedule CFL (Losses)',
+            label: 'Brought-Forward Losses',
             sub: `${cflSummary.rows.length} Entry · ${formatINR(cflSummary.totalEligibleRemaining)}`,
             icon: Layers,
           },
@@ -286,21 +286,21 @@ export function GlobalAssetsModule({ state, result, onUpdateState }: GlobalAsset
               key={tab.id}
               type="button"
               onClick={() => setInnerTab(tab.id)}
-              className={`flex items-center gap-2.5 rounded-[var(--radius-control)] border p-3 text-left transition-colors ${
+              className={`flex items-start gap-2.5 rounded-[var(--radius-control)] border p-3 text-left transition-colors ${
                 active
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                   : 'border-[var(--border)] bg-[var(--bg-surface)] hover:border-[var(--accent)]/60'
               }`}
             >
               <Icon
-                className={`h-4 w-4 shrink-0 ${active ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)]'}`}
+                className={`mt-0.5 h-4 w-4 shrink-0 ${active ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)]'}`}
                 strokeWidth={1.75}
               />
               <div className="min-w-0">
-                <div className="font-display text-[11px] font-bold text-[var(--text-primary)] truncate">
+                <div className="font-display text-[11px] font-bold leading-snug break-words text-[var(--text-primary)]">
                   {tab.label}
                 </div>
-                <div className="text-[10.5px] text-[var(--text-secondary)] truncate tabular-nums">
+                <div className="mt-0.5 text-[10.5px] leading-snug break-words text-[var(--text-secondary)] tabular-nums">
                   {tab.sub}
                 </div>
               </div>
@@ -313,12 +313,12 @@ export function GlobalAssetsModule({ state, result, onUpdateState }: GlobalAsset
       {innerTab === 'fa-fsi' && (
         <div className="space-y-4">
           {/* Summary Strip */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="auto-grid-cards-3">
             <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-3.5">
               <div className="micro-label text-[9.5px] text-[var(--text-secondary)]">
                 Total Peak Foreign Assets
               </div>
-              <div className="mt-1 font-display text-[18px] font-extrabold text-[var(--text-primary)] tabular-nums">
+              <div className="fluid-kpi-num mt-1 font-display font-extrabold text-[var(--text-primary)] tabular-nums">
                 {formatINR(summary.totalForeignAssetsPeakInr)}
               </div>
             </div>
@@ -326,15 +326,15 @@ export function GlobalAssetsModule({ state, result, onUpdateState }: GlobalAsset
               <div className="micro-label text-[9.5px] text-[var(--text-secondary)]">
                 Closing Balance (Dec 31)
               </div>
-              <div className="mt-1 font-display text-[18px] font-extrabold text-[var(--text-primary)] tabular-nums">
+              <div className="fluid-kpi-num mt-1 font-display font-extrabold text-[var(--text-primary)] tabular-nums">
                 {formatINR(summary.totalForeignAssetsClosingInr)}
               </div>
             </div>
             <div className="rounded-[var(--radius-card)] border border-[var(--accent)]/40 bg-[var(--accent-soft)] p-3.5">
               <div className="micro-label text-[9.5px] text-[var(--accent)]">
-                Eligible Form 67 DTAA FTC
+                Eligible Form 67 Foreign Tax Credit
               </div>
-              <div className="mt-1 font-display text-[18px] font-extrabold text-[var(--accent)] tabular-nums">
+              <div className="fluid-kpi-num mt-1 font-display font-extrabold text-[var(--accent)] tabular-nums">
                 {formatINR(summary.totalDtaaCreditEligibleInr)}
               </div>
             </div>
@@ -357,8 +357,8 @@ export function GlobalAssetsModule({ state, result, onUpdateState }: GlobalAsset
 
           {/* Foreign Assets Table */}
           <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="min-w-0">
                 <h3 className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
                   Schedule FA — Foreign Assets (RSUs / ESPP / Shares / Bank)
                 </h3>
@@ -369,9 +369,9 @@ export function GlobalAssetsModule({ state, result, onUpdateState }: GlobalAsset
               <button
                 type="button"
                 onClick={handleAddAsset}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase whitespace-nowrap"
+                className="btn-adaptive inline-flex min-h-[34px] items-center gap-1 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase"
               >
-                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
                 Add Asset
               </button>
             </div>
@@ -387,7 +387,7 @@ export function GlobalAssetsModule({ state, result, onUpdateState }: GlobalAsset
                     key={asset.id}
                     className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] p-3"
                   >
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="auto-grid-fields-2">
                       <input
                         type="text"
                         value={asset.country}
@@ -484,21 +484,21 @@ export function GlobalAssetsModule({ state, result, onUpdateState }: GlobalAsset
 
           {/* Foreign Income & Form 67 DTAA Relief */}
           <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="min-w-0">
                 <h3 className="font-display text-[13.5px] font-extrabold text-[var(--text-primary)]">
-                  Schedule FSI / TR — Foreign Income &amp; DTAA Credit (Sec 159 / 90)
+                  Foreign Income &amp; DTAA Credit (Form 67)
                 </h3>
                 <p className="text-[11.5px] text-[var(--text-secondary)]">
-                  Form 67 relief is automatically capped at the lower of foreign tax withheld and Indian average tax on that income.
+                  Credit is capped at the lower of foreign tax paid and Indian tax on that income.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleAddForeignIncome}
-                className="inline-flex min-h-[34px] items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)] whitespace-nowrap"
+                className="btn-adaptive inline-flex min-h-[34px] items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)]"
               >
-                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
                 Add Income
               </button>
             </div>
@@ -619,7 +619,7 @@ export function GlobalAssetsModule({ state, result, onUpdateState }: GlobalAsset
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="auto-grid-fields-2">
             {(
               [
                 ['immovablePropertyCost', 'Immovable Property (Land / House at Cost)'],
@@ -650,22 +650,22 @@ export function GlobalAssetsModule({ state, result, onUpdateState }: GlobalAsset
             ))}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 border-t border-[var(--border)] pt-4 sm:grid-cols-3">
+          <div className="auto-grid-cards-3 border-t border-[var(--border)] pt-4">
             <div className="rounded-[var(--radius-control)] bg-[var(--bg-canvas)] p-3">
               <div className="micro-label text-[9.5px] text-[var(--text-secondary)]">Gross Assets</div>
-              <div className="mt-1 font-display text-[17px] font-extrabold text-[var(--text-primary)] tabular-nums">
+              <div className="fluid-kpi-num mt-1 font-display font-extrabold text-[var(--text-primary)] tabular-nums">
                 {formatINR(summary.scheduleAlGrossAssets)}
               </div>
             </div>
             <div className="rounded-[var(--radius-control)] bg-[var(--bg-canvas)] p-3">
               <div className="micro-label text-[9.5px] text-[var(--text-secondary)]">Total Liabilities</div>
-              <div className="mt-1 font-display text-[17px] font-extrabold text-[var(--warning)] tabular-nums">
+              <div className="fluid-kpi-num mt-1 font-display font-extrabold text-[var(--warning)] tabular-nums">
                 {formatINR(summary.scheduleAlLiabilities)}
               </div>
             </div>
             <div className="rounded-[var(--radius-control)] border border-[var(--accent)]/40 bg-[var(--accent-soft)] p-3">
               <div className="micro-label text-[9.5px] text-[var(--accent)]">Declared Net Worth</div>
-              <div className="mt-1 font-display text-[17px] font-extrabold text-[var(--accent)] tabular-nums">
+              <div className="fluid-kpi-num mt-1 font-display font-extrabold text-[var(--accent)] tabular-nums">
                 {formatINR(summary.scheduleAlNetWorth)}
               </div>
             </div>
@@ -689,38 +689,38 @@ export function GlobalAssetsModule({ state, result, onUpdateState }: GlobalAsset
               <button
                 type="button"
                 onClick={handleSyncCurrentYearLosses}
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)] whitespace-nowrap"
+                className="btn-adaptive inline-flex min-h-[36px] items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)]"
               >
-                <Layers className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+                <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
                 Sync Current Losses
               </button>
               <button
                 type="button"
                 onClick={handleAddCflRow}
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase whitespace-nowrap"
+                className="btn-adaptive inline-flex min-h-[36px] items-center gap-1 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase"
               >
-                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
                 Add Loss Year
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="auto-grid-cards-3">
             <div className="rounded-[var(--radius-control)] bg-[var(--bg-canvas)] p-3">
               <div className="micro-label text-[9.5px] text-[var(--text-secondary)]">Eligible Carry-Forward</div>
-              <div className="mt-1 font-display text-[17px] font-extrabold text-[var(--success)] tabular-nums">
+              <div className="fluid-kpi-num mt-1 font-display font-extrabold text-[var(--success)] tabular-nums">
                 {formatINR(cflSummary.totalEligibleRemaining)}
               </div>
             </div>
             <div className="rounded-[var(--radius-control)] bg-[var(--bg-canvas)] p-3">
               <div className="micro-label text-[9.5px] text-[var(--text-secondary)]">Expiring AY 2027–28</div>
-              <div className="mt-1 font-display text-[17px] font-extrabold text-[var(--warning)] tabular-nums">
+              <div className="fluid-kpi-num mt-1 font-display font-extrabold text-[var(--warning)] tabular-nums">
                 {formatINR(cflSummary.totalExpiringThisYear)}
               </div>
             </div>
             <div className="rounded-[var(--radius-control)] bg-[var(--bg-canvas)] p-3">
               <div className="micro-label text-[9.5px] text-[var(--text-secondary)]">Expired (Unusable)</div>
-              <div className="mt-1 font-display text-[17px] font-extrabold text-[var(--danger)] tabular-nums">
+              <div className="fluid-kpi-num mt-1 font-display font-extrabold text-[var(--danger)] tabular-nums">
                 {formatINR(cflSummary.totalExpired)}
               </div>
             </div>

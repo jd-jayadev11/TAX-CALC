@@ -248,18 +248,18 @@ export function ProfileVaultMenu({
                         }}
                         className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left py-0.5"
                       >
-                        <div className="min-w-0">
-                          <div className="font-display text-[11px] font-bold tracking-wider truncate">
+                        <div className="min-w-0 max-w-[180px] sm:max-w-[220px]">
+                          <div className="font-display text-[11px] font-bold tracking-wider break-words leading-snug">
                             {prof.name}
                           </div>
                           <div className="text-[10px] text-[var(--text-secondary)]">
                             {prof.entityType === 'huf'
-                              ? 'HUF Entity · <60 Slab · No Salary'
+                              ? 'HUF · Standard Slab'
                               : prof.taxState.profile.ageBracket === '80plus'
                                 ? 'Individual · 80+ Super Senior'
                                 : prof.taxState.profile.ageBracket === '60to79'
                                   ? 'Individual · 60–79 Senior'
-                                  : 'Individual · <60 yrs'}
+                                  : 'Individual · Under 60'}
                           </div>
                         </div>
                         {isActive && (
@@ -370,7 +370,7 @@ export function ProfileVaultMenu({
       >
         <span className="inline-flex items-center gap-1.5 min-w-0">
           <Users className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
-          <span className="font-display text-[11px] font-bold tracking-wider max-w-[110px] sm:max-w-[140px] truncate">
+          <span className="font-display text-[11px] font-bold tracking-wider max-w-[160px] sm:max-w-[200px] truncate">
             {activeProfile?.name ?? 'SELF'}
           </span>
           {activeProfile?.entityType === 'huf' &&

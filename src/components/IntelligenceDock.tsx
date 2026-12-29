@@ -28,13 +28,6 @@ function RegimeCard({
   const fullTaxStr = formatINR(res.totalTaxLiability);
   const isExtremeTax = Math.abs(res.totalTaxLiability) >= 1_00_00_00_000;
   const displayTaxStr = isExtremeTax ? formatINRCompact(res.totalTaxLiability) : fullTaxStr;
-  const heroSizeClass = isExtremeTax
-    ? 'text-base leading-snug'
-    : fullTaxStr.length >= 13
-      ? 'text-[13.5px] leading-snug'
-      : fullTaxStr.length >= 11
-        ? 'text-[15px] leading-snug'
-        : 'text-lg';
 
   return (
     <motion.div
@@ -89,7 +82,7 @@ function RegimeCard({
           exit={{ opacity: 0, y: -5 }}
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           title={fullTaxStr}
-          className={`mt-1.5 min-w-0 font-display font-extrabold tracking-tight tabular-nums text-[var(--text-primary)] whitespace-nowrap truncate ${heroSizeClass}`}
+          className="mt-1.5 min-w-0 font-display text-[clamp(0.95rem,1.15vw,1.15rem)] font-extrabold leading-tight tracking-tight tabular-nums text-[var(--text-primary)] break-words"
         >
           {displayTaxStr}
         </motion.div>
@@ -97,7 +90,7 @@ function RegimeCard({
       {isExtremeTax && (
         <div
           title={fullTaxStr}
-          className="mt-0.5 text-[10px] leading-tight text-[var(--text-secondary)] tabular-nums truncate"
+          className="mt-0.5 text-[10px] leading-tight text-[var(--text-secondary)] tabular-nums break-words"
         >
           {fullTaxStr}
         </div>
@@ -291,7 +284,7 @@ function IntelligenceContent({
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             className="rounded-[var(--radius-control)] border border-dashed border-[var(--border)] bg-[var(--bg-canvas)]/60 p-3.5 text-[11.5px] leading-relaxed text-[var(--text-secondary)]"
           >
-            Breakeven &amp; tax composition meters activate automatically once you enter income or load a sample profile.
+            Enter income or pick a sample profile to compare regimes.
           </motion.div>
         ) : (
           <motion.div
@@ -308,7 +301,7 @@ function IntelligenceContent({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 micro-label text-[10px] text-[var(--text-secondary)]">
                   <Scale className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
-                  Deduction Breakeven Meter
+                  Old Regime Target
                 </div>
                 <span className="font-display text-[10px] font-bold tabular-nums text-[var(--accent)]">
                   {breakeven.progressPercent}%
@@ -332,23 +325,20 @@ function IntelligenceContent({
               <div className="mt-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                 {breakeven.status === 'new-wins-achievable' && (
                   <>
-                    Old Regime needs{' '}
+                    Add{' '}
                     <strong className="text-[var(--text-primary)] tabular-nums">
                       +{formatINR(breakeven.additionalDeductionNeeded)}
                     </strong>{' '}
-                    more in Old-only deductions (target{' '}
-                    <span className="tabular-nums">{formatINR(breakeven.breakevenTargetDeductions)}</span>)
-                    to beat New Regime.
+                    more in deductions for Old Regime to win.
                   </>
                 )}
                 {breakeven.status === 'old-already-wins' && (
                   <>
-                    You exceeded the Old Regime breakeven by{' '}
+                    Old Regime wins by{' '}
                     <strong className="text-[var(--success)] tabular-nums">
                       +{formatINR(breakeven.surplusDeductionAboveBreakeven)}
                     </strong>{' '}
-                    (current Old-only claims{' '}
-                    <span className="tabular-nums">{formatINR(breakeven.currentOldOnlyDeductions)}</span>).
+                    in deductions.
                   </>
                 )}
                 {(breakeven.status === 'new-wins-unreachable' || breakeven.status === 'equal') && (
@@ -361,7 +351,7 @@ function IntelligenceContent({
             <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)]/70 p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="micro-label text-[10px] text-[var(--text-secondary)]">
-                  Income & Tax Composition
+                  Where Your Income Goes
                 </span>
                 <span className="text-[10px] font-semibold text-[var(--text-secondary)]">
                   {recommendedRegime === 'old' ? 'Old Regime' : 'New Regime'}
@@ -439,10 +429,10 @@ function IntelligenceContent({
       <button
         type="button"
         onClick={onOpenComputation}
-        className="flex w-full items-center justify-between rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+        className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
       >
-        <span>Full CA Computation Sheet</span>
-        <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+        <span>View Full Tax Breakdown</span>
+        <ArrowRight className="h-4 w-4 shrink-0" strokeWidth={1.75} />
       </button>
     </div>
   );

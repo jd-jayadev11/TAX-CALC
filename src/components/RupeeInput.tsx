@@ -116,7 +116,7 @@ export function RupeeInput({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-end justify-between gap-2 sm:min-h-[2.25rem]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 sm:min-h-[2.25rem]">
         <label
           htmlFor={id}
           className="text-[13px] font-medium leading-snug text-[var(--text-primary)]"
@@ -206,17 +206,17 @@ export function RupeeInput({
         )}
       </div>
 
-      {/* Live Indian words or subtle statutory hint */}
-      <div className="flex min-h-[15px] items-center justify-between gap-2">
+      {/* Live Indian words or subtle hint */}
+      <div className="flex min-h-[15px] flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
         {words ? (
-          <span className="font-display text-[10px] font-bold uppercase tracking-[0.09em] text-[var(--accent)] truncate">
+          <span className="font-display text-[10px] font-bold uppercase tracking-[0.09em] leading-snug break-words text-[var(--accent)]">
             {words}
             <span className="ml-1.5 text-[var(--text-secondary)]">
               · {formatINRCompact(value)}
             </span>
           </span>
         ) : hint ? (
-          <span className="text-[11px] text-[var(--text-secondary)]">{hint}</span>
+          <span className="text-[11px] leading-snug text-[var(--text-secondary)]">{hint}</span>
         ) : null}
 
         {exceedsCap && cap !== null && (

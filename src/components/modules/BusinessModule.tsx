@@ -46,12 +46,12 @@ export function BusinessModule({
   return (
     <div className="flex flex-col gap-6">
       <div className="border-b border-[var(--border)] pb-4">
-        <div className="micro-label text-[var(--accent)]">HEAD 03 · PGBP · SEC 28–44ADA</div>
-        <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-          Business, Profession & F&O
+        <div className="micro-label text-[var(--accent)]">BUSINESS &amp; FREELANCE</div>
+        <h1 className="fluid-h1 mt-1 font-display font-extrabold tracking-tight text-[var(--text-primary)]">
+          Freelance, Business &amp; F&amp;O
         </h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Presumptive taxation (44ADA / 44AD), Non-Speculative F&O trading, Speculative Intraday Equity, and Regular Books.
+          Presumptive freelance (44ADA), small business (44AD), F&amp;O trading, and intraday stocks.
         </p>
 
         {/* Live ITR Form Eligibility Pill */}
@@ -88,7 +88,7 @@ export function BusinessModule({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="auto-grid-cards-3">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="biz-itd-code" className="text-[13px] font-medium text-[var(--text-primary)]">
               Business Code
@@ -146,7 +146,7 @@ export function BusinessModule({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="auto-grid-fields-2">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="profile-10iea-earlier" className="text-[12.5px] font-medium text-[var(--text-primary)]">
                 Form 10-IEA (Earlier AY)
@@ -245,7 +245,7 @@ export function BusinessModule({
               Sec 44ADA · Presumptive Profession
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
-              Consultants, engineers, doctors, CAs, designers, freelancers (gross receipts up to ₹75 Lakh).
+              For doctors, engineers, CAs, designers &amp; freelancers (receipts up to ₹75 Lakh).
             </p>
           </div>
           <span className="font-display text-sm font-bold tabular-nums text-[var(--accent)]">
@@ -253,8 +253,8 @@ export function BusinessModule({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-          <div className="sm:col-span-2">
+        <div className="auto-grid-fields-2">
+          <div>
             <RupeeInput
               id="biz-44ada-gross"
               label="Gross Professional Receipts"
@@ -384,7 +384,7 @@ export function BusinessModule({
               Sec 44AD · Presumptive Business
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
-              6% deemed profit on digital/banking receipts · 8% deemed profit on cash/other turnover.
+              6% profit on digital receipts · 8% profit on cash receipts.
             </p>
           </div>
           <span className="font-display text-sm font-bold tabular-nums text-[var(--accent)]">
@@ -392,7 +392,7 @@ export function BusinessModule({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div className="auto-grid-fields-2">
           <RupeeInput
             id="biz-44ad-digital"
             label="Digital / Banking Turnover (6%)"
@@ -539,7 +539,7 @@ export function BusinessModule({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-4">
+        <div className="auto-grid-cards-3 mb-4">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="biz-44ae-code" className="text-[12px] font-medium text-[var(--text-primary)]">
               44AE Business Code
@@ -756,7 +756,7 @@ export function BusinessModule({
                   ITR-4 Disclosure &amp; Exempt Income (DEI · E11–E24)
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  Financial particulars of the business as on 31-Mar (Total E17 must equal Total E25).
+                  Year-end business summary as on 31 March (Total Sources E17 must equal Total Assets E25).
                 </p>
               </div>
               <div className="flex items-center gap-3 text-xs font-bold tabular-nums">
@@ -776,7 +776,7 @@ export function BusinessModule({
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-4">
+            <div className="auto-grid-fields-2 mb-4">
               <RupeeInput id="dei-e11" label="E11 · Own Capital" sectionTag="SRC" value={bp.ownCapital} onChange={(v) => updateBp({ ownCapital: v })} />
               <RupeeInput id="dei-e12" label="E12 · Secured Loans" sectionTag="SRC" value={bp.securedLoans} onChange={(v) => updateBp({ securedLoans: v })} />
               <RupeeInput id="dei-e13" label="E13 · Unsecured Loans" sectionTag="SRC" value={bp.unsecuredLoans} onChange={(v) => updateBp({ unsecuredLoans: v })} />
@@ -961,11 +961,11 @@ export function BusinessModule({
             F&O Trading, Intraday Equity & Regular Books
           </h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Prefix with a minus sign (−) for net losses. F&O loss offsets non-salary heads; Intraday loss is strictly isolated.
+            Use a minus sign (−) for losses. F&amp;O losses offset non-salary income; intraday losses carry forward separately.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div className="auto-grid-fields-2">
           <RupeeInput
             id="biz-fno-pnl"
             label="F&O Trading Net P&L (Non-Speculative)"

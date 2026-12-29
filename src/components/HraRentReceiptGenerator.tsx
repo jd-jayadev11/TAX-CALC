@@ -130,21 +130,17 @@ export function HraRentReceiptGenerator({
                   }`}
                 >
                   {compliance.panValidFormat
-                    ? 'LANDLORD PAN VALIDATED FOR HRA CLAIM'
-                    : 'LANDLORD PAN MANDATORY FOR HRA CLAIM (ANNUAL RENT > ₹1,00,000)'}
+                    ? 'Landlord PAN Verified'
+                    : 'Landlord PAN Required (Rent above ₹1 Lakh/yr)'}
                 </div>
                 <p className="mt-0.5 text-xs text-[var(--text-primary)]">
-                  Annual rent is{' '}
-                  <strong className="tabular-nums">{formatINR(compliance.annualRent)}</strong> (
-                  <span className="tabular-nums">{formatINR(compliance.monthlyRent)}</span>/month).
-                  Employer payroll &amp; ITR require Landlord Name and valid 10-character PAN (format{' '}
-                  <code className="font-mono text-[11px]">AAAAA9999A</code>).
+                  Enter your landlord&apos;s 10-character PAN for HRA claim.
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="mt-3.5 auto-grid-fields-2">
             <div>
               <label
                 htmlFor="hra-landlord-name"
@@ -224,29 +220,14 @@ export function HraRentReceiptGenerator({
                 }`}
               >
                 {compliance.tds194IBTriggered
-                  ? 'SEC 393(1) SL. 2(i) (194-IB) RENT TDS ALERT — DEDUCT 2% TDS'
-                  : 'CO-OWNER SPLIT APPLIED — PER-OWNER RENT ≤ ₹50,000/MO (NO 194-IB TDS)'}
+                  ? '2% Rent TDS Applies (Rent above ₹50,000/month)'
+                  : 'Co-Owner Split Applied — No 2% Rent TDS'}
               </div>
 
               {compliance.tds194IBTriggered ? (
                 <div className="mt-1.5 flex flex-col gap-1.5 text-xs text-[var(--text-primary)]">
                   <p>
-                    Effective monthly rent per landlord is{' '}
-                    <strong className="tabular-nums">
-                      {formatINR(compliance.effectiveMonthlyRentPerOwner)}
-                    </strong>{' '}
-                    (&gt; ₹50,000/month). Deduct{' '}
-                    <strong className="font-display text-sm tabular-nums text-[var(--danger)]">
-                      {formatINR(compliance.annualTdsAt2Percent)}
-                    </strong>{' '}
-                    (2% of annual rent {formatINR(compliance.annualRent)}) in March (or last month of tenancy) and deposit via <strong>Form 26QC</strong> within 30 days, then issue <strong>Form 16C</strong>.
-                  </p>
-                  <p className="text-[11px] text-[var(--text-secondary)]">
-                    <strong className="text-[var(--danger)]">Warning (Sec 206AA):</strong> If Landlord PAN is absent/invalid, TDS rate jumps to <strong>20%</strong>, statutorily capped at last month&apos;s rent (
-                    <strong className="tabular-nums">
-                      {formatINR(compliance.annualTdsWithoutPan20PercentCapped)}
-                    </strong>
-                    ).
+                    Deduct 2% TDS ({formatINR(compliance.annualTdsAt2Percent)}) in March via Form 26QC. Without landlord PAN, TDS is 20% (capped at last month&apos;s rent).
                   </p>
                 </div>
               ) : (
@@ -314,10 +295,10 @@ export function HraRentReceiptGenerator({
             <FileText className="h-4 w-4 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
             <div>
               <div className="font-display text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                Printable 12-Month / Quarterly Rent Receipt Generator
+                Print Rent Receipts (Monthly or Quarterly)
               </div>
               <div className="text-[11px] text-[var(--text-secondary)]">
-                100% client-side formal HRA proof pack with ₹1 revenue stamp box &amp; landlord signature block.
+                Ready-to-sign rent receipts with revenue stamp box.
               </div>
             </div>
           </div>
@@ -335,7 +316,7 @@ export function HraRentReceiptGenerator({
 
         {generatorOpen && (
           <div className="border-t border-[var(--border)] p-4">
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div className="auto-grid-fields-2">
               <div>
                 <label
                   htmlFor="rr-tenant"
@@ -469,7 +450,7 @@ export function HraRentReceiptGenerator({
                 type="button"
                 disabled={hra.annualRentPaid <= 0}
                 onClick={handlePrintReceipts}
-                className="inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 font-display text-[11px] font-bold tracking-wider leading-none uppercase text-[var(--accent-contrast)] transition-opacity hover:opacity-90 disabled:opacity-40 whitespace-nowrap shrink-0"
+                className="btn-adaptive inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 font-display text-[11px] font-bold tracking-wider uppercase text-[var(--accent-contrast)] transition-opacity hover:opacity-90 disabled:opacity-40 shrink-0"
               >
                 <Printer className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                 Print {hra.receiptFrequency === 'monthly' ? '12' : '4'} Rent Receipts

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Share, WifiOff, X } from 'lucide-react';
+import { Download, RefreshCw, Share, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 
 export function PWAInstallButton() {
@@ -103,19 +103,84 @@ export function PWAInstallButton() {
 
 export function OfflineStatusToast() {
   const isOnline = useOnlineStatus();
+  const [swRegistration, setSwRegistration] = useState<ServiceWorkerRegistration | null>(null);
+  const [swDismissed, setSwDismissed] = useState(false);
 
-  if (isOnline) return null;
+  useEffect(() => {
+    const onSwUpdate = (event: Event) => {
+      const customEvent = event as CustomEvent<ServiceWorkerRegistration>;
+      if (customEvent.detail) {
+        setSwRegistration(customEvent.detail);
+        setSwDismissed(false);
+      }
+    };
+    window.addEventListener('taxcalc-sw-update', onSwUpdate);
+    return () => window.removeEventListener('taxcalc-sw-update', onSwUpdate);
+  }, []);
+
+  const handleRefreshApp = () => {
+    if (!swRegistration) return;
+    let reloaded = false;
+    const onControllerChange = () => {
+      if (reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange, { once: true });
+    }
+    if (swRegistration.waiting) {
+      swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
+    } else {
+      window.location.reload();
+    }
+  };
+
+  const showUpdateToast = Boolean(swRegistration && !swDismissed);
+  if (isOnline && !showUpdateToast) return null;
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="no-print fixed bottom-[116px] lg:bottom-20 xl:bottom-4 left-4 z-40 flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--bg-surface)] px-3.5 py-2 shadow-lg"
-    >
-      <WifiOff className="h-3.5 w-3.5 shrink-0 text-[var(--warning)]" strokeWidth={1.75} />
-      <span className="font-display text-[10px] font-bold tracking-wider uppercase text-[var(--text-primary)]">
-        Offline Mode · Local Tax Engine Active
-      </span>
+    <div className="no-print fixed bottom-[116px] lg:bottom-20 xl:bottom-4 left-4 z-40 flex flex-col items-start gap-2">
+      {showUpdateToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2.5 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--bg-surface)] px-3 py-2 shadow-lg"
+        >
+          <RefreshCw className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
+          <span className="font-display text-[10px] font-bold tracking-wider uppercase text-[var(--text-primary)] whitespace-nowrap">
+            New Update Ready
+          </span>
+          <button
+            type="button"
+            onClick={handleRefreshApp}
+            className="rounded-md bg-[var(--accent)] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider uppercase text-[var(--accent-contrast)] hover:opacity-90 transition-opacity whitespace-nowrap"
+          >
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() => setSwDismissed(true)}
+            aria-label="Dismiss update notification"
+            className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+          >
+            <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
+
+      {!isOnline && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--bg-surface)] px-3.5 py-2 shadow-lg"
+        >
+          <WifiOff className="h-3.5 w-3.5 shrink-0 text-[var(--warning)]" strokeWidth={1.75} />
+          <span className="font-display text-[10px] font-bold tracking-wider uppercase text-[var(--text-primary)]">
+            Offline Mode · Local Tax Engine Active
+          </span>
+        </div>
+      )}
     </div>
   );
 }

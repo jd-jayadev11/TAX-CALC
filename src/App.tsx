@@ -81,10 +81,58 @@ import { ImportHubModule } from './components/modules/ImportHubModule';
 import { FilingCopilotModule } from './components/modules/FilingCopilotModule';
 import { ComputationSheetModule } from './components/modules/ComputationSheetModule';
 
+const THEME_SURFACE_HEX: Record<ThemeId, Record<ThemeMode, string>> = {
+  sovereign: { light: '#FFFFFF', dark: '#14161A' },
+  kyoto: { light: '#FAFAF8', dark: '#151B18' },
+  jaipur: { light: '#FFFFFF', dark: '#1C1614' },
+  nordic: { light: '#FFFFFF', dark: '#101014' },
+};
+
+const VALID_NAV_TABS = new Set<NavTabId>([
+  'overview',
+  'salary',
+  'house-property',
+  'business',
+  'capital-gains',
+  'other-sources',
+  'deductions',
+  'taxes-paid',
+  'advance-tax',
+  'global-assets',
+  'reconciliation',
+  'family-hub',
+  'advisory',
+  'import',
+  'filing-copilot',
+  'computation',
+]);
+
 function applyThemeAttributes(theme: ThemeId, mode: ThemeMode) {
   const root = document.documentElement;
   root.setAttribute('data-theme', theme);
   root.setAttribute('data-mode', mode);
+  root.style.colorScheme = mode;
+
+  const themeHex = THEME_SURFACE_HEX[theme]?.[mode] ?? '#14161A';
+  let metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!metaTheme) {
+    metaTheme = document.createElement('meta');
+    metaTheme.name = 'theme-color';
+    document.head.appendChild(metaTheme);
+  }
+  metaTheme.setAttribute('content', themeHex);
+}
+
+function consumeInitialTabFromUrl(): NavTabId {
+  if (typeof window === 'undefined') return 'overview';
+  const params = new URLSearchParams(window.location.search);
+  const rawTab = params.get('tab');
+  if (!rawTab || !VALID_NAV_TABS.has(rawTab as NavTabId)) return 'overview';
+  params.delete('tab');
+  const nextSearch = params.toString();
+  const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+  window.history.replaceState(null, '', nextUrl);
+  return rawTab as NavTabId;
 }
 
 interface SandboxPreviewState {
@@ -100,8 +148,9 @@ function clearUrlHash() {
 
 export default function App() {
   const [vault, setVault] = useState<FamilyVaultState>(() => loadVaultFromStorage());
-  const [activeTab, setActiveTab] = useState<NavTabId>('overview');
+  const [activeTab, setActiveTab] = useState<NavTabId>(() => consumeInitialTabFromUrl());
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [launchedFile, setLaunchedFile] = useState<File | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
 
   // Stage 4: Zero-Server Share & Safe Read-Only Sandbox Mode
@@ -114,6 +163,8 @@ export default function App() {
     [vault],
   );
   const isReadOnlySandbox = sandbox !== null;
+  const isReadOnlySandboxRef = useRef(isReadOnlySandbox);
+  isReadOnlySandboxRef.current = isReadOnlySandbox;
   const taxState = sandbox ? sandbox.taxState : activeProfile.taxState;
   const displayProfileName = sandbox ? sandbox.profileName : activeProfile.name;
   const activePersonaId = sandbox ? null : activeProfile.activePersonaId;
@@ -161,6 +212,35 @@ export default function App() {
 
   // Initialize zero-touch self-learning schema overlay & global sync bridge
   useEffect(() => initLearnedSchemaSync(), []);
+
+  // Register PWA launchQueue consumer for OS "Open with TAX CALC." file handlers
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('launchQueue' in window)) return;
+    const win = window as unknown as {
+      launchQueue?: {
+        setConsumer?: (
+          consumer: (launchParams: { files?: Array<{ getFile: () => Promise<File> }> }) => void,
+        ) => void;
+      };
+    };
+    if (typeof win.launchQueue?.setConsumer !== 'function') return;
+
+    win.launchQueue.setConsumer((launchParams) => {
+      if (isReadOnlySandboxRef.current) return;
+      const handle = launchParams.files?.[0];
+      if (!handle || typeof handle.getFile !== 'function') return;
+      handle
+        .getFile()
+        .then((file) => {
+          if (isReadOnlySandboxRef.current) return;
+          setLaunchedFile(file);
+          setActiveTab('import');
+        })
+        .catch(() => {
+          // Ignore unreadable OS launch file handle
+        });
+    });
+  }, []);
 
   // Desktop smooth & 1.28x faster mouse-wheel scrolling + clean tab-top reset
   useSmoothFastScroll(mainScrollRef, activeTab);
@@ -792,7 +872,7 @@ export default function App() {
 
         <main
           ref={mainScrollRef}
-          className="center-scroll-pane min-w-0 flex-1 lg:h-full lg:overflow-y-auto lg:pt-5 lg:pb-24 xl:pb-5 lg:pr-1"
+          className="@container adaptive-pane center-scroll-pane min-w-0 flex-1 lg:h-full lg:overflow-y-auto lg:pt-5 lg:pb-24 xl:pb-5 lg:pr-1"
         >
           {activeTab === 'overview' && (
             <OverviewDashboardModule
@@ -979,6 +1059,8 @@ export default function App() {
               importedFiles={isReadOnlySandbox ? [] : activeProfile.importedFiles ?? []}
               onApplyImport={handleApplyImport}
               onNavigateTab={setActiveTab}
+              launchedFile={isReadOnlySandbox ? null : launchedFile}
+              onConsumedLaunchedFile={() => setLaunchedFile(null)}
             />
           )}
 

@@ -94,7 +94,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'taxes-paid',
-    label: 'TAXES PAID (TDS/ADV)',
+    label: 'TAXES PAID',
     shortLabel: 'Taxes Paid',
     icon: Receipt,
     getBadge: (ctx) => ({ text: formatINRCompact(ctx.badges.taxesPaid) }),
@@ -122,7 +122,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'reconciliation',
-    label: 'AIS RECONCILE',
+    label: 'AIS MATCH',
     shortLabel: 'Match',
     icon: GitCompareArrows,
     getBadge: (ctx) => ({
@@ -171,8 +171,8 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'computation',
-    label: 'COMPUTATION SHEET',
-    shortLabel: 'Sheet',
+    label: 'TAX SUMMARY',
+    shortLabel: 'Summary',
     icon: FileSpreadsheet,
     getBadge: (ctx) => ({ text: ctx.itrForm.split(' ')[0], accent: true }),
   },
@@ -294,7 +294,7 @@ export function DesktopSidebarNav({
                           className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[var(--accent)]"
                         />
                       )}
-                      <span className="flex items-center gap-2 min-w-0">
+                      <span className="flex flex-1 items-center gap-2 min-w-0">
                         <Icon
                           className={`h-4 w-4 shrink-0 ${
                             active
@@ -303,7 +303,7 @@ export function DesktopSidebarNav({
                           }`}
                           strokeWidth={1.75}
                         />
-                        <span className="font-display text-[10.5px] font-bold tracking-[0.04em] whitespace-nowrap">
+                        <span className="min-w-0 flex-1 font-display text-[10.5px] font-bold tracking-[0.04em] leading-tight">
                           {item.label}
                         </span>
                       </span>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tax-calc-ty2026-27-v6';
+const CACHE_NAME = 'tax-calc-ty2026-27-v7';
 const APP_SHELL_URLS = [
   '/',
   '/index.html',
@@ -14,8 +14,19 @@ self.addEventListener('install', (event) => {
     caches
       .open(CACHE_NAME)
       .then((cache) => cache.addAll(APP_SHELL_URLS).catch(() => undefined))
-      .then(() => self.skipWaiting()),
+      .then(() => {
+        if (!self.registration.active) {
+          return self.skipWaiting();
+        }
+        return undefined;
+      }),
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -48,6 +59,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+  if (url.pathname.startsWith('/api/')) return;
   if (url.origin === self.location.origin && isDevModuleRequest(url)) return;
 
   // Navigation requests: Network-First with cached app shell fallback for offline usage

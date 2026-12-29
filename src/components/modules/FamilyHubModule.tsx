@@ -30,44 +30,44 @@ export function FamilyHubModule({
       <div className="flex flex-col gap-3 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="micro-label text-[10px] text-[var(--accent)]">
-            MULTI-PROFILE VAULT · HOUSEHOLD &amp; HUF OPTIMIZER
+            HOUSEHOLD SUMMARY
           </div>
-          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-            Consolidated Family Tax Hub
+          <h1 className="fluid-h1 mt-1 font-display font-extrabold tracking-tight text-[var(--text-primary)]">
+            Family &amp; HUF Tax Summary
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Aggregate liabilities across SELF, SPOUSE, PARENTS, and HUF profiles with deterministic tax-splitting opportunities and printable executive packet.
+            View combined tax across SELF, SPOUSE, PARENTS, and HUF profiles and print a single family summary.
           </p>
         </div>
 
         <button
           type="button"
           onClick={onPrintFamilyPacket}
-          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90 whitespace-nowrap self-start sm:self-auto"
+          className="btn-adaptive inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-4 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90 self-start sm:self-auto"
         >
-          <Printer className="h-3.5 w-3.5" strokeWidth={1.75} />
-          Print Executive Family Packet
+          <Printer className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+          Print Family Summary
         </button>
       </div>
 
       {/* Household KPIs */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="auto-grid-kpi-4">
         <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
           <div className="micro-label text-[10px] text-[var(--text-secondary)]">
             Combined Gross Income
           </div>
-          <div className="mt-1.5 font-display text-[21px] font-extrabold text-[var(--text-primary)] tabular-nums">
+          <div className="fluid-kpi-num mt-1.5 font-display font-extrabold text-[var(--text-primary)] tabular-nums">
             {formatINR(report.totalGrossIncome)}
           </div>
           <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
-            {report.members.length} Active Vault Profile(s)
+            {report.members.length} Active Profile(s)
           </div>
         </div>
         <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
           <div className="micro-label text-[10px] text-[var(--text-secondary)]">
             Optimal Household Tax
           </div>
-          <div className="mt-1.5 font-display text-[21px] font-extrabold text-[var(--text-primary)] tabular-nums">
+          <div className="fluid-kpi-num mt-1.5 font-display font-extrabold text-[var(--text-primary)] tabular-nums">
             {formatINR(report.totalRecommendedTax)}
           </div>
           <div className="mt-1 text-[11px] text-[var(--text-secondary)] tabular-nums">
@@ -78,7 +78,7 @@ export function FamilyHubModule({
           <div className="micro-label text-[10px] text-[var(--accent)]">
             Combined Regime Savings
           </div>
-          <div className="mt-1.5 font-display text-[21px] font-extrabold text-[var(--accent)] tabular-nums">
+          <div className="fluid-kpi-num mt-1.5 font-display font-extrabold text-[var(--accent)] tabular-nums">
             {formatINR(report.totalFamilySavings)}
           </div>
           <div className="mt-1 text-[11px] font-semibold text-[var(--text-primary)]">
@@ -90,7 +90,7 @@ export function FamilyHubModule({
             {report.totalNetPayable < 0 ? 'Net Household Refund' : 'Net Household Payable'}
           </div>
           <div
-            className={`mt-1.5 font-display text-[21px] font-extrabold tabular-nums ${
+            className={`fluid-kpi-num mt-1.5 font-display font-extrabold tabular-nums ${
               report.totalNetPayable < 0 ? 'text-[var(--success)]' : 'text-[var(--warning)]'
             }`}
           >
@@ -209,7 +209,7 @@ export function FamilyHubModule({
             Your household vault appears balanced. Add SPOUSE, PARENTS, or HUF profiles with income data to unlock cross-member splitting tips.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="auto-grid-fields-2">
             {report.tips.map((tip) => (
               <div
                 key={tip.id}

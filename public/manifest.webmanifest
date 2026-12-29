@@ -1,14 +1,15 @@
 {
   "id": "/",
-  "name": "TAX CALC. — TY 2026–27",
+  "name": "TAX CALC. — Indian Income Tax Calculator (TY 2026–27)",
   "short_name": "TAX CALC.",
-  "description": "Institutional-grade 100% client-side Indian Income Tax Calculator for Tax Year 2026–27 (Income Tax Act, 2025). Offline-capable with Family Vault, Zero-AI Importers, Advance Tax Simulator, and Smart CA Advisory.",
+  "description": "100% client-side Indian Income Tax Calculator & ITD Filing Co-Pilot for Tax Year 2026–27 (IT Act, 2025).",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
   "orientation": "any",
   "background_color": "#0B0C0E",
-  "theme_color": "#0B0C0E",
+  "theme_color": "#14161A",
   "categories": ["finance", "productivity", "utilities"],
   "icons": [
     {
@@ -34,6 +35,71 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Import Form 16 & AIS",
+      "short_name": "Import",
+      "description": "Drop Form 16 PDF, Broker P&L, or AIS/ITD JSON locally",
+      "url": "/?tab=import",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "ITD Filing Co-Pilot",
+      "short_name": "Co-Pilot",
+      "description": "Launch ITD screen mirror, prefill merger, and extension sync",
+      "url": "/?tab=filing-copilot",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "CA Computation Sheet",
+      "short_name": "Sheet",
+      "description": "Open printable tax computation summary sheet",
+      "url": "/?tab=computation",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Advance Tax Simulator",
+      "short_name": "Adv Tax",
+      "description": "Check quarterly advance tax and Sec 234B/234C interest",
+      "url": "/?tab=advance-tax",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "/?tab=import",
+      "accept": {
+        "application/pdf": [".pdf"],
+        "application/json": [".json"],
+        "text/csv": [".csv"],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"]
+      }
     }
   ]
 }

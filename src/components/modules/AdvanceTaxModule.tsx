@@ -157,13 +157,13 @@ export function AdvanceTaxModule({
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2.5 border-b border-[var(--border)] pb-4">
         <div className="min-w-0">
           <div className="micro-label text-[var(--accent)]">
-            SECTIONS 404–408 · SEC 424 (234B) &amp; SEC 425 (234C)
+            INSTALLMENTS &amp; INTEREST
           </div>
-          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-            Fluid Advance Tax &amp; Interest Simulator
+          <h1 className="fluid-h1 mt-1 font-display font-extrabold tracking-tight text-[var(--text-primary)]">
+            Advance Tax &amp; Interest Calculator
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Quarter-aware Capital Gains &amp; Dividends proviso, Q1/Q2 safe-harbor waivers (12% / 36%), Rule 119A rounding, and Challan 280 ledger.
+            Check quarterly installment targets (15 Jun, 15 Sep, 15 Dec, 15 Mar), 234B/234C interest, and Challan 280 payments.
           </p>
         </div>
 
@@ -255,9 +255,9 @@ export function AdvanceTaxModule({
                     `${nextAct.installmentLabel} Settlement`,
                   )
                 }
-                className="mt-2 flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--accent-contrast)] hover:opacity-90 transition-opacity"
+                className="btn-adaptive mt-2 inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--accent-contrast)] hover:opacity-90 transition-opacity"
               >
-                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
                 Record Exact Challan 280
               </button>
             )}
@@ -265,29 +265,29 @@ export function AdvanceTaxModule({
         </div>
 
         {/* KPI Row */}
-        <div className="mt-5 grid grid-cols-2 gap-3 border-t border-[var(--border)] pt-4 sm:grid-cols-5">
+        <div className="auto-grid-kpi-4 mt-5 border-t border-[var(--border)] pt-4">
           <div>
             <div className="text-[11px] text-[var(--text-secondary)]">Total Tax Liability</div>
-            <div className="mt-0.5 font-display text-sm font-bold tabular-nums">
+            <div className="fluid-kpi-num mt-0.5 font-display font-bold tabular-nums">
               {formatINR(simulation.totalTaxLiability)}
             </div>
           </div>
           <div>
             <div className="text-[11px] text-[var(--text-secondary)]">Less TDS / TCS</div>
-            <div className="mt-0.5 font-display text-sm font-bold tabular-nums text-[var(--success)]">
+            <div className="fluid-kpi-num mt-0.5 font-display font-bold tabular-nums text-[var(--success)]">
               −{formatINR(simulation.totalTdsTcs)}
             </div>
           </div>
           <div>
             <div className="text-[11px] text-[var(--text-secondary)]">Net Assessed Tax</div>
-            <div className="mt-0.5 font-display text-sm font-bold tabular-nums">
+            <div className="fluid-kpi-num mt-0.5 font-display font-bold tabular-nums">
               {formatINR(simulation.assessedTaxNetOfTds)}
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-[var(--text-secondary)]">Sec 425 (234C) Int.</div>
+            <div className="text-[11px] text-[var(--text-secondary)]">234C Interest</div>
             <div
-              className={`mt-0.5 font-display text-sm font-bold tabular-nums ${
+              className={`fluid-kpi-num mt-0.5 font-display font-bold tabular-nums ${
                 simulation.interest234C > 0 ? 'text-[var(--warning)]' : 'text-[var(--success)]'
               }`}
             >
@@ -295,9 +295,9 @@ export function AdvanceTaxModule({
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-[var(--text-secondary)]">Sec 424 (234B) Int.</div>
+            <div className="text-[11px] text-[var(--text-secondary)]">234B Interest</div>
             <div
-              className={`mt-0.5 font-display text-sm font-bold tabular-nums ${
+              className={`fluid-kpi-num mt-0.5 font-display font-bold tabular-nums ${
                 simulation.interest234B > 0 ? 'text-[var(--danger)]' : 'text-[var(--success)]'
               }`}
             >
@@ -317,7 +317,7 @@ export function AdvanceTaxModule({
                 key={preset.date}
                 type="button"
                 onClick={() => onUpdateAdvanceTax({ simulationDate: preset.date })}
-                className={`rounded border px-2 py-1 text-[10px] font-semibold transition-colors whitespace-nowrap ${
+                className={`btn-adaptive rounded border px-2.5 py-1 text-[10px] font-semibold transition-colors ${
                   adv.simulationDate === preset.date
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
                     : 'border-[var(--border)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -358,10 +358,10 @@ export function AdvanceTaxModule({
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border)] pb-3 mb-4">
           <div>
             <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-              Statutory Installment Schedule &amp; Sec 425 (234C) Interest
+              Installment Schedule &amp; Late Interest (234C)
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
-              Regular tax split: {formatINR(simulation.regularAssessedTax)} · Event-driven Proviso tax (CG/Dividends/Casual): {formatINR(simulation.provisoAssessedTax)}.
+              Regular tax: {formatINR(simulation.regularAssessedTax)} · Gains/Dividends/Casual tax: {formatINR(simulation.provisoAssessedTax)}.
             </p>
           </div>
           <span className="micro-label text-[10px] text-[var(--text-secondary)]">
@@ -451,31 +451,31 @@ export function AdvanceTaxModule({
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] pb-3 mb-4">
           <div>
             <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-              5-Period Capital Gains, Dividends &amp; Casual Income Matrix
+              Quarterly Split for Capital Gains, Dividends &amp; Casual Income
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
-              Enforces Sec 425 (234C) First Proviso: gains/dividends realized in later quarters never trigger retrospective shortfall interest on earlier installments.
+              Enter which quarter you booked capital gains or dividends so earlier quarters aren&apos;t charged late interest.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => applyMatrixPreset('equal')}
-              className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+              className="btn-adaptive rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
             >
               Split Q1–Q4 Equally
             </button>
             <button
               type="button"
               onClick={() => applyMatrixPreset('q3')}
-              className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+              className="btn-adaptive rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
             >
               All in Q3
             </button>
             <button
               type="button"
               onClick={() => applyMatrixPreset('q4')}
-              className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
+              className="btn-adaptive rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
             >
               All in Q4
             </button>
@@ -533,11 +533,11 @@ export function AdvanceTaxModule({
       </section>
 
       {/* Challan 280 Payment Ledger + Sec 424 (234B) Breakdown */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
+      <div className="auto-grid-fields-2 items-start">
         {/* Challan 280 Ledger */}
-        <section className="lg:col-span-3 theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
-          <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-3 mb-4">
-            <div>
+        <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3 mb-4">
+            <div className="min-w-0">
               <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
                 Challan 280 Payment Ledger
               </h2>
@@ -548,9 +548,9 @@ export function AdvanceTaxModule({
             <button
               type="button"
               onClick={() => handleAddChallan()}
-              className="flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap"
+              className="btn-adaptive inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
             >
-              <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <Plus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               Add Challan
             </button>
           </div>
@@ -630,7 +630,7 @@ export function AdvanceTaxModule({
         </section>
 
         {/* Sec 424 (234B) 90% Threshold Panel */}
-        <section className="lg:col-span-2 theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5 flex flex-col justify-between">
+        <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5 flex flex-col justify-between">
           <div>
             <div className="micro-label text-[10px] text-[var(--text-secondary)]">
               SEC 424 (234B) · 90% THRESHOLD TEST

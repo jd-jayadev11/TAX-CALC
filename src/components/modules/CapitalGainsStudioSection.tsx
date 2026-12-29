@@ -98,19 +98,17 @@ export function CapitalGainsStudioSection({
           <div>
             <div className="flex items-center gap-2 micro-label text-[10px] text-[var(--accent)]">
               <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} />
-              CAPITAL GAINS EXEMPTION STUDIO · BOTH NEW &amp; OLD REGIMES
+              SAVE CAPITAL GAINS TAX · WORKS IN BOTH REGIMES
             </div>
             <h2
               className={`mt-1 font-display font-extrabold tracking-tight text-[var(--text-primary)] ${
                 compactHeader ? 'text-lg' : 'text-xl'
               }`}
             >
-              Sec 86 (54F), Sec 82 (54) &amp; Sec 85 (54EC) Reinvestment Simulators
+              Reinvestment Exemptions (54F, 54 &amp; 54EC Bonds)
             </h2>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Unlike Chapter VI-A deductions, Capital Gains exemptions reduce taxable 12.5% LTCG in{' '}
-              <strong className="text-[var(--text-primary)]">both New Regime and Old Regime</strong>.
-              Toggle <strong className="text-[var(--text-primary)]">Apply to Computation</strong> to reflect savings live across your entire tax sheet.
+              Reinvesting long-term gains into a house or 54EC bonds cuts LTCG tax in both New and Old Regimes.
             </p>
           </div>
 
@@ -175,7 +173,7 @@ export function CapitalGainsStudioSection({
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="mt-4 auto-grid-fields-2">
               <RupeeInput
                 id="ex-54f-sale"
                 label="Net Sale Consideration (Eligible LTCG Assets)"
@@ -260,13 +258,13 @@ export function CapitalGainsStudioSection({
               <div className="mt-3 flex items-start gap-2 rounded-[var(--radius-control)] border border-[var(--warning)] bg-[var(--warning-soft)] px-3 py-2 text-xs text-[var(--warning)]">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
                 <span>
-                  Statutory Disqualification: Sec 86 (54F) is unavailable if you own more than 1 residential house (other than the new house) on the date of transfer.
+                  Unavailable if you own more than 1 house (besides the new house) on the sale date.
                 </span>
               </div>
             )}
 
             {/* Statutory Checklist */}
-            <div className="mt-3.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2 border-t border-[var(--border)] pt-3">
+            <div className="mt-3.5 auto-grid-fields-2 border-t border-[var(--border)] pt-3">
               {SEC_86_CHECKLIST.map((item) => (
                 <div
                   key={item}
@@ -283,7 +281,7 @@ export function CapitalGainsStudioSection({
           </div>
 
           {/* 2 & 3. SEC 82 (54) & SEC 85 (54EC) — REAL ESTATE PROPERTY LTCG */}
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div className="auto-grid-fields-2">
             {/* SEC 82 (54) */}
             <div className="flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-canvas)] p-4 sm:p-5">
               <div>
@@ -488,7 +486,7 @@ export function CapitalGainsStudioSection({
             YEAR-END PORTFOLIO OPTIMIZER · BEFORE 31 MARCH 2027
           </div>
           <h2 className="mt-1 font-display text-lg font-extrabold tracking-tight text-[var(--text-primary)]">
-            ₹1.25L Equity LTCG Tax-Gain &amp; Tax-Loss Harvesting Meter
+            ₹1.25 Lakh Tax-Free Equity Gain &amp; Loss Harvester
           </h2>
         </div>
 
@@ -565,15 +563,15 @@ export function CapitalGainsStudioSection({
           {/* Exact Actionable Metric */}
           {headroom112A > 0 ? (
             <div className="mt-4 rounded-[var(--radius-control)] border border-[var(--success)] bg-[var(--success-soft)] px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-[var(--success)]">
-              BOOK &amp; RE-BUY UP TO{' '}
+              Book &amp; re-buy up to{' '}
               <span className="font-display font-extrabold tabular-nums">
                 {formatINR(headroom112A)}
               </span>{' '}
-              OF UNREALIZED EQUITY LTCG BEFORE 31 MARCH TO STEP UP COST BASIS TAX-FREE (SAVES UP TO{' '}
+              of long-term equity gains before 31 March tax-free (saves ~
               <span className="font-display font-extrabold tabular-nums">
                 {formatINR(futureHarvestTaxSaved)}
               </span>{' '}
-              FUTURE TAX).
+              future tax).
             </div>
           ) : (
             <div className="mt-4 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
@@ -614,7 +612,7 @@ export function CapitalGainsStudioSection({
             </button>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="mt-4 auto-grid-fields-2">
             <RupeeInput
               id="harvest-sim-stcl"
               label="Simulate Booking Unrealized STCL Before 31 March"
@@ -634,7 +632,7 @@ export function CapitalGainsStudioSection({
           </div>
 
           {/* Exact Set-Off & Tax Saved Summary */}
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 border-t border-[var(--border)] pt-4">
+          <div className="mt-4 auto-grid-kpi-4 border-t border-[var(--border)] pt-4">
             <div className="rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2.5">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                 STCL → 20% STCG

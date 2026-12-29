@@ -60,10 +60,10 @@ export function GuidedStepBar({ activeTab, onNavigate }: GuidedStepBarProps) {
               <button
                 type="button"
                 onClick={() => onNavigate(prev.id)}
-                className="inline-flex min-h-[42px] w-full sm:w-auto max-w-full items-center justify-center sm:justify-start gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap"
+                className="btn-adaptive inline-flex min-h-[42px] w-full sm:w-auto max-w-full items-center justify-center sm:justify-start gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
               >
                 <ArrowLeft className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-                <span className="truncate">{prev.label}</span>
+                <span>{prev.label}</span>
               </button>
             ) : (
               <span className="inline-flex min-h-[42px] items-center text-xs text-[var(--text-secondary)]">
@@ -77,16 +77,16 @@ export function GuidedStepBar({ activeTab, onNavigate }: GuidedStepBarProps) {
               <button
                 type="button"
                 onClick={() => onNavigate(next.id)}
-                className="inline-flex min-h-[42px] w-full sm:w-auto max-w-full items-center justify-center sm:justify-end gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--accent-contrast)] transition-opacity hover:opacity-90 whitespace-nowrap"
+                className="btn-adaptive inline-flex min-h-[42px] w-full sm:w-auto max-w-full items-center justify-center sm:justify-end gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--accent-contrast)] transition-opacity hover:opacity-90"
               >
-                <span className="truncate">Next: {next.label}</span>
+                <span>Next: {next.label}</span>
                 <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => onNavigate('overview')}
-                className="inline-flex min-h-[42px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap"
+                className="btn-adaptive inline-flex min-h-[42px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
               >
                 <span>Overview</span>
                 <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />

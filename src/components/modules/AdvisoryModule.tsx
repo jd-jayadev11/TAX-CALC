@@ -74,13 +74,13 @@ export function AdvisoryModule({
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border)] pb-4">
         <div>
           <div className="micro-label text-[var(--accent)]">
-            DETERMINISTIC SMART CA ADVISORY · ZERO-AI RULE ENGINE
+            PERSONALIZED TAX TIPS
           </div>
-          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-            Tax Optimization &amp; Compliance Advisory
+          <h1 className="fluid-h1 mt-1 font-display font-extrabold tracking-tight text-[var(--text-primary)]">
+            Ways to Save Tax &amp; Stay Compliant
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Ranked, rupee-quantified statutory opportunities computed synchronously across both New &amp; Old Regimes for TY 2026–27.
+            Live tax-saving ideas and compliance checks based on your numbers.
           </p>
         </div>
 
@@ -88,20 +88,20 @@ export function AdvisoryModule({
         <div
           role="tablist"
           aria-label="Advisory workspace views"
-          className="flex items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5 shrink-0"
+          className="flex flex-wrap items-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] p-0.5 shrink-0"
         >
           <button
             type="button"
             role="tab"
             aria-selected={subView === 'actions'}
             onClick={() => setSubView('actions')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 font-display text-[10px] font-bold tracking-wider uppercase transition-colors whitespace-nowrap ${
+            className={`btn-adaptive flex items-center gap-1.5 rounded-md px-3 py-1.5 font-display text-[10px] font-bold tracking-wider uppercase transition-colors ${
               subView === 'actions'
                 ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <Compass className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <Compass className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
             Action Plan ({report.opportunityCount})
           </button>
           <button
@@ -109,49 +109,49 @@ export function AdvisoryModule({
             role="tab"
             aria-selected={subView === 'studio'}
             onClick={() => setSubView('studio')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 font-display text-[10px] font-bold tracking-wider uppercase transition-colors whitespace-nowrap ${
+            className={`btn-adaptive flex items-center gap-1.5 rounded-md px-3 py-1.5 font-display text-[10px] font-bold tracking-wider uppercase transition-colors ${
               subView === 'studio'
                 ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
             CG Exemption Studio
           </button>
         </div>
       </div>
 
       {/* Executive Opportunity Summary Strip */}
-      <section className="theme-surface grid grid-cols-1 gap-4 sm:grid-cols-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
+      <section className="theme-surface auto-grid-cards-3 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
         <div>
           <div className="micro-label text-[10px] text-[var(--text-secondary)]">
-            Active Opportunities &amp; Alerts
+            Active Tips &amp; Alerts
           </div>
-          <div className="mt-1 font-display text-2xl font-extrabold tabular-nums text-[var(--text-primary)]">
+          <div className="fluid-kpi-num mt-1 font-display font-extrabold tabular-nums text-[var(--text-primary)]">
             {report.opportunityCount}
           </div>
           <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            Statutory checks evaluated live
+            Checks updated live
           </div>
         </div>
 
         <div>
           <div className="micro-label text-[10px] text-[var(--text-secondary)]">
-            Quantifiable Potential Savings
+            Potential Tax Savings
           </div>
-          <div className="mt-1 font-display text-2xl font-extrabold tabular-nums text-[var(--success)]">
+          <div className="fluid-kpi-num mt-1 font-display font-extrabold tabular-nums text-[var(--success)]">
             {formatINR(report.totalPotentialSavings)}
           </div>
           <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            Combined tax &amp; future basis shields
+            Current &amp; future tax savings
           </div>
         </div>
 
         <div>
           <div className="micro-label text-[10px] text-[var(--text-secondary)]">
-            Current Optimal Regime
+            Best Tax Regime
           </div>
-          <div className="mt-1 font-display text-2xl font-extrabold uppercase tracking-tight text-[var(--accent)]">
+          <div className="fluid-kpi-num mt-1 font-display font-extrabold uppercase tracking-tight text-[var(--accent)]">
             {result.recommendedRegime === 'old'
               ? 'Old Regime'
               : result.recommendedRegime === 'new'
@@ -159,7 +159,7 @@ export function AdvisoryModule({
                 : 'Equal'}
           </div>
           <div className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            Recommended filing: <strong>{result.itr.form}</strong>
+            Recommended form: <strong>{result.itr.form}</strong>
           </div>
         </div>
       </section>
@@ -172,10 +172,10 @@ export function AdvisoryModule({
               strokeWidth={1.75}
             />
             <h2 className="mt-3 font-display text-base font-bold text-[var(--text-primary)]">
-              No Open Statutory Opportunities Detected
+              No Tax-Saving Tips Right Now
             </h2>
             <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[var(--text-secondary)]">
-              Enter your Salary, Business, Capital Gains, or HRA figures (or load a Quick Demo profile in the top bar) to unlock live rupee-quantified optimization cards.
+              Enter your income or pick a sample profile above to see tailored tax-saving tips.
             </p>
           </section>
         ) : (
@@ -247,19 +247,19 @@ export function AdvisoryModule({
                       <button
                         type="button"
                         onClick={() => setSubView('studio')}
-                        className="flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1.5 font-display text-[10.5px] font-bold tracking-wider uppercase text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
+                        className="btn-adaptive flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-1.5 font-display text-[10.5px] font-bold tracking-wider uppercase text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
                       >
-                        <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                         Launch Studio Here
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => onNavigateTab(card.jumpTab)}
-                      className="flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 font-display text-[10.5px] font-bold tracking-wider uppercase text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+                      className="btn-adaptive flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-3 py-1.5 font-display text-[10.5px] font-bold tracking-wider uppercase text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
                     >
                       {card.ctaLabel}
-                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                     </button>
                   </div>
                 </article>

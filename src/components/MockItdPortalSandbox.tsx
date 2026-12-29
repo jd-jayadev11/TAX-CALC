@@ -722,14 +722,13 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
               <div className="micro-label text-[10px] text-[var(--accent)]">
-                SIMULATED eportal.incometax.gov.in FORM · REACT CONTROLLED INPUTS
+                PRACTICE PORTAL
               </div>
               <h3 className="mt-1 font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-                Mock ITD Portal Autofill Sandbox
+                Test Autofill Safely
               </h3>
               <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
-                Mirrors live ITR-2 &amp; ITR-3 Angular schedules, exact <code>_add_lbl</code> gates,
-                read-only formula locks, and empty-schedule confirmations.
+                Preview how your tax numbers fill into Income Tax Portal schedules before going live.
               </p>
             </div>
 
@@ -766,37 +765,37 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
               type="button"
               onClick={() => void handleRunSimulation(false)}
               disabled={isRunning}
-              className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-2 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--accent-contrast)] uppercase whitespace-nowrap transition-opacity hover:opacity-90 disabled:opacity-50 sm:flex-initial"
+              className="btn-adaptive inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase transition-opacity hover:opacity-90 disabled:opacity-50 sm:flex-initial"
             >
               <Play className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              RUN LIVE AUTOFILL
+              Run Autofill
             </button>
             <button
               type="button"
               onClick={() => void handleRunSimulation(true)}
               disabled={isRunning}
-              className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-2 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--text-primary)] uppercase whitespace-nowrap transition-colors hover:border-[var(--accent)] disabled:opacity-50 sm:flex-initial"
+              className="btn-adaptive inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase transition-colors hover:border-[var(--accent)] disabled:opacity-50 sm:flex-initial"
             >
               <Eye className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              DRY-RUN PREVIEW
+              Preview Match
             </button>
             <button
               type="button"
               onClick={handleUndoLastFill}
               disabled={isRunning || (!report && undoSnapshot.length === 0 && !stateSnapshot)}
-              className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-2 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--text-primary)] uppercase whitespace-nowrap transition-colors hover:border-[var(--warning)] disabled:opacity-40 sm:flex-initial"
+              className="btn-adaptive inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase transition-colors hover:border-[var(--warning)] disabled:opacity-40 sm:flex-initial"
             >
               <Undo2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              UNDO LAST FILL
+              Undo
             </button>
             <button
               type="button"
               onClick={handleResetSandbox}
               disabled={isRunning}
-              className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] px-2.5 py-2 font-display text-[10px] font-bold tracking-wider leading-none text-[var(--text-secondary)] uppercase whitespace-nowrap transition-colors hover:text-[var(--text-primary)] disabled:opacity-40 sm:flex-initial"
+              className="btn-adaptive inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] px-2.5 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--text-secondary)] uppercase transition-colors hover:text-[var(--text-primary)] disabled:opacity-40 sm:flex-initial"
             >
               <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              RESET
+              Reset
             </button>
           </div>
         </div>
@@ -976,7 +975,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="auto-grid-fields-2">
             <SandboxInputRow
               label="Salary as per Sec 17(1)"
               fieldKey="salarySec17_1"
@@ -1027,7 +1026,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
                       <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </button>
                   </div>
-                  <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                  <div className="auto-grid-fields-2">
                     <SchemaInputField
                       label="Salary u/s 17(1)"
                       name={`ScheduleS.Salaries.${emp.index}.Salarys.Salary`}
@@ -1191,7 +1190,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="auto-grid-fields-2">
             <SandboxInputRow
               label="Annual Value / Gross Rent"
               fieldKey="hpGrossRent"
@@ -1236,7 +1235,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
                       <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </button>
                   </div>
-                  <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+                  <div className="auto-grid-fields-2">
                     <SchemaInputField
                       label="Annual Value / Gross Rent"
                       name={`ScheduleHP.PropertyDetails.${prop.index}.Rentdetails.AnnualLetableValue`}
@@ -1309,7 +1308,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
             open={openSchedules.manufacturing}
             onToggle={() => toggleSchedule('manufacturing')}
           >
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="auto-grid-fields-2">
               <SchemaInputField
                 label="Opening Stock Raw Material"
                 name="ManufacturingAccount.OpeningInventory.OpngStckRawMat"
@@ -1368,7 +1367,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
             open={openSchedules.trading}
             onToggle={() => toggleSchedule('trading')}
           >
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="auto-grid-fields-2">
               <SchemaInputField
                 label="Sale of Goods"
                 name="TradingAccount.SaleOfGoods"
@@ -1545,7 +1544,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="auto-grid-fields-2">
                 <SandboxInputRow
                   label="F&O / Non-Speculative Profit"
                   fieldKey="bpFnoNetProfit"
@@ -1567,7 +1566,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="auto-grid-fields-2">
               <SandboxInputRow
                 label="Gross Receipts u/s 44ADA"
                 fieldKey="bpGrossReceipts44ADA"
@@ -1631,7 +1630,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
           open={openSchedules.capitalGains}
           onToggle={() => toggleSchedule('capitalGains')}
         >
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="auto-grid-fields-2">
             <SandboxInputRow
               label="STCG u/s 111A (20% Equity)"
               fieldKey="cgStcg111A"
@@ -1793,7 +1792,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
           open={openSchedules.otherSources}
           onToggle={() => toggleSchedule('otherSources')}
         >
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="auto-grid-fields-2">
             <SandboxInputRow
               label="Savings Bank Interest"
               fieldKey="osSavingsInterest"
@@ -1837,7 +1836,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
           open={openSchedules.deductionsVIA}
           onToggle={() => toggleSchedule('deductionsVIA')}
         >
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="auto-grid-fields-2">
             {isItr3 ? (
               <>
                 <ReadOnlyTotalBox
@@ -1994,7 +1993,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
             <div className="mb-2.5 font-display text-[10.5px] font-bold tracking-wider text-[var(--text-secondary)] uppercase">
               Schedule 80D — 4-Bucket Health Insurance Sub-Tables
             </div>
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+            <div className="auto-grid-fields-2">
               {HEALTH_80D_META.map((bucket) => {
                 const bucketRows = rows80D[bucket.key];
                 return (
@@ -2078,7 +2077,7 @@ export function MockItdPortalSandbox({ payload }: MockItdPortalSandboxProps) {
           open={openSchedules.taxesPaid}
           onToggle={() => toggleSchedule('taxesPaid')}
         >
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="auto-grid-fields-2">
             <SandboxInputRow
               label="TDS on Salary (Schedule TDS1)"
               fieldKey="tpTdsSalary"

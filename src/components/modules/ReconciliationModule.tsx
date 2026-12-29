@@ -143,13 +143,13 @@ export function ReconciliationModule({
       <div className="flex flex-col gap-3 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="micro-label text-[10px] text-[var(--accent)]">
-            PRE-FILING AUDIT · SEC 143(1) PROTECTION
+            CROSS-CHECK BEFORE FILING
           </div>
-          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-            AIS vs Form 16 Reconciliation
+          <h1 className="fluid-h1 mt-1 font-display font-extrabold tracking-tight text-[var(--text-primary)]">
+            Match Entered Data with AIS &amp; Form 16
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Compare your entered tax figures against imported Form 16, AIS/TIS, and Broker Tax P&amp;L to catch discrepancies before filing.
+            Spot differences between your entries, Form 16, AIS/TIS, and broker statements before filing.
           </p>
         </div>
 
@@ -157,39 +157,39 @@ export function ReconciliationModule({
           <button
             type="button"
             onClick={handleCopyCaNotes}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)] whitespace-nowrap"
+            className="btn-adaptive inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)]"
           >
             {copiedNotes ? (
-              <Check className="h-3.5 w-3.5 text-[var(--success)]" strokeWidth={2} />
+              <Check className="h-3.5 w-3.5 shrink-0 text-[var(--success)]" strokeWidth={2} />
             ) : (
-              <ClipboardCopy className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+              <ClipboardCopy className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
             )}
             {copiedNotes ? 'Copied Notes' : 'Copy CA Notes'}
           </button>
           <button
             type="button"
             onClick={handleLoadSampleDiff}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)] whitespace-nowrap"
+            className="btn-adaptive inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)]"
           >
-            <FilePlus2 className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+            <FilePlus2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
             Sample Diff
           </button>
           <button
             type="button"
             onClick={() => onNavigateTab('import')}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90 whitespace-nowrap"
+            className="btn-adaptive inline-flex min-h-[38px] items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3 py-2 font-display text-[10px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90"
           >
-            <UploadCloud className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <UploadCloud className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
             Import Hub
           </button>
         </div>
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="auto-grid-cards-3">
         <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
           <div className="micro-label text-[10px] text-[var(--text-secondary)]">Sources Linked</div>
-          <div className="mt-1 font-display text-[22px] font-extrabold text-[var(--text-primary)] tabular-nums">
+          <div className="fluid-kpi-num mt-1 font-display font-extrabold text-[var(--text-primary)] tabular-nums">
             {report.readySourcesCount}/3
           </div>
           <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
@@ -198,10 +198,10 @@ export function ReconciliationModule({
         </div>
         <div className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-4">
           <div className="micro-label text-[10px] text-[var(--text-secondary)]">Matched Heads</div>
-          <div className="mt-1 font-display text-[22px] font-extrabold text-[var(--success)] tabular-nums">
+          <div className="fluid-kpi-num mt-1 font-display font-extrabold text-[var(--success)] tabular-nums">
             {report.matchedCount}
           </div>
-          <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">Variance ≤ ₹100 rounding</div>
+          <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">Within ₹100 rounding</div>
         </div>
         <div
           className={`rounded-[var(--radius-card)] border p-4 ${
@@ -215,17 +215,17 @@ export function ReconciliationModule({
               report.mismatchCount > 0 ? 'text-[var(--danger)]' : 'text-[var(--text-secondary)]'
             }`}
           >
-            Active Mismatches
+            Differences Found
           </div>
           <div
-            className={`mt-1 font-display text-[22px] font-extrabold tabular-nums ${
+            className={`fluid-kpi-num mt-1 font-display font-extrabold tabular-nums ${
               report.mismatchCount > 0 ? 'text-[var(--danger)]' : 'text-[var(--text-primary)]'
             }`}
           >
             {report.mismatchCount}
           </div>
           <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-            {report.mismatchCount > 0 ? 'Review before submitting ITR' : 'Clean across compared sources'}
+            {report.mismatchCount > 0 ? 'Review before submitting' : 'All compared items match'}
           </div>
         </div>
       </div>
@@ -375,7 +375,7 @@ export function ReconciliationModule({
                                       key={cand.label}
                                       type="button"
                                       onClick={() => onApplyReconciledValue(row.key, cand.value)}
-                                      className="inline-flex min-h-[34px] items-center rounded border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)] hover:text-[var(--accent)] whitespace-nowrap"
+                                      className="btn-adaptive inline-flex min-h-[34px] items-center rounded border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)] hover:text-[var(--accent)]"
                                     >
                                       {cand.label} ({formatINR(cand.value)})
                                     </button>
@@ -406,7 +406,7 @@ export function ReconciliationModule({
               Auto-captured from local imports
             </span>
           </div>
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+          <div className="auto-grid-cards-3">
             {linkedSourceDetails.map(({ key, tag, snap }) => (
               <div
                 key={key}

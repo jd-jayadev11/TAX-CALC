@@ -26,17 +26,17 @@ export function TaxesPaidModule({
   return (
     <div className="flex flex-col gap-6">
       <div className="border-b border-[var(--border)] pb-4">
-        <div className="micro-label text-[var(--accent)]">PREPAID TAXES · FORM 26AS / AIS</div>
-        <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-          Taxes Paid (TDS, TCS & Advance Tax)
+        <div className="micro-label text-[var(--accent)]">TAX CREDITS</div>
+        <h1 className="fluid-h1 mt-1 font-display font-extrabold tracking-tight text-[var(--text-primary)]">
+          Taxes Already Paid (TDS, TCS &amp; Advance Tax)
         </h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Enter taxes already deducted or deposited to compute exact Net Tax Payable or Refund Due under both regimes.
+          Enter taxes already deducted or paid to see your exact payable amount or refund.
         </p>
       </div>
 
       <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div className="auto-grid-fields-2">
           <RupeeInput
             id="tax-tds-salary"
             label="TDS on Salary (Form 16 Part A)"
@@ -70,9 +70,9 @@ export function TaxesPaidModule({
         {/* Schedule TDS2 & Schedule IT Mandatory Portal Metadata */}
         <div className="mt-5 border-t border-[var(--border)] pt-4">
           <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3">
-            Schedule TDS2 &amp; Challan 280 Metadata (ITD Portal Save &amp; Confirm)
+            TDS &amp; Challan 280 Details (For Portal Filing)
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="auto-grid-cards-3">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="tax-tds-tan" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Deductor TAN (TDS2)
@@ -87,7 +87,7 @@ export function TaxesPaidModule({
               />
               <span className="text-[11px] text-[var(--text-secondary)]">10-character deductor TAN</span>
             </div>
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <div className="flex flex-col gap-1.5">
               <label htmlFor="tax-tds-name" className="text-[13px] font-medium text-[var(--text-primary)]">
                 Deductor Name (TDS2)
               </label>
@@ -159,10 +159,10 @@ export function TaxesPaidModule({
       <section className="theme-surface rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5 flex flex-col gap-5">
         <div className="border-b border-[var(--border)] pb-3">
           <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text-primary)]">
-            Structured Tax Paid Rows (ITR-1 / ITR-4 Autofill)
+            Detailed Form 26AS / AIS Entries (For Portal Autofill)
           </h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Add exact Form 26AS / AIS line items for TDS1, TDS2, TDS3 (PAN only), TCS, and Challan 280.
+            Add line items for salary TDS, other TDS, rent TDS (PAN only), TCS, and Challan 280 payments.
           </p>
         </div>
 
@@ -437,7 +437,7 @@ export function TaxesPaidModule({
         <div className="micro-label text-[10px] text-[var(--text-secondary)] mb-3.5">
           Final Settlement Position (After {formatINR(result.newRegime.totalTaxesPaid)} Paid)
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="auto-grid-fields-2">
           {[
             { title: 'New Regime (Default)', liability: result.newRegime.totalTaxLiability, net: newNet },
             { title: 'Old Regime', liability: result.oldRegime.totalTaxLiability, net: oldNet },
@@ -467,7 +467,7 @@ export function TaxesPaidModule({
                     {isRefund ? 'REFUND DUE' : isSettled ? 'SETTLED' : 'NET TAX PAYABLE'}
                   </span>
                   <span
-                    className={`font-display text-lg font-extrabold tabular-nums ${
+                    className={`fluid-kpi-num font-display font-extrabold tabular-nums ${
                       isRefund
                         ? 'text-[var(--success)]'
                         : isSettled

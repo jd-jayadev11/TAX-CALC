@@ -37,8 +37,8 @@ export function generateAuditChecklist(
       id: 'chk-form16-ais',
       category: 'Income Proof',
       sectionTag: 'FORM 16 · AIS / 26AS',
-      title: `Reconcile Form 16 Part A & B (${state.employers.length} employer${state.employers.length > 1 ? 's' : ''}) with AIS & Form 26AS`,
-      detail: `Verify Gross Salary (${formatINR(win.grossSalary)}) and Salary TDS (${formatINR(state.taxesPaid.tdsSalary)}) match TRACES Form 16 and ITD AIS/TIS.`,
+      title: `Match Form 16 (${state.employers.length} employer${state.employers.length > 1 ? 's' : ''}) with AIS & Form 26AS`,
+      detail: `Check that Gross Salary (${formatINR(win.grossSalary)}) and Salary TDS (${formatINR(state.taxesPaid.tdsSalary)}) match your Form 16 and AIS.`,
       critical: true,
     });
   }
@@ -51,8 +51,8 @@ export function generateAuditChecklist(
         id: 'chk-hra-pan-receipts',
         category: 'HRA & Rent',
         sectionTag: 'SEC 10(13A) · >₹1L RENT',
-        title: 'Maintain Signed Rent Receipts, Leave & License Agreement & Landlord PAN',
-        detail: `Annual rent of ${formatINR(hraComp.annualRent)} exceeds ₹1,00,000. Retain 12-month/quarterly receipts, bank transfer trail, and Landlord PAN${hraComp.panValidFormat ? ` (${state.hra.landlordPan.toUpperCase()})` : ' (not yet validated)'}.`,
+        title: 'Keep signed rent receipts & landlord PAN',
+        detail: `Annual rent (${formatINR(hraComp.annualRent)}) is over ₹1 Lakh. Save receipts, rent agreement, bank trail, and Landlord PAN${hraComp.panValidFormat ? ` (${state.hra.landlordPan.toUpperCase()})` : ' (not yet valid)'}.`,
         critical: true,
       });
     } else {
@@ -60,8 +60,8 @@ export function generateAuditChecklist(
         id: 'chk-hra-receipts',
         category: 'HRA & Rent',
         sectionTag: 'SEC 10(13A)',
-        title: 'Retain Signed Rent Receipts & Bank Payment Trail',
-        detail: `Keep rent receipts for ${formatINR(hraComp.annualRent)} paid in TY 2026–27.`,
+        title: 'Keep signed rent receipts & bank transfer proof',
+        detail: `Save rent receipts for ${formatINR(hraComp.annualRent)} paid in TY 2026–27.`,
         critical: false,
       });
     }
@@ -71,8 +71,8 @@ export function generateAuditChecklist(
         id: 'chk-hra-194ib',
         category: 'HRA & Rent',
         sectionTag: 'SEC 393(1) SL. 2(i) (194-IB)',
-        title: `File Form 26QC (${formatINR(hraComp.annualTdsAt2Percent)} TDS @ 2%) & Issue Form 16C`,
-        detail: `Monthly rent per landlord (${formatINR(hraComp.effectiveMonthlyRentPerOwner)}) exceeds ₹50,000. Deposit 2% TDS within 30 days of March end (or tenancy end).`,
+        title: `File Form 26QC (2% Rent TDS: ${formatINR(hraComp.annualTdsAt2Percent)}) & give Form 16C`,
+        detail: `Monthly rent per owner (${formatINR(hraComp.effectiveMonthlyRentPerOwner)}) exceeds ₹50,000. Pay 2% TDS within 30 days of March end.`,
         critical: true,
       });
     }
@@ -85,8 +85,8 @@ export function generateAuditChecklist(
       id: 'chk-hp-loan',
       category: 'Income Proof',
       sectionTag: 'SEC 24(b) · HOUSING LOAN',
-      title: 'Download Home Loan Interest & Principal Certificate from Lender',
-      detail: `Retain FY 2026–27 lender certificate confirming ${formatINR(totalHomeLoanInt)} interest, property possession letter, and municipal tax receipts.`,
+      title: 'Save home loan interest certificate',
+      detail: `Download the FY 2026–27 lender certificate showing ${formatINR(totalHomeLoanInt)} interest, plus municipal tax receipts.`,
       critical: false,
     });
   }
@@ -97,8 +97,8 @@ export function generateAuditChecklist(
       id: 'chk-80c-nps',
       category: 'Deductions',
       sectionTag: 'SEC 123 (80C) / 124 (80CCD)',
-      title: 'Archive 80C & Self NPS Tier-I Contribution Proofs',
-      detail: `Keep EPF/PPF passbook, ELSS statement, LIC premium receipts, and NPS PRAN transaction statement.`,
+      title: 'Save 80C & NPS contribution proofs',
+      detail: 'Keep EPF/PPF passbook, ELSS statements, LIC receipts, and NPS statements.',
       critical: false,
     });
   }
@@ -112,8 +112,8 @@ export function generateAuditChecklist(
       id: 'chk-80d',
       category: 'Deductions',
       sectionTag: 'SEC 126 (80D)',
-      title: 'Verify Digital Banking Trail & Insurer Tax Certificates for Sec 80D',
-      detail: `Health insurance premiums (${formatINR(total80D)}) must be paid via non-cash digital mode (only preventive check-ups up to ₹5,000 allow cash).`,
+      title: 'Save health insurance tax certificates & payment proof',
+      detail: `Health premiums (${formatINR(total80D)}) must be paid digitally (cash allowed only up to ₹5,000 for check-ups).`,
       critical: false,
     });
   }
@@ -124,8 +124,8 @@ export function generateAuditChecklist(
       id: 'chk-80g',
       category: 'Deductions',
       sectionTag: 'SEC 133 (80G) · FORM 10BE',
-      title: 'Collect Form 10BE Certificate & Donee PAN for 80G Donations',
-      detail: `Claims totaling ${formatINR(total80G)} require Form 10BE issued by the trust and digital payment proof (cash donations above ₹2,000 are disallowed).`,
+      title: 'Collect Form 10BE certificates for 80G donations',
+      detail: `Donations (${formatINR(total80G)}) need Form 10BE from the charity and digital payment proof (cash >₹2,000 disallowed).`,
       critical: true,
     });
   }
@@ -143,8 +143,8 @@ export function generateAuditChecklist(
       id: 'chk-cg-statements',
       category: 'Capital Gains',
       sectionTag: 'SCHEDULE 112A / CG',
-      title: 'Archive Broker Tax P&L & CAMS/KFintech Consolidated MF CG Statements',
-      detail: `Required to substantiate ISIN-wise Schedule 112A entries, Jan 31, 2018 grandfathering FMV, and quarter-wise Sec 425 (234C) proviso dates.`,
+      title: 'Save broker P&L & mutual fund capital gains statements',
+      detail: 'Needed for ISIN-wise equity details, Jan 2018 values, and quarterly sale dates.',
       critical: true,
     });
   }
@@ -155,8 +155,8 @@ export function generateAuditChecklist(
       id: 'chk-cgas-54-54f',
       category: 'Capital Gains',
       sectionTag: 'SEC 82 (54) / SEC 86 (54F)',
-      title: `Retain Sale/Purchase Deeds & Deposit Unutilized Funds in CGAS Before ITR Due Date`,
-      detail: `Exemptions claimed total ${formatINR(totalHouseEx)}. Any unutilized gain/consideration not yet paid to seller/builder before the ITR due date MUST be parked in a Capital Gains Account Scheme (CGAS) bank account.`,
+      title: 'Keep property deeds & park unused funds in CGAS before filing',
+      detail: `Exemption claimed: ${formatINR(totalHouseEx)}. Deposit any unspent amount in a CGAS bank account before the ITR due date.`,
       critical: true,
     });
   }
@@ -166,8 +166,8 @@ export function generateAuditChecklist(
       id: 'chk-54ec-bonds',
       category: 'Capital Gains',
       sectionTag: 'SEC 85 (54EC) · 6 MONTHS',
-      title: 'Preserve REC / PFC / IRFC / NHAI 5-Year Bond Allotment Certificate',
-      detail: `Investment of ${formatINR(sp.exemptions.sec85_54ECApplied)} must be completed within 6 months of property transfer date (5-year statutory lock-in).`,
+      title: 'Save 54EC bond allotment certificate (5-year lock-in)',
+      detail: `Invest ${formatINR(sp.exemptions.sec85_54ECApplied)} in REC/PFC/IRFC/NHAI bonds within 6 months of sale.`,
       critical: true,
     });
   }
@@ -177,8 +177,8 @@ export function generateAuditChecklist(
       id: 'chk-vda-194s',
       category: 'Capital Gains',
       sectionTag: 'SEC 115BBH · 194S TDS',
-      title: 'Reconcile Crypto/VDA Exchange Ledger & 1% TDS (Sec 194S) Credits',
-      detail: `Maintain acquisition cost trail for ${formatINR(sp.cryptoTaxable)} VDA gain and verify 1% VDA TDS entries in Form 26AS / AIS.`,
+      title: 'Match crypto exchange report with 1% TDS in Form 26AS',
+      detail: `Keep buy-cost proof for ${formatINR(sp.cryptoTaxable)} crypto gains and check 1% TDS credits.`,
       critical: true,
     });
   }
@@ -198,8 +198,8 @@ export function generateAuditChecklist(
         id: 'chk-form-10iea',
         category: 'Business & Regime',
         sectionTag: 'FORM 10-IEA · MANDATORY',
-        title: 'File Form 10-IEA Before Due Date to Opt Into Old Tax Regime',
-        detail: `Taxpayers with Business, Profession, or F&O income MUST e-file Form 10-IEA on the ITD portal before the statutory ITR due date to validly elect the Old Regime.`,
+        title: 'File Form 10-IEA before due date to choose Old Regime',
+        detail: 'Required on the Income Tax Portal if you have business, freelance, or F&O income and pick Old Regime.',
         critical: true,
       });
     }
@@ -208,8 +208,8 @@ export function generateAuditChecklist(
         id: 'chk-fno-44ab',
         category: 'Business & Regime',
         sectionTag: 'SEC 63 (44AB) · ITR-3',
-        title: 'Keep Broker F&O / Intraday Ledger, Contract Notes & Trading Expense Summary',
-        detail: `Document Sec 44AB absolute turnover (${formatINR(state.business.fnoAbsoluteTurnover)}) and trading charges (${formatINR(state.business.fnoExpenses)}) for ITR-3 Balance Sheet & P&L.`,
+        title: 'Save broker F&O / intraday ledger & expense summary',
+        detail: `Record turnover (${formatINR(state.business.fnoAbsoluteTurnover)}) and trading expenses (${formatINR(state.business.fnoExpenses)}) for ITR-3.`,
         critical: true,
       });
     }
@@ -228,8 +228,8 @@ export function generateAuditChecklist(
       id: 'chk-cfl-deadline',
       category: 'Filing & Credits',
       sectionTag: 'SCHEDULE CFL · SEC 139(3)',
-      title: `File ${result.itr.form} Strictly Before Statutory Due Date to Preserve Loss Carry-Forward`,
-      detail: `Belated filing forfeits carry-forward rights for Capital (8 yrs), F&O (8 yrs), and Speculative Intraday (4 yrs) losses.`,
+      title: `File ${result.itr.form} on time before due date to carry forward losses`,
+      detail: 'Late filing forfeits carry-forward for capital (8 yrs), F&O (8 yrs), and intraday (4 yrs) losses.',
       critical: true,
     });
   }
@@ -240,11 +240,11 @@ export function generateAuditChecklist(
       id: 'chk-challan-280',
       category: 'Filing & Credits',
       sectionTag: 'FORM 26AS · CHALLAN 280',
-      title: 'Verify All TDS, TCS & Challan 280 BSR/CIN Entries Before Submission',
+      title: 'Check TDS, TCS & Challan 280 entries before filing',
       detail:
         win.netTaxPayable > 0
-          ? `Deposit remaining Self-Assessment Tax of ${formatINR(win.netTaxPayable)} via Challan 280 (Minor Head 300) before filing ${result.itr.form}.`
-          : `Confirm total tax credits (${formatINR(win.totalTaxesPaid)}) appear accurately in Form 26AS to avoid refund delays.`,
+          ? `Pay remaining tax (${formatINR(win.netTaxPayable)}) via Challan 280 (Minor Head 300) before filing ${result.itr.form}.`
+          : `Confirm all tax credits (${formatINR(win.totalTaxesPaid)}) match Form 26AS to avoid refund delays.`,
       critical: win.netTaxPayable > 0,
     });
   }
@@ -255,8 +255,8 @@ export function generateAuditChecklist(
       id: 'chk-baseline-ais',
       category: 'Filing & Credits',
       sectionTag: 'ITD PORTAL · AIS / 26AS',
-      title: 'Review Annual Information Statement (AIS) & Form 26AS on ITD Portal',
-      detail: 'Add your income heads or load a sample profile to auto-generate tailored statutory proof items.',
+      title: 'Review AIS & Form 26AS on the Income Tax Portal',
+      detail: 'Add your income or load a sample profile to build your personalized filing checklist.',
       critical: false,
     });
   }

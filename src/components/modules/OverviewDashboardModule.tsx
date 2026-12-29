@@ -156,11 +156,11 @@ export function OverviewDashboardModule({
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
+            <h1 className="font-display fluid-h1 font-extrabold tracking-tight text-[var(--text-primary)]">
               Tax Command Overview
             </h1>
             <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              Real-time regime verdict, global compliance alerts, reconciliation status, and What-If planning in one place.
+              Compare New vs Old Regime, track tax credits, and test scenarios live.
             </p>
           </div>
 
@@ -168,42 +168,41 @@ export function OverviewDashboardModule({
             <button
               type="button"
               onClick={onPrintFamilyPacket}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)] transition-colors whitespace-nowrap"
+              className="btn-adaptive inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--text-primary)] uppercase hover:border-[var(--accent)] transition-colors"
             >
-              <Printer className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} />
-              Family Packet
+              <Printer className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
+              <span>Family Packet</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigateTab('filing-copilot')}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90 transition-opacity whitespace-nowrap"
+              className="btn-adaptive inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90 transition-opacity"
             >
-              <Send className="h-3.5 w-3.5" strokeWidth={1.75} />
-              Launch Co-Pilot
+              <Send className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              <span>Launch Co-Pilot</span>
             </button>
           </div>
         </div>
       </div>
 
       {/* 4 Executive KPI Cards */}
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
+      <div className="auto-grid-kpi-4">
         {(() => {
           const full = formatINR(effectivePayableAfterDtaa);
           const isExtreme = Math.abs(effectivePayableAfterDtaa) >= 1_00_00_00_000;
           const display = isExtreme ? formatINRCompact(effectivePayableAfterDtaa) : full;
-          const sizeClass = !isExtreme && full.length >= 13 ? 'text-[15px] sm:text-[17px] leading-snug' : 'text-[18px] sm:text-[22px]';
           return (
-            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-3 sm:p-4 flex flex-col justify-between">
+            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-3.5 sm:p-4 flex flex-col justify-between">
               <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--text-secondary)]">
                 Recommended Tax ({result.recommendedRegime === 'old' ? 'Old' : 'New'})
               </div>
               <div
                 title={full}
-                className={`mt-1 min-w-0 font-display font-extrabold text-[var(--text-primary)] tabular-nums whitespace-nowrap truncate ${sizeClass}`}
+                className="mt-1 min-w-0 font-display fluid-kpi-num font-extrabold text-[var(--text-primary)] tabular-nums"
               >
                 {display}
               </div>
-              <div className="mt-1 text-[11px] sm:text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate">
+              <div className="mt-1 text-[11px] sm:text-[11.5px] text-[var(--text-secondary)] tabular-nums break-words">
                 {globalSummary.totalDtaaCreditEligibleInr > 0
                   ? `After ${formatINR(globalSummary.totalDtaaCreditEligibleInr)} DTAA FTC`
                   : `On GTI ${formatINRCompact(win.grossTotalIncome)}`}
@@ -212,18 +211,18 @@ export function OverviewDashboardModule({
           );
         })()}
 
-        <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-3 sm:p-4 flex flex-col justify-between">
+        <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-3.5 sm:p-4 flex flex-col justify-between">
           <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--text-secondary)]">
             Effective Tax Rate
           </div>
-          <div className="mt-1 min-w-0 font-display text-[18px] sm:text-[22px] font-extrabold text-[var(--text-primary)] tabular-nums whitespace-nowrap truncate">
+          <div className="mt-1 min-w-0 font-display fluid-kpi-num font-extrabold text-[var(--text-primary)] tabular-nums">
             {win.grossTotalIncome > 0
               ? `${((effectivePayableAfterDtaa / win.grossTotalIncome) * 100).toFixed(2)}%`
               : '0.00%'}
           </div>
           <div
             title={`Monthly Net Take-Home ${formatINR(monthlyNetTakeHome)}/mo`}
-            className="mt-1 text-[11px] sm:text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate"
+            className="mt-1 text-[11px] sm:text-[11.5px] text-[var(--text-secondary)] tabular-nums break-words"
           >
             Take-home{' '}
             {Math.abs(monthlyNetTakeHome) >= 1_00_00_00_000
@@ -237,19 +236,18 @@ export function OverviewDashboardModule({
           const full = formatINR(result.taxSavings);
           const isExtreme = Math.abs(result.taxSavings) >= 1_00_00_00_000;
           const display = isExtreme ? formatINRCompact(result.taxSavings) : full;
-          const sizeClass = !isExtreme && full.length >= 13 ? 'text-[15px] sm:text-[17px] leading-snug' : 'text-[18px] sm:text-[22px]';
           return (
-            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--accent)]/40 bg-[var(--accent-soft)] p-3 sm:p-4 flex flex-col justify-between">
+            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--accent)]/40 bg-[var(--accent-soft)] p-3.5 sm:p-4 flex flex-col justify-between">
               <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--accent)]">
                 Best Regime Savings
               </div>
               <div
                 title={full}
-                className={`mt-1 min-w-0 font-display font-extrabold text-[var(--accent)] tabular-nums whitespace-nowrap truncate ${sizeClass}`}
+                className="mt-1 min-w-0 font-display fluid-kpi-num font-extrabold text-[var(--accent)] tabular-nums"
               >
                 {display}
               </div>
-              <div className="mt-1 text-[11px] sm:text-[11.5px] font-semibold text-[var(--text-primary)] truncate">
+              <div className="mt-1 text-[11px] sm:text-[11.5px] font-semibold text-[var(--text-primary)] break-words">
                 {result.recommendedRegime === 'equal'
                   ? 'Both regimes equal'
                   : result.recommendedRegime === 'old'
@@ -265,15 +263,14 @@ export function OverviewDashboardModule({
           const full = formatINR(absVal);
           const isExtreme = absVal >= 1_00_00_00_000;
           const display = isExtreme ? formatINRCompact(absVal) : full;
-          const sizeClass = !isExtreme && full.length >= 13 ? 'text-[15px] sm:text-[17px] leading-snug' : 'text-[18px] sm:text-[22px]';
           return (
-            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-3 sm:p-4 flex flex-col justify-between">
+            <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-3.5 sm:p-4 flex flex-col justify-between">
               <div className="micro-label min-h-[26px] flex items-center text-[10px] text-[var(--text-secondary)]">
                 {netDueOrRefund < 0 ? 'Expected Refund' : 'Net Payable'}
               </div>
               <div
                 title={full}
-                className={`mt-1 min-w-0 font-display font-extrabold tabular-nums whitespace-nowrap truncate ${sizeClass} ${
+                className={`mt-1 min-w-0 font-display fluid-kpi-num font-extrabold tabular-nums ${
                   netDueOrRefund < 0
                     ? 'text-[var(--success)]'
                     : netDueOrRefund > 0
@@ -283,7 +280,7 @@ export function OverviewDashboardModule({
               >
                 {display}
               </div>
-              <div className="mt-1 text-[11px] sm:text-[11.5px] text-[var(--text-secondary)] tabular-nums truncate">
+              <div className="mt-1 text-[11px] sm:text-[11.5px] text-[var(--text-secondary)] tabular-nums break-words">
                 Prepaid {prepaidCoveragePct}% ({formatINRCompact(win.totalTaxesPaid)})
               </div>
             </div>
@@ -394,7 +391,7 @@ export function OverviewDashboardModule({
             {quickStartSteps.filter((s) => s.done).length}/5 Ready
           </span>
         </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,138px),1fr))] gap-2">
           {(() => {
             const nextActionIdx = quickStartSteps.findIndex((s) => !s.done);
             return quickStartSteps.map((step, idx) => {
@@ -465,10 +462,10 @@ export function OverviewDashboardModule({
         <div className="flex flex-col gap-3">
           <div>
             <div className="micro-label text-[10px] text-[var(--accent)]">
-              WHAT-IF SCENARIO LAB · MAX 3 SNAPSHOTS
+              COMPARE SCENARIOS · UP TO 3
             </div>
             <h3 className="mt-1 font-display text-[15px] font-extrabold text-[var(--text-primary)]">
-              Side-by-Side Scenario Comparison
+              What-If Comparison
             </h3>
           </div>
 
@@ -485,21 +482,20 @@ export function OverviewDashboardModule({
             <button
               type="submit"
               disabled={isReadOnlySandbox || savedScenarios.length >= 3}
-              className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90 disabled:opacity-40 whitespace-nowrap"
+              className="btn-adaptive inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent)] px-3.5 py-2 font-display text-[10.5px] font-bold tracking-wider text-[var(--accent-contrast)] uppercase hover:opacity-90 disabled:opacity-40"
             >
-              <BookmarkPlus className="h-3.5 w-3.5" strokeWidth={1.75} />
-              Save Snapshot ({savedScenarios.length}/3)
+              <BookmarkPlus className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              <span>Save Snapshot ({savedScenarios.length}/3)</span>
             </button>
           </form>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-4 auto-grid-kpi-4">
           {/* Live Current Card */}
           {(() => {
             const full = formatINR(win.totalTaxLiability);
             const isExtreme = Math.abs(win.totalTaxLiability) >= 1_00_00_00_000;
             const display = isExtreme ? formatINRCompact(win.totalTaxLiability) : full;
-            const sizeClass = !isExtreme && full.length >= 13 ? 'text-[16px] leading-snug' : 'text-[19px]';
             return (
               <div className="min-w-0 overflow-hidden rounded-[var(--radius-control)] border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-3.5">
                 <div className="flex items-center justify-between gap-2">
@@ -512,7 +508,7 @@ export function OverviewDashboardModule({
                 </div>
                 <div
                   title={full}
-                  className={`mt-2 min-w-0 font-display font-extrabold text-[var(--text-primary)] tabular-nums whitespace-nowrap truncate ${sizeClass}`}
+                  className="mt-2 min-w-0 font-display fluid-kpi-num font-extrabold text-[var(--text-primary)] tabular-nums"
                 >
                   {display}
                 </div>
@@ -577,8 +573,8 @@ export function OverviewDashboardModule({
           })}
 
           {savedScenarios.length === 0 && (
-            <div className="md:col-span-1 xl:col-span-3 flex items-center justify-center rounded-[var(--radius-control)] border border-dashed border-[var(--border)] bg-[var(--bg-canvas)] p-4 text-center text-[12px] text-[var(--text-secondary)]">
-              Save your current inputs, tweak deductions or salary/capital gains, then save again to compare up to 3 What-If scenarios side by side.
+            <div className="sm:col-span-2 flex items-center justify-center rounded-[var(--radius-control)] border border-dashed border-[var(--border)] bg-[var(--bg-canvas)] p-4 text-center text-[12px] text-[var(--text-secondary)]">
+              Save your current numbers, tweak deductions or income, then save again to compare up to 3 scenarios side by side.
             </div>
           )}
         </div>
