@@ -628,7 +628,7 @@ export function FilingCopilotModule({
                     <div className="micro-label text-[10px] text-[var(--accent)] mb-2">
                       Portal Personal &amp; 10-IEA Quick-Edit Bar
                     </div>
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+                    <div className="auto-grid-fields-2">
                       <div className="flex flex-col gap-1">
                         <label htmlFor="copilot-employer-cat" className="text-[11.5px] font-medium text-[var(--text-primary)]">
                           Nature of Employment

@@ -432,7 +432,7 @@ export function GlobalAssetsModule({ state, result, onUpdateState }: GlobalAsset
                         </button>
                       </div>
                     </div>
-                    <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    <div className="mt-2.5 auto-grid-fields-2">
                       <label className="block">
                         <span className="text-[10px] font-display font-bold uppercase text-[var(--text-secondary)]">
                           Peak Value (₹)

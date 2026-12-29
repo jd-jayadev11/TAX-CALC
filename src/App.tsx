@@ -53,6 +53,7 @@ import {
 import { decodePlainShareHash, inspectShareHash } from './utils/zeroServerShare';
 import { formatINRCompact } from './utils/formatters';
 import { useSmoothFastScroll } from './hooks/useSmoothFastScroll';
+import { useAdaptiveDeviceEngine } from './hooks/useAdaptiveDeviceEngine';
 import { TopHeader } from './components/TopHeader';
 import { OfflineStatusToast } from './components/PWAInstallButton';
 import { DesktopSidebarNav, MobileBottomNav, MobileHorizontalNav } from './components/SidebarNav';
@@ -152,6 +153,7 @@ export default function App() {
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [launchedFile, setLaunchedFile] = useState<File | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
+  const deviceEngine = useAdaptiveDeviceEngine(mainScrollRef);
 
   // Stage 4: Zero-Server Share & Safe Read-Only Sandbox Mode
   const [shareModalOpen, setShareModalOpen] = useState(false);
@@ -919,6 +921,8 @@ export default function App() {
           globalBadge={globalBadge}
           reconMismatchCount={reconReport.mismatchCount}
           profileCount={vault.profiles.length}
+          adaptiveSidebarDefault={deviceEngine.ergonomics.preferredSidebarCollapsed}
+          onRecordSidebarPreference={deviceEngine.recordSidebarPreference}
         />
 
         <main

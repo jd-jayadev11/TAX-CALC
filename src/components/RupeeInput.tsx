@@ -116,15 +116,15 @@ export function RupeeInput({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 sm:min-h-[2.25rem]">
+      <div className="min-h-[1.35rem] flex items-center justify-between gap-2">
         <label
           htmlFor={id}
-          className="text-[13px] font-medium leading-snug text-[var(--text-primary)]"
+          className="min-w-0 text-[13px] font-medium leading-snug text-[var(--text-primary)]"
         >
           {label}
         </label>
         {sectionTag && (
-          <span className="micro-label shrink-0 text-right text-[10px] leading-snug text-[var(--text-secondary)]">
+          <span className="micro-label shrink-0 truncate text-right text-[10px] leading-snug text-[var(--text-secondary)]">
             {sectionTag}
           </span>
         )}
