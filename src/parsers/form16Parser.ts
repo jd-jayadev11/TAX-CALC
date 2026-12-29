@@ -704,6 +704,7 @@ export function extractForm16FromTextItems(
 export async function parseForm16PdfFile(
   file: File,
   password?: string,
+  onOcrProgress?: (pct: number) => void,
 ): Promise<Form16PdfParseOutcome> {
   try {
     const [pdfjs, workerUrlModule] = await Promise.all([
@@ -738,7 +739,22 @@ export async function parseForm16PdfFile(
       }
     }
 
-    const preview = extractForm16FromTextItems(allItems, file.name);
+    let finalItems = allItems;
+    let ocrNote: string | null = null;
+    const nonEmptyCount = allItems.filter((item) => item.str.trim().length > 0).length;
+    if (nonEmptyCount < 15) {
+      const { extractOcrTextItemsFromPdf, SCANNED_PDF_OCR_NOTE } = await import('./pdfOcrFallback');
+      const ocrItems = await extractOcrTextItemsFromPdf(pdfDoc, onOcrProgress);
+      if (ocrItems.length > 0) {
+        finalItems = ocrItems;
+        ocrNote = SCANNED_PDF_OCR_NOTE;
+      }
+    }
+
+    const preview = extractForm16FromTextItems(finalItems, file.name);
+    if (ocrNote) {
+      preview.caNotes = Array.from(new Set([...(preview.caNotes ?? []), ocrNote]));
+    }
     return { status: 'ok', preview };
   } catch (err: unknown) {
     const errorObj = err as { name?: string; code?: number; message?: string };

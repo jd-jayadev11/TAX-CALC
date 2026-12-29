@@ -1659,6 +1659,7 @@ export function extractCamsKfintechFromTextItems(
 export async function parseCamsKfintechPdfFile(
   file: File,
   password?: string,
+  onOcrProgress?: (pct: number) => void,
 ): Promise<UniversalBrokerParseOutcome> {
   try {
     const buffer = await file.arrayBuffer();
@@ -1691,7 +1692,22 @@ export async function parseCamsKfintechPdfFile(
       }
     }
 
-    const preview = extractCamsKfintechFromTextItems(allItems, file.name, fileHash);
+    let finalItems = allItems;
+    let ocrNote: string | null = null;
+    const nonEmptyCount = allItems.filter((item) => item.str.trim().length > 0).length;
+    if (nonEmptyCount < 15) {
+      const { extractOcrTextItemsFromPdf, SCANNED_PDF_OCR_NOTE } = await import('./pdfOcrFallback');
+      const ocrItems = await extractOcrTextItemsFromPdf(doc, onOcrProgress);
+      if (ocrItems.length > 0) {
+        finalItems = ocrItems;
+        ocrNote = SCANNED_PDF_OCR_NOTE;
+      }
+    }
+
+    const preview = extractCamsKfintechFromTextItems(finalItems, file.name, fileHash);
+    if (ocrNote) {
+      preview.caNotes = Array.from(new Set([...(preview.caNotes ?? []), ocrNote]));
+    }
     return { status: 'ok', brokerId: 'cams-kfintech', preview };
   } catch (err: unknown) {
     const errorObj = err as { name?: string; code?: number };

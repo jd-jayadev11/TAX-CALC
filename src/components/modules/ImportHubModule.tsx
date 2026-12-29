@@ -91,6 +91,7 @@ export function ImportHubModule({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [mergeMode, setMergeMode] = useState<ImportMergeMode>('replace');
   const [busySource, setBusySource] = useState<'form16' | 'broker' | 'itd' | null>(null);
+  const [ocrProgress, setOcrProgress] = useState<number | null>(null);
   const [dragOverCard, setDragOverCard] = useState<'form16' | 'broker' | 'itd' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
@@ -226,10 +227,11 @@ export function ImportHubModule({
 
   const processForm16File = async (file: File, password?: string) => {
     setBusySource('form16');
+    setOcrProgress(null);
     setErrorMsg(null);
     setAppliedInfo(null);
     try {
-      const outcome = await parseForm16PdfFile(file, password);
+      const outcome = await parseForm16PdfFile(file, password, (pct) => setOcrProgress(pct));
       if (outcome.status === 'ok') {
         loadPreview(outcome.preview);
       } else if (outcome.status === 'needs-password') {
@@ -241,6 +243,7 @@ export function ImportHubModule({
         setErrorMsg(outcome.message);
       }
     } finally {
+      setOcrProgress(null);
       setBusySource(null);
     }
   };
@@ -254,11 +257,12 @@ export function ImportHubModule({
 
   const processBrokerPdfFile = async (file: File, password?: string) => {
     setBusySource('broker');
+    setOcrProgress(null);
     setErrorMsg(null);
     setAppliedInfo(null);
     setUnrecognizedSheet(null);
     try {
-      const outcome = await parseCamsKfintechPdfFile(file, password);
+      const outcome = await parseCamsKfintechPdfFile(file, password, (pct) => setOcrProgress(pct));
       if (outcome.status === 'ok') {
         loadPreview(outcome.preview);
       } else if (outcome.status === 'needs-password') {
@@ -272,6 +276,7 @@ export function ImportHubModule({
     } catch {
       setErrorMsg('Unable to read CAMS/KFintech PDF locally. Verify password or drop the .xlsx version.');
     } finally {
+      setOcrProgress(null);
       setBusySource(null);
     }
   };
@@ -651,7 +656,13 @@ export function ImportHubModule({
               className="btn-adaptive flex w-full min-h-[42px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
             >
               <UploadCloud className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              <span>{busySource === 'form16' ? 'Reading PDF...' : 'Upload Form 16 (.PDF)'}</span>
+              <span>
+                {busySource === 'form16'
+                  ? ocrProgress !== null
+                    ? `Reading scanned PDF on device (${ocrProgress}%)...`
+                    : 'Reading PDF...'
+                  : 'Upload Form 16 (.PDF)'}
+              </span>
             </button>
             <input
               ref={form16InputRef}
@@ -704,7 +715,9 @@ export function ImportHubModule({
               <UploadCloud className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               <span>
                 {busySource === 'broker'
-                  ? 'Reading Statement...'
+                  ? ocrProgress !== null
+                    ? `Reading scanned PDF on device (${ocrProgress}%)...`
+                    : 'Reading Statement...'
                   : 'Upload Statement (.XLSX / .CSV / .PDF)'}
               </span>
             </button>
@@ -804,6 +817,28 @@ export function ImportHubModule({
           </div>
         </section>
       </div>
+
+      {/* Live On-Device OCR Progress Bar (shown only when a scanned PDF triggers fallback) */}
+      {ocrProgress !== null && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="theme-surface rounded-[var(--radius-control)] border border-[var(--accent)]/50 bg-[var(--accent-soft)]/35 px-4 py-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[var(--text-primary)]">
+            <span>Reading scanned PDF on device ({ocrProgress}%)...</span>
+            <span className="font-display text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
+              100% in browser RAM · Zero upload
+            </span>
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--border)]">
+            <div
+              className="h-full rounded-full bg-[var(--accent)] transition-all duration-200"
+              style={{ width: `${Math.max(4, Math.min(100, ocrProgress))}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Universal 30-Second Custom Column Mapper Fallback */}
       {unrecognizedSheet && (
