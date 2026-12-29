@@ -82,6 +82,8 @@ export interface ExtractedFieldRow {
   /** Informational rows (like Form 16 Standard Deduction) are shown for verification without double-counting */
   informationalOnly?: boolean;
   meta?: string;
+  /** Non-PII ITD SFT/TDS code key for unrecognized JSON entries awaiting user target mapping */
+  unmappedCodeKey?: string;
 }
 
 export interface Schedule112APatch {
@@ -122,6 +124,14 @@ export interface ParsedImportPreview {
   auditWarning?: string | null;
   summaryNotes: string[];
   recommendedJumpTab: NavTabId;
+  /** Structural zero-PII metadata used by the Self-Learning Parser Registry */
+  meta?: {
+    headerSignature?: string;
+    rawHeaders?: string[];
+    vendorTag?: string;
+  };
+  /** PDF anchor lines with all candidate numeric tokens found per targetField (Form 16 reverse-matching) */
+  candidateLineMap?: Record<string, { anchorPhrase: string; numbers: number[] }>;
 }
 
 function appendUniqueNote(existing: string | undefined, note: string): string {

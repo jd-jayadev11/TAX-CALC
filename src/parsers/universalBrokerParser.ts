@@ -2,6 +2,7 @@ import type * as XLSXTypes from 'xlsx';
 import { FivePeriodTuple } from '../engine/types';
 import { getPeriodIndexForDate } from '../engine/advanceTaxEngine';
 import { PdfTextItem, reconstructLinesFromPdfItems } from './form16Parser';
+import { computeHeaderSignature, loadLearnedParsers } from './learnedParserRegistry';
 import { ExtractedFieldRow, ParsedImportPreview, Schedule112APatch } from './types';
 
 let cachedXlsxModule: typeof XLSXTypes | null = null;
@@ -155,6 +156,7 @@ export interface UnrecognizedSheetData {
   fileHash: string;
   sheetName: string;
   headers: string[];
+  headerSignature?: string;
   sampleRows: string[][];
   matrix: unknown[][];
 }
@@ -489,6 +491,7 @@ function buildBrokerPreview(params: {
   skippedRowsCount?: number;
   caNotes?: string[];
   schedule112APatch?: Schedule112APatch;
+  meta?: ParsedImportPreview['meta'];
   notes: string[];
 }): ParsedImportPreview {
   const rows: ExtractedFieldRow[] = [];
@@ -690,6 +693,7 @@ function buildBrokerPreview(params: {
     fnoAbsoluteTurnover: params.fnoAbsoluteTurnover,
     auditWarning,
     summaryNotes: params.notes,
+    meta: params.meta,
     recommendedJumpTab: 'capital-gains',
   };
 }
@@ -1361,21 +1365,62 @@ export async function parseUniversalBrokerBuffer(
       }
     }
     const headers = matrix[headerRowIdx].map((c, idx) => String(c ?? '').trim() || `Column ${idx + 1}`);
+    const headerSignature = computeHeaderSignature(headers);
     const dataRows = matrix.slice(headerRowIdx + 1);
     const sampleRows = dataRows
       .slice(0, 5)
       .map((r) => headers.map((_, idx) => String(r[idx] ?? '').trim()));
 
+    const unrecognized: UnrecognizedSheetData = {
+      fileName,
+      fileHash,
+      sheetName: firstSheetName,
+      headers,
+      headerSignature,
+      sampleRows,
+      matrix: dataRows,
+    };
+
+    // Check Self-Learning Parser Registry before falling back to Custom Mapper
+    if (headerSignature) {
+      const learnedSheet = loadLearnedParsers().sheets[headerSignature];
+      if (learnedSheet) {
+        const findHeaderIdxByName = (name?: string) => {
+          if (!name) return -1;
+          const target = name.trim().toLowerCase();
+          return headers.findIndex((h) => h.trim().toLowerCase() === target);
+        };
+        const pnlIdx = findHeaderIdxByName(learnedSheet.pnlCol);
+        const assetIdx = findHeaderIdxByName(learnedSheet.assetCol);
+        const dateIdx =
+          findHeaderIdxByName(learnedSheet.sellDateCol) >= 0
+            ? findHeaderIdxByName(learnedSheet.sellDateCol)
+            : findHeaderIdxByName(learnedSheet.buyDateCol);
+        if (pnlIdx >= 0) {
+          const autoPreview = applyCustomColumnMapping(unrecognized, {
+            assetTypeCol: assetIdx,
+            defaultAssetType: 'equity-stcg',
+            dateOrBucketCol: dateIdx,
+            netGainLossCol: pnlIdx,
+            quarterCol: -1,
+          });
+          autoPreview.caNotes = Array.from(
+            new Set([
+              ...(autoPreview.caNotes ?? []),
+              'Auto-matched using learned broker column signature',
+            ]),
+          );
+          autoPreview.detectedBroker = 'Learned Broker Statement';
+          autoPreview.sourceTitle = 'Learned Broker Statement';
+          autoPreview.meta = { headerSignature, rawHeaders: headers };
+          return { status: 'ok', brokerId: 'upstox-angel-icici', preview: autoPreview };
+        }
+      }
+    }
+
     return {
       status: 'needs-mapping',
-      unrecognized: {
-        fileName,
-        fileHash,
-        sheetName: firstSheetName,
-        headers,
-        sampleRows,
-        matrix: dataRows,
-      },
+      unrecognized,
     };
   } catch {
     return {
@@ -1498,6 +1543,10 @@ export function applyCustomColumnMapping(
     qLtcg112A,
     qOtherCg,
     qDividends,
+    meta: {
+      headerSignature: unrecognized.headerSignature || computeHeaderSignature(unrecognized.headers),
+      rawHeaders: unrecognized.headers,
+    },
     notes: [
       `Mapped ${unrecognized.matrix.length} rows locally using Custom 4-Column Mapper.`,
       'Verify every extracted line below before applying to your profile.',

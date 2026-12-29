@@ -7,7 +7,8 @@ import {
   Tds1Row,
   Tds2Row,
 } from '../engine/types';
-import { ExtractedFieldRow, ParsedImportPreview } from './types';
+import { loadLearnedParsers } from './learnedParserRegistry';
+import { ExtractedFieldRow, ImportTargetField, ParsedImportPreview } from './types';
 
 function toNum(v: unknown): number {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
@@ -260,6 +261,9 @@ export function parseItdItrJsonText(
   let tdsOther = 0;
   let hasVda194S = false;
   let hasRent194I = false;
+  const learnedJsonCodes = loadLearnedParsers().jsonCodes;
+  const learnedTdsBuckets = new Map<string, { codeKey: string; targetField: ImportTargetField; amount: number }>();
+  const unmappedTdsSections = new Map<string, number>();
 
   const tdsOthNode =
     asRecord(root.ScheduleTDS2)?.TDSonOthThanSal ??
@@ -329,6 +333,26 @@ export function parseItdItrJsonText(
       dividends194 += grossAmt;
     } else if (sec.includes('194J') || sec.includes('194JB') || sec.includes('PROF')) {
       profReceipts194J += grossAmt;
+    } else if (!sec.includes('194S') && !sec.includes('194I') && !sec.includes('194-I') && sec) {
+      const learned = learnedJsonCodes[sec];
+      if (learned) {
+        const val = learned.targetField.startsWith('taxesPaid.')
+          ? tdsAmt
+          : grossAmt > 0
+            ? grossAmt
+            : tdsAmt;
+        if (val > 0) {
+          const bKey = `${sec}::${learned.targetField}`;
+          const prev = learnedTdsBuckets.get(bKey);
+          learnedTdsBuckets.set(bKey, {
+            codeKey: sec,
+            targetField: learned.targetField as ImportTargetField,
+            amount: (prev?.amount ?? 0) + val,
+          });
+        }
+      } else if (grossAmt > 0 || tdsAmt > 0) {
+        unmappedTdsSections.set(sec, (unmappedTdsSections.get(sec) ?? 0) + (grossAmt > 0 ? grossAmt : tdsAmt));
+      }
     }
   }
 
@@ -507,6 +531,41 @@ export function parseItdItrJsonText(
       amount: challansTotal,
       selected: true,
       meta: 'Auto-populates Advance Tax Challan Ledger with exact BSR & dates',
+    });
+  }
+
+  for (const [bKey, bucket] of learnedTdsBuckets.entries()) {
+    rows.push({
+      id: `itd-learned-${bKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
+      source: 'itr-prefill',
+      category: bucket.targetField.startsWith('taxesPaid.')
+        ? 'Taxes Paid'
+        : bucket.targetField.startsWith('business.')
+          ? 'Business & F&O'
+          : bucket.targetField.startsWith('capitalGains.')
+            ? 'Capital Gains'
+            : 'Other Sources',
+      label: `Learned TDS Section (${bucket.codeKey})`,
+      sectionTag: `LEARNED · ${bucket.codeKey}`,
+      targetField: bucket.targetField,
+      amount: bucket.amount,
+      selected: true,
+      meta: `Auto-mapped using learned rule → ${bucket.targetField}`,
+    });
+  }
+
+  for (const [codeKey, amt] of unmappedTdsSections.entries()) {
+    rows.push({
+      id: `itd-unmapped-${codeKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
+      source: 'itr-prefill',
+      category: 'Other Sources',
+      label: `Unrecognized TDS Section (${codeKey})`,
+      sectionTag: 'UNMAPPED CODE',
+      targetField: 'otherSources.fdRdBondInterest',
+      amount: amt,
+      selected: false,
+      meta: `Unmapped ITD Code: ${codeKey}`,
+      unmappedCodeKey: codeKey,
     });
   }
 

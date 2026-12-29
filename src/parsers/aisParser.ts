@@ -1,4 +1,10 @@
-import { ExtractedFieldRow, ParsedImportPreview } from './types';
+import { loadLearnedParsers } from './learnedParserRegistry';
+import { ExtractedFieldRow, ImportTargetField, ParsedImportPreview } from './types';
+
+interface UnmappedAisEntry {
+  codeKey: string;
+  amount: number;
+}
 
 interface AisAccumulator {
   grossSalary: number;
@@ -16,6 +22,9 @@ interface AisAccumulator {
   sft004Count: number;
   assessmentYear?: string;
   matchedCodes: Set<string>;
+  learnedBuckets: Map<string, { codeKey: string; targetField: ImportTargetField; amount: number }>;
+  unmappedEntries: Map<string, UnmappedAisEntry>;
+  learnedJsonCodes: Record<string, { codeKey: string; targetField: string }>;
 }
 
 function toNum(v: unknown): number {
@@ -90,6 +99,35 @@ function classifyAndAccumulateEntry(entry: Record<string, unknown>, acc: AisAccu
     'tds',
     'taxDeposited',
   ]);
+
+  const codeKey =
+    catRaw && subCatRaw
+      ? `${catRaw}::${subCatRaw}`
+      : codeRaw || catRaw || subCatRaw;
+
+  // Check learned JSON code rules before built-in fallback heuristics
+  const learnedRule =
+    (codeKey && acc.learnedJsonCodes[codeKey]) ||
+    (codeRaw && acc.learnedJsonCodes[codeRaw]) ||
+    undefined;
+  if (learnedRule) {
+    const val = tdsAmount > 0 && learnedRule.targetField.startsWith('taxesPaid.')
+      ? tdsAmount
+      : amount > 0
+        ? amount
+        : tdsAmount;
+    if (val > 0) {
+      const bucketKey = `${learnedRule.codeKey}::${learnedRule.targetField}`;
+      const existing = acc.learnedBuckets.get(bucketKey);
+      acc.learnedBuckets.set(bucketKey, {
+        codeKey: learnedRule.codeKey,
+        targetField: learnedRule.targetField as ImportTargetField,
+        amount: (existing?.amount ?? 0) + val,
+      });
+      acc.matchedCodes.add(learnedRule.codeKey);
+    }
+    return;
+  }
 
   // SFT-004 / High-value MF or Purchase Alert — informational CA note only, never inflate income
   if (
@@ -269,6 +307,17 @@ function classifyAndAccumulateEntry(entry: Record<string, unknown>, acc: AisAccu
       acc.tdsOther += amount;
       acc.matchedCodes.add(codeRaw || 'TDS-194');
     }
+    return;
+  }
+
+  // Surface unrecognized non-zero AIS/TDS codes so the user can map & teach them once
+  const unrecognizedAmt = amount > 0 ? amount : tdsAmount;
+  if (codeKey && unrecognizedAmt > 0) {
+    const prev = acc.unmappedEntries.get(codeKey);
+    acc.unmappedEntries.set(codeKey, {
+      codeKey,
+      amount: (prev?.amount ?? 0) + unrecognizedAmt,
+    });
   }
 }
 
@@ -395,6 +444,9 @@ export function parseAisJsonText(
     hasRent194I: false,
     sft004Count: 0,
     matchedCodes: new Set<string>(),
+    learnedBuckets: new Map(),
+    unmappedEntries: new Map(),
+    learnedJsonCodes: loadLearnedParsers().jsonCodes,
   };
 
   walkAndCollectEntries(parsed, acc);
@@ -536,8 +588,50 @@ export function parseAisJsonText(
     });
   }
 
+  for (const [bKey, bucket] of acc.learnedBuckets.entries()) {
+    rows.push({
+      id: `ais-learned-${bKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
+      source: 'ais',
+      category: bucket.targetField.startsWith('taxesPaid.')
+        ? 'Taxes Paid'
+        : bucket.targetField.startsWith('capitalGains.')
+          ? 'Capital Gains'
+          : bucket.targetField.startsWith('business.')
+            ? 'Business & F&O'
+            : bucket.targetField.startsWith('salary.')
+              ? 'Salary'
+              : bucket.targetField.startsWith('deductions.')
+                ? 'Deductions'
+                : 'Other Sources',
+      label: `Learned ITD Code (${bucket.codeKey})`,
+      sectionTag: `LEARNED · ${bucket.codeKey.slice(0, 24)}`,
+      targetField: bucket.targetField,
+      amount: bucket.amount,
+      selected: true,
+      meta: `Auto-mapped using learned rule → ${bucket.targetField}`,
+    });
+  }
+
+  for (const unmapped of acc.unmappedEntries.values()) {
+    rows.push({
+      id: `ais-unmapped-${unmapped.codeKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
+      source: 'ais',
+      category: 'Other Sources',
+      label: `Unrecognized Code (${unmapped.codeKey})`,
+      sectionTag: 'UNMAPPED CODE',
+      targetField: 'otherSources.fdRdBondInterest',
+      amount: unmapped.amount,
+      selected: false,
+      meta: `Unmapped ITD Code: ${unmapped.codeKey}`,
+      unmappedCodeKey: unmapped.codeKey,
+    });
+  }
+
   const codesList = Array.from(acc.matchedCodes);
   const caNotes: string[] = [];
+  if (acc.learnedBuckets.size > 0) {
+    caNotes.push(`Auto-mapped ${acc.learnedBuckets.size} AIS/TIS code(s) using learned parser memory.`);
+  }
   if (codesList.length > 0) {
     caNotes.push(`AIS/TIS matched codes: ${codesList.join(', ')}${acc.assessmentYear ? ` (${acc.assessmentYear})` : ''}.`);
   }

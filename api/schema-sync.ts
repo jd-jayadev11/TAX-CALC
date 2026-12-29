@@ -6,14 +6,23 @@ import {
   mergeLearnedSchemaStores,
   sanitizeLearnedSchemaStore,
 } from '../src/extension/itdSchemaRegistry';
+import {
+  createEmptyLearnedParserStore,
+  getLearnedParserCount,
+  type LearnedParserStoreV1,
+  mergeLearnedParserStores,
+  sanitizeLearnedParserStore,
+} from '../src/parsers/learnedParserRegistry';
 
 const REDIS_KEY = 'taxcalc:global_learned_schema:v5';
+const PARSERS_REDIS_KEY = 'taxcalc:global_learned_parsers:v1';
 const MAX_BODY_BYTES = 256 * 1024;
 
 type StorageMode = 'kv' | 'memory-fallback';
 
 interface GlobalWithSchemaCache {
   __TAXCALC_MEM_SCHEMA__?: LearnedSchemaStoreV5;
+  __TAXCALC_MEM_PARSERS__?: LearnedParserStoreV1;
 }
 
 const g = globalThis as unknown as GlobalWithSchemaCache;
@@ -27,6 +36,17 @@ function getMemoryStore(): LearnedSchemaStoreV5 {
 
 function setMemoryStore(store: LearnedSchemaStoreV5): void {
   g.__TAXCALC_MEM_SCHEMA__ = sanitizeLearnedSchemaStore(store);
+}
+
+function getMemoryParsers(): LearnedParserStoreV1 {
+  if (!g.__TAXCALC_MEM_PARSERS__) {
+    g.__TAXCALC_MEM_PARSERS__ = createEmptyLearnedParserStore();
+  }
+  return g.__TAXCALC_MEM_PARSERS__;
+}
+
+function setMemoryParsers(store: LearnedParserStoreV1): void {
+  g.__TAXCALC_MEM_PARSERS__ = sanitizeLearnedParserStore(store);
 }
 
 function getKvConfig(): { url: string; token: string } | null {
@@ -85,6 +105,59 @@ async function writeGlobalStore(store: LearnedSchemaStoreV5): Promise<{ storageM
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(['SET', REDIS_KEY, JSON.stringify(clean)]),
+    });
+    if (!res.ok) {
+      return { storageMode: 'memory-fallback' };
+    }
+    return { storageMode: 'kv' };
+  } catch {
+    return { storageMode: 'memory-fallback' };
+  }
+}
+
+async function readGlobalParsers(): Promise<{ parsers: LearnedParserStoreV1; storageMode: StorageMode }> {
+  const kv = getKvConfig();
+  if (!kv) {
+    return { parsers: sanitizeLearnedParserStore(getMemoryParsers()), storageMode: 'memory-fallback' };
+  }
+  try {
+    const res = await fetch(`${kv.url}/get/${encodeURIComponent(PARSERS_REDIS_KEY)}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${kv.token}` },
+    });
+    if (!res.ok) {
+      return { parsers: sanitizeLearnedParserStore(getMemoryParsers()), storageMode: 'memory-fallback' };
+    }
+    const data = (await res.json()) as { result?: unknown };
+    if (!data || data.result === null || data.result === undefined) {
+      return { parsers: createEmptyLearnedParserStore(), storageMode: 'kv' };
+    }
+    const rawStore =
+      typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
+    const clean = sanitizeLearnedParserStore(rawStore);
+    setMemoryParsers(clean);
+    return { parsers: clean, storageMode: 'kv' };
+  } catch {
+    return { parsers: sanitizeLearnedParserStore(getMemoryParsers()), storageMode: 'memory-fallback' };
+  }
+}
+
+async function writeGlobalParsers(store: LearnedParserStoreV1): Promise<{ storageMode: StorageMode }> {
+  const clean = sanitizeLearnedParserStore(store);
+  setMemoryParsers(clean);
+
+  const kv = getKvConfig();
+  if (!kv) {
+    return { storageMode: 'memory-fallback' };
+  }
+  try {
+    const res = await fetch(kv.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${kv.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(['SET', PARSERS_REDIS_KEY, JSON.stringify(clean)]),
     });
     if (!res.ok) {
       return { storageMode: 'memory-fallback' };
@@ -184,12 +257,17 @@ export default async function handler(
   }
 
   if (method === 'GET') {
-    const { store, storageMode } = await readGlobalStore();
+    const [{ store, storageMode }, { parsers }] = await Promise.all([
+      readGlobalStore(),
+      readGlobalParsers(),
+    ]);
     sendJson(res, 200, {
       ok: true,
       storageMode,
       counts: getLearnedSchemaCounts(store),
       store,
+      parserCount: getLearnedParserCount(parsers),
+      parsers,
     });
     return;
   }
@@ -205,17 +283,41 @@ export default async function handler(
       parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data)
         ? (parsed.data as Record<string, unknown>)
         : {};
-    const incomingRaw = bodyObj.delta ?? bodyObj.store ?? bodyObj;
-    const { store: current } = await readGlobalStore();
-    const merged = mergeLearnedSchemaStores(current, incomingRaw);
-    merged.updatedAt = new Date().toISOString();
 
-    const { storageMode } = await writeGlobalStore(merged);
+    const hasSchemaPayload = 'delta' in bodyObj || 'store' in bodyObj;
+    const hasParserPayload = 'parserDelta' in bodyObj || 'parsers' in bodyObj;
+
+    let { store: currentStore, storageMode } = await readGlobalStore();
+    let { parsers: currentParsers } = await readGlobalParsers();
+
+    if (hasSchemaPayload || !hasParserPayload) {
+      const incomingRaw = bodyObj.delta ?? bodyObj.store ?? bodyObj;
+      const merged = mergeLearnedSchemaStores(currentStore, incomingRaw);
+      merged.updatedAt = new Date().toISOString();
+      const writeRes = await writeGlobalStore(merged);
+      currentStore = merged;
+      storageMode = writeRes.storageMode;
+    }
+
+    if (hasParserPayload) {
+      const incomingParsers = bodyObj.parserDelta ?? bodyObj.parsers;
+      const mergedParsers = mergeLearnedParserStores(currentParsers, incomingParsers, {
+        mode: 'server',
+        minRemoteHits: 1,
+      });
+      mergedParsers.updatedAt = new Date().toISOString();
+      const writeRes = await writeGlobalParsers(mergedParsers);
+      currentParsers = mergedParsers;
+      storageMode = writeRes.storageMode;
+    }
+
     sendJson(res, 200, {
       ok: true,
       storageMode,
-      counts: getLearnedSchemaCounts(merged),
-      store: merged,
+      counts: getLearnedSchemaCounts(currentStore),
+      store: currentStore,
+      parserCount: getLearnedParserCount(currentParsers),
+      parsers: currentParsers,
     });
     return;
   }

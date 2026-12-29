@@ -1,4 +1,5 @@
 import { Tds1Row } from '../engine/types';
+import { Form16VendorTag, loadLearnedParsers } from './learnedParserRegistry';
 import { ExtractedFieldRow, ParsedImportPreview } from './types';
 
 export interface PdfTextItem {
@@ -79,23 +80,27 @@ function extractAmountsFromText(text: string): number[] {
   return results;
 }
 
-function findAnchorAmount(
+interface AnchorMatchResult {
+  amount: number;
+  anchorPhrase: string;
+  numbers: number[];
+}
+
+function findAnchorWithCandidates(
   lines: ReconstructedLine[],
   patterns: RegExp[],
   pickStrategy: 'last' | 'max' | 'first' = 'last',
   lookaheadLines = 2,
   columnHint?: 'first' | 'last',
-): number {
+): AnchorMatchResult {
   const effectiveStrategy = columnHint ?? pickStrategy;
   for (let i = 0; i < lines.length; i++) {
     const lineText = lines[i].text;
     if (patterns.some((p) => p.test(lineText))) {
-      // Check current line first, then peek up to 2 lines below for wrapped TRACES tables
       let amounts = extractAmountsFromText(lineText);
       if (amounts.length === 0) {
         for (let offset = 1; offset <= lookaheadLines && i + offset < lines.length; offset++) {
           const peekText = lines[i + offset].text;
-          // Stop peeking if we hit a clearly numbered next Form 16 row
           if (/^\d{1,2}\s*\.\s*\([a-z0-9]+\)/i.test(peekText)) break;
           const nextAmounts = extractAmountsFromText(peekText);
           if (nextAmounts.length > 0) {
@@ -105,13 +110,37 @@ function findAnchorAmount(
         }
       }
       if (amounts.length > 0) {
-        if (effectiveStrategy === 'max') return Math.max(...amounts);
-        if (effectiveStrategy === 'first') return amounts[0];
-        return amounts[amounts.length - 1];
+        const anchorPhrase = lineText
+          .replace(/[\d,]+(?:\.\d+)?/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 120);
+        const amount =
+          effectiveStrategy === 'max'
+            ? Math.max(...amounts)
+            : effectiveStrategy === 'first'
+              ? amounts[0]
+              : amounts[amounts.length - 1];
+        return { amount, anchorPhrase, numbers: amounts };
       }
     }
   }
-  return 0;
+  return { amount: 0, anchorPhrase: '', numbers: [] };
+}
+
+function detectPayrollVendorTag(lines: ReconstructedLine[]): Form16VendorTag {
+  const sample = lines
+    .slice(0, 40)
+    .concat(lines.slice(-25))
+    .map((l) => l.text.toLowerCase())
+    .join(' ');
+  if (sample.includes('darwinbox')) return 'DARWINBOX';
+  if (sample.includes('zoho payroll') || sample.includes('zoho.com/payroll')) return 'ZOHO_PAYROLL';
+  if (sample.includes('workday')) return 'WORKDAY';
+  if (sample.includes('adp') || sample.includes('automatic data processing')) return 'ADP';
+  if (sample.includes('sap ') || sample.includes('successfactors')) return 'SAP';
+  if (sample.includes('traces') || sample.includes('tdscpc') || sample.includes('form no. 16')) return 'TRACES';
+  return 'GENERIC';
 }
 
 function detectEmployerName(lines: ReconstructedLine[]): string | undefined {
@@ -180,25 +209,47 @@ export function extractForm16FromTextItems(
   const employerName = detectEmployerName(lines);
   const deductorTan = detectDeductorTan(lines);
   const assessmentYear = detectAssessmentYear(lines);
+  const vendorTag = detectPayrollVendorTag(lines);
+  const learnedAnchors = loadLearnedParsers().form16Anchors;
+  const candidateLineMap: Record<string, { anchorPhrase: string; numbers: number[] }> = {};
 
-  const salary17_1 = findAnchorAmount(lines, [
+  const pick = (
+    targetField: string,
+    patterns: RegExp[],
+    pickStrategy: 'last' | 'max' | 'first' = 'last',
+    lookaheadLines = 2,
+    defaultColumnHint?: 'first' | 'last',
+  ): number => {
+    const learnedRule = learnedAnchors[`${vendorTag}::${targetField}`];
+    const hint = learnedRule ? learnedRule.columnPick : defaultColumnHint;
+    const res = findAnchorWithCandidates(lines, patterns, pickStrategy, lookaheadLines, hint);
+    if (res.numbers.length > 0 && res.anchorPhrase) {
+      candidateLineMap[targetField] = {
+        anchorPhrase: res.anchorPhrase,
+        numbers: res.numbers,
+      };
+    }
+    return res.amount;
+  };
+
+  const salary17_1 = pick('salary.basicDa', [
     /salary\s+as\s+per\s+provisions\s+contained\s+in\s+section\s*17\s*\(\s*1\s*\)/i,
     /gross\s+salary\s*.*17\s*\(\s*1\s*\)/i,
     /1\s*\.\s*\(a\)\s*salary/i,
   ]);
 
-  const perquisites17_2 = findAnchorAmount(lines, [
+  const perquisites17_2 = pick('salary.perquisites', [
     /value\s+of\s+perquisites\s+under\s+section\s*17\s*\(\s*2\s*\)/i,
     /perquisites.*17\s*\(\s*2\s*\)/i,
   ]);
 
-  const profitsInLieu17_3 = findAnchorAmount(lines, [
+  const profitsInLieu17_3 = pick('salary.profitsInLieu', [
     /profits\s+in\s+lieu\s+of\s+salary\s+under\s+section\s*17\s*\(\s*3\s*\)/i,
     /profits?\s+in\s+lieu.*17\s*\(\s*3\s*\)/i,
   ]);
 
-  const ltaSec10Raw = findAnchorAmount(
-    lines,
+  const ltaSec10Raw = pick(
+    'salary.ltaExempt',
     [
       /travel\s+concession\s+or\s+assistance\s+under\s+section\s*10\s*\(\s*5\s*\)/i,
       /leave\s+travel\s+(?:allowance|concession).*10\s*\(\s*5\s*\)/i,
@@ -209,8 +260,8 @@ export function extractForm16FromTextItems(
     'last',
   );
 
-  const hraSec10Raw = findAnchorAmount(
-    lines,
+  const hraSec10Raw = pick(
+    'salary.hraExempt',
     [
       /house\s+rent\s+allowance\s+under\s+section\s*10\s*\(\s*13a\s*\)/i,
       /allowances\s+to\s+the\s+extent\s+exempt.*10\s*\(\s*13a\s*\)/i,
@@ -222,8 +273,8 @@ export function extractForm16FromTextItems(
     'last',
   );
 
-  const gratuityExemptRaw = findAnchorAmount(
-    lines,
+  const gratuityExemptRaw = pick(
+    'salary.ltaExempt',
     [
       /death[-\s]*cum[-\s]*retirement\s+gratuity.*10\s*\(\s*10\s*\)/i,
       /gratuity.*section\s*10\s*\(\s*10\s*\)/i,
@@ -234,8 +285,8 @@ export function extractForm16FromTextItems(
     'last',
   );
 
-  const leaveEncashExemptRaw = findAnchorAmount(
-    lines,
+  const leaveEncashExemptRaw = pick(
+    'salary.ltaExempt',
     [
       /cash\s+equivalent\s+of\s+leave.*10\s*\(\s*10aa\s*\)/i,
       /leave\s+encashment.*10\s*\(\s*10aa\s*\)/i,
@@ -246,65 +297,65 @@ export function extractForm16FromTextItems(
     'last',
   );
 
-  const standardDeduction = findAnchorAmount(lines, [
+  const standardDeduction = pick('salary.standardDeductionInfo', [
     /standard\s+deduction\s+under\s+section\s*16\s*\(\s*ia\s*\)/i,
     /standard\s+deduction/i,
   ]);
 
-  const entertainmentAllowance = findAnchorAmount(lines, [
+  const entertainmentAllowance = pick('salary.standardDeductionInfo', [
     /entertainment\s+allowance\s+under\s+section\s*16\s*\(\s*ii\s*\)/i,
     /entertainment\s+allowance/i,
   ]);
 
-  const professionalTax = findAnchorAmount(lines, [
+  const professionalTax = pick('salary.professionalTax', [
     /tax\s+on\s+employment\s+under\s+section\s*16\s*\(\s*iii\s*\)/i,
     /professional\s+tax/i,
   ]);
 
-  const sec80C = findAnchorAmount(lines, [
+  const sec80C = pick('deductions.sec123_80C', [
     /deduction\s+in\s+respect\s+of\s+life\s+insurance.*80c/i,
     /section\s*80c\b(?!cd)/i,
     /sec\s*123\s*\(\s*80c\s*\)/i,
   ]);
 
-  const sec80CCD1B = findAnchorAmount(lines, [
+  const sec80CCD1B = pick('deductions.selfNps80CCD1B', [
     /80ccd\s*\(\s*1b\s*\)/i,
     /additional\s+contribution\s+to\s+nps/i,
   ]);
 
-  const sec80CCD2 = findAnchorAmount(lines, [
+  const sec80CCD2 = pick('salary.employerNps', [
     /80ccd\s*\(\s*2\s*\)/i,
     /employer.*contribution.*nps/i,
   ]);
 
-  const sec80D = findAnchorAmount(lines, [
+  const sec80D = pick('deductions.healthSelfFamily', [
     /section\s*80d\b/i,
     /health\s+insurance\s+premia.*80d/i,
   ]);
 
-  const sec80E = findAnchorAmount(lines, [
+  const sec80E = pick('deductions.educationLoan80E', [
     /interest\s+on\s+loan\s+taken\s+for\s+higher\s+education.*80e/i,
     /section\s*80e\b(?!ea|eb)/i,
   ]);
 
-  const sec80G = findAnchorAmount(lines, [
+  const sec80G = pick('deductions.donations80G_50', [
     /donations\s+to\s+certain\s+funds.*80g/i,
     /section\s*80g\b(?!g|ga|gc)/i,
   ]);
 
-  const sec80TTA = findAnchorAmount(lines, [
+  const sec80TTA = pick('deductions.savings80TTA_TTBInfo', [
     /section\s*80tta\b/i,
     /interest\s+on\s+deposits\s+in\s+savings\s+account.*80tta/i,
   ]);
 
-  const sec80TTB = findAnchorAmount(lines, [
+  const sec80TTB = pick('deductions.savings80TTA_TTBInfo', [
     /section\s*80ttb\b/i,
     /interest\s+on\s+deposits.*senior.*80ttb/i,
   ]);
 
   // Use 'last' instead of 'max' so dual-column TRACES Part A "Total (Rs.) <Paid> <TaxDeducted>" rows pick TDS, not gross salary.
-  const tdsSalary = findAnchorAmount(
-    lines,
+  const tdsSalary = pick(
+    'taxesPaid.tdsSalary',
     [
       /total\s*\(\s*rs\.?\s*\).*tax\s+deposited/i,
       /total\s+tax\s+deducted\s*(?:and|\/)\s*(?:deposited|remitted)/i,
@@ -641,6 +692,8 @@ export function extractForm16FromTextItems(
             'Ensure this is a digital text-based TRACES Form 16 PDF (not a flattened image scan).',
           ],
     recommendedJumpTab: 'salary',
+    meta: { vendorTag },
+    candidateLineMap: Object.keys(candidateLineMap).length > 0 ? candidateLineMap : undefined,
   };
 }
 

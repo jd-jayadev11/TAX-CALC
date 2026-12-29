@@ -2,12 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Brain,
   CheckCircle2,
   ExternalLink,
   FileJson,
   FileSpreadsheet,
   FileText,
   Lock,
+  Pencil,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
@@ -20,8 +22,17 @@ import { formatINR } from '../../utils/formatters';
 import {
   applySmartCrossSourceDeduplication,
   ImportMergeMode,
+  ImportTargetField,
   ParsedImportPreview,
 } from '../../parsers/types';
+import {
+  computeHeaderSignature,
+  getLearnedParserCount,
+  recordLearnedForm16Anchor,
+  recordLearnedJsonCode,
+  recordLearnedSheetMapping,
+  syncLearnedParsersWithCloud,
+} from '../../parsers/learnedParserRegistry';
 import {
   createSampleForm16Preview,
   parseForm16PdfFile,
@@ -89,6 +100,20 @@ export function ImportHubModule({
     sourceTitle: string;
     jumpTab: NavTabId;
   } | null>(null);
+  const [parserRuleCount, setParserRuleCount] = useState<number>(() => getLearnedParserCount());
+  const [editingRowId, setEditingRowId] = useState<string | null>(null);
+  const [editingValue, setEditingValue] = useState<string>('');
+  const [chosenUnmappedTargets, setChosenUnmappedTargets] = useState<Record<string, ImportTargetField>>({});
+
+  useEffect(() => {
+    let active = true;
+    void syncLearnedParsersWithCloud().then((store) => {
+      if (active) setParserRuleCount(getLearnedParserCount(store));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Encrypted Form 16 or CAMS/KFintech PDF unlock state
   const [lockedPdfFile, setLockedPdfFile] = useState<File | null>(null);
@@ -318,6 +343,20 @@ export function ImportHubModule({
   const handleApplyCustomMapper = () => {
     if (!unrecognizedSheet) return;
     const mappedPreview = applyCustomColumnMapping(unrecognizedSheet, colMapping);
+    const sig = unrecognizedSheet.headerSignature || computeHeaderSignature(unrecognizedSheet.headers);
+    if (sig) {
+      const headers = unrecognizedSheet.headers;
+      const store = recordLearnedSheetMapping({
+        signature: sig,
+        pnlCol: headers[colMapping.netGainLossCol],
+        assetCol: colMapping.assetTypeCol >= 0 ? headers[colMapping.assetTypeCol] : undefined,
+        sellDateCol: colMapping.dateOrBucketCol >= 0 ? headers[colMapping.dateOrBucketCol] : undefined,
+      });
+      setParserRuleCount(getLearnedParserCount(store));
+      void syncLearnedParsersWithCloud().then((synced) => {
+        setParserRuleCount(getLearnedParserCount(synced));
+      });
+    }
     loadPreview(mappedPreview);
   };
 
@@ -385,8 +424,67 @@ export function ImportHubModule({
     });
   };
 
+  const commitForm16RowEdit = (rowId: string) => {
+    if (!preview) {
+      setEditingRowId(null);
+      return;
+    }
+    const parsedNum = Math.round(Number(editingValue.replace(/[₹,\s]/g, '')));
+    setEditingRowId(null);
+    if (!Number.isFinite(parsedNum) || parsedNum < 0) return;
+
+    const targetRow = preview.rows.find((r) => r.id === rowId);
+    if (!targetRow) return;
+
+    setPreview({
+      ...preview,
+      rows: preview.rows.map((r) => (r.id === rowId ? { ...r, amount: parsedNum } : r)),
+    });
+
+    if (preview.source === 'form16' && preview.candidateLineMap) {
+      const candidate = preview.candidateLineMap[targetRow.targetField];
+      if (candidate && candidate.numbers.length > 0) {
+        const firstVal = candidate.numbers[0];
+        const lastVal = candidate.numbers[candidate.numbers.length - 1];
+        let columnPick: 'first' | 'last' | null = null;
+        if (parsedNum === firstVal) {
+          columnPick = 'first';
+        } else if (candidate.numbers.length > 1 && parsedNum === lastVal) {
+          columnPick = 'last';
+        }
+        if (columnPick) {
+          const store = recordLearnedForm16Anchor({
+            vendorTag: preview.meta?.vendorTag || 'GENERIC',
+            anchorPhrase: candidate.anchorPhrase,
+            targetField: targetRow.targetField,
+            columnPick,
+          });
+          setParserRuleCount(getLearnedParserCount(store));
+          void syncLearnedParsersWithCloud().then((synced) => {
+            setParserRuleCount(getLearnedParserCount(synced));
+          });
+        }
+      }
+    }
+  };
+
   const handleApply = () => {
     if (!preview) return;
+    let learnedAnyJsonCode = false;
+    for (const row of preview.rows) {
+      if (!selectedIds.has(row.id) || row.informationalOnly || !row.unmappedCodeKey) continue;
+      const chosenTarget = chosenUnmappedTargets[row.id];
+      if (chosenTarget) {
+        const store = recordLearnedJsonCode(row.unmappedCodeKey, chosenTarget);
+        setParserRuleCount(getLearnedParserCount(store));
+        learnedAnyJsonCode = true;
+      }
+    }
+    if (learnedAnyJsonCode) {
+      void syncLearnedParsersWithCloud().then((synced) => {
+        setParserRuleCount(getLearnedParserCount(synced));
+      });
+    }
     const actionableCount = preview.rows.filter(
       (r) => selectedIds.has(r.id) && !r.informationalOnly,
     ).length;
@@ -406,23 +504,32 @@ export function ImportHubModule({
   return (
     <div className="flex flex-col gap-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2.5 border-b border-[var(--border)] pb-4">
-        <div className="min-w-0">
+      <div className="flex flex-col gap-2 border-b border-[var(--border)] pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="micro-label text-[var(--accent)]">
             PRIVATE LOCAL IMPORT
           </div>
-          <h1 className="mt-1 font-display fluid-h1 font-extrabold tracking-tight text-[var(--text-primary)]">
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider uppercase leading-snug text-[var(--text-secondary)]">
+              <Brain className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
+              <span>Parser Memory: {parserRuleCount} {parserRuleCount === 1 ? 'rule' : 'rules'}</span>
+            </div>
+            <div className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--success)]/40 bg-[var(--success-soft)] px-2.5 py-1 font-display text-[10px] font-bold tracking-wider uppercase leading-snug text-[var(--success)]">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              <span>Private · Stays on Device</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="min-w-0">
+          <h1 className="font-display fluid-h1 font-extrabold tracking-tight text-[var(--text-primary)]">
             Import Tax Documents
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
             Drop your Form 16, broker P&amp;L, or ITD JSON to fill{' '}
             <strong className="text-[var(--text-primary)]">{activeProfileName}</strong> automatically.
           </p>
-        </div>
-
-        <div className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-[var(--radius-control)] border border-[var(--success)]/40 bg-[var(--success-soft)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider uppercase leading-snug text-[var(--success)] shrink-0">
-          <ShieldCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-          <span>Private · Stays on Device</span>
         </div>
       </div>
 
@@ -1105,6 +1212,54 @@ export function ImportHubModule({
                             {row.meta ? ` · ${row.meta}` : ''}
                             {disabledByHuf ? ' · Skipped (HUF cannot earn Salary)' : ''}
                           </div>
+                          {row.unmappedCodeKey && (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                              <select
+                                aria-label={`Map ITD code ${row.unmappedCodeKey}`}
+                                value={chosenUnmappedTargets[row.id] ?? ''}
+                                onChange={(e) => {
+                                  const nextTarget = e.target.value as ImportTargetField | '';
+                                  if (!nextTarget) {
+                                    setChosenUnmappedTargets((prev) => {
+                                      const copy = { ...prev };
+                                      delete copy[row.id];
+                                      return copy;
+                                    });
+                                    return;
+                                  }
+                                  setChosenUnmappedTargets((prev) => ({ ...prev, [row.id]: nextTarget }));
+                                  setPreview((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          rows: prev.rows.map((r) =>
+                                            r.id === row.id ? { ...r, targetField: nextTarget } : r,
+                                          ),
+                                        }
+                                      : prev,
+                                  );
+                                  setSelectedIds((prev) => {
+                                    const next = new Set(prev);
+                                    next.add(row.id);
+                                    return next;
+                                  });
+                                }}
+                                className="h-7 rounded-[var(--radius-control)] border border-[var(--accent)]/50 bg-[var(--bg-canvas)] px-2 text-[11px] text-[var(--text-primary)]"
+                              >
+                                <option value="">Choose field to learn &amp; import...</option>
+                                <option value="otherSources.savingsInterest">Savings Bank Interest</option>
+                                <option value="otherSources.fdRdBondInterest">FD / Bond Interest</option>
+                                <option value="otherSources.dividends">Dividends</option>
+                                <option value="otherSources.itRefundInterest">IT Refund Interest (244A)</option>
+                                <option value="business.grossReceipts44ADA">Professional Receipts (44ADA)</option>
+                                <option value="capitalGains.stcg111A">Equity STCG (111A)</option>
+                                <option value="capitalGains.ltcg112A">Equity LTCG (112A)</option>
+                                <option value="taxesPaid.tdsSalary">Salary TDS (192)</option>
+                                <option value="taxesPaid.tdsOther">Other TDS Credit</option>
+                                <option value="taxesPaid.tcsCollected">TCS Collected (206C)</option>
+                              </select>
+                            </div>
+                          )}
                         </td>
                         <td className="py-2.5 pr-3 whitespace-nowrap">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -1119,13 +1274,48 @@ export function ImportHubModule({
                           </div>
                         </td>
                         <td className="py-2.5 text-right font-display text-sm font-bold tabular-nums whitespace-nowrap">
-                          <span
-                            className={
-                              row.amount < 0 ? 'text-[var(--danger)]' : 'text-[var(--text-primary)]'
-                            }
-                          >
-                            {formatINR(row.amount)}
-                          </span>
+                          {preview.source === 'form16' && !row.informationalOnly && editingRowId === row.id ? (
+                            <input
+                              type="text"
+                              autoFocus
+                              aria-label={`Edit amount for ${row.label}`}
+                              value={editingValue}
+                              onChange={(e) => setEditingValue(e.target.value)}
+                              onBlur={() => commitForm16RowEdit(row.id)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') commitForm16RowEdit(row.id);
+                                if (e.key === 'Escape') setEditingRowId(null);
+                              }}
+                              className="w-28 rounded-[var(--radius-control)] border border-[var(--accent)] bg-[var(--bg-canvas)] px-2 py-0.5 text-right font-display text-sm font-bold tabular-nums text-[var(--text-primary)] focus:outline-none"
+                            />
+                          ) : preview.source === 'form16' && !row.informationalOnly ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingRowId(row.id);
+                                setEditingValue(String(row.amount));
+                              }}
+                              title="Click to adjust extracted value"
+                              className="group/edit inline-flex items-center justify-end gap-1 rounded px-1 py-0.5 hover:bg-[var(--accent-soft)]/50 transition-colors"
+                            >
+                              <span
+                                className={
+                                  row.amount < 0 ? 'text-[var(--danger)]' : 'text-[var(--text-primary)]'
+                                }
+                              >
+                                {formatINR(row.amount)}
+                              </span>
+                              <Pencil className="h-3 w-3 text-[var(--text-secondary)] opacity-60 group-hover/edit:opacity-100 group-hover/edit:text-[var(--accent)]" strokeWidth={1.75} />
+                            </button>
+                          ) : (
+                            <span
+                              className={
+                                row.amount < 0 ? 'text-[var(--danger)]' : 'text-[var(--text-primary)]'
+                              }
+                            >
+                              {formatINR(row.amount)}
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );
