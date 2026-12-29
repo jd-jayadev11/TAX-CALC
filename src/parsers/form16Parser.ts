@@ -48,7 +48,7 @@ export function reconstructLinesFromPdfItems(items: PdfTextItem[]): Reconstructe
 function parseIndianNumberToken(raw: string): number | null {
   const sanitized = raw
     .replace(/^(?:rs\.?|inr)\s*/i, '')
-    .replace(/[₹,\s]/g, '')
+    .replace(/(?:\u20B9|\u00E2\u201A\u00B9|[,\s])+/g, '')
     .replace(/^\((.+)\)$/, '-$1');
   if (!/^-?\d+(\.\d{1,2})?$/.test(sanitized)) return null;
   const num = Math.round(Number(sanitized));
@@ -63,7 +63,7 @@ function extractAmountsFromText(text: string): number[] {
   const normalized = text.replace(/,\s+(?=\d)/g, ',');
   // Match monetary numbers including Indian comma formatting, decimals, Rs./INR prefixes, and optional parenthesized negatives
   const matches = normalized.match(
-    /\(\s*(?:₹\s*|rs\.?\s*|inr\s*)?(?:\d{1,3}(?:,\d{2,3})+|\d{4,10})(?:\.\d{1,2})?\s*\)|(?:₹\s*|rs\.?\s*|inr\s*)?\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\b\d{4,10}(?:\.\d{1,2})?\b/gi,
+    /\(\s*(?:(?:\u20B9|\u00E2\u201A\u00B9)\s*|rs\.?\s*|inr\s*)?(?:\d{1,3}(?:,\d{2,3})+|\d{4,10})(?:\.\d{1,2})?\s*\)|(?:(?:\u20B9|\u00E2\u201A\u00B9)\s*|rs\.?\s*|inr\s*)?\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\b\d{4,10}(?:\.\d{1,2})?\b/gi,
   );
   if (!matches) return [];
   const results: number[] = [];
@@ -71,7 +71,7 @@ function extractAmountsFromText(text: string): number[] {
     const val = parseIndianNumberToken(m);
     if (val !== null && val > 0) {
       // Skip likely calendar years (2020..2030) when isolated without commas/decimals/currency symbol
-      if (!/[₹,.]|rs|inr/i.test(m) && val >= 2020 && val <= 2030) continue;
+      if (!/(?:\u20B9|\u00E2\u201A\u00B9|[,.]|rs|inr)/i.test(m) && val >= 2020 && val <= 2030) continue;
       results.push(val);
     }
   }

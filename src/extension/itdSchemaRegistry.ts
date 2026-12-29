@@ -322,17 +322,338 @@ return Object.values(ITD_SCHEMA_REGISTRY).find(
 (entry) => (entry.name || '').toLowerCase() === lower || entry.id.toLowerCase().endsWith('.' + lower)
 );
 }
+const LEARNED_FORMULA_IDS = new Set<string>();
+
 export function isFormulaOnlyControl(domId: string): boolean {
-const entry = ITD_SCHEMA_REGISTRY[domId];
-if (entry?.formulaOnly) return true;
-const lower = (domId || '').toLowerCase();
-return (
-lower.endsWith('.grosssalary') ||
-lower.endsWith('.net_salary') ||
-lower.endsWith('.deductionus16ia') ||
-lower.endsWith('.incomefromsal') ||
-lower.endsWith('.totalincome') ||
-lower.endsWith('.grosstotalincome') ||
-lower.endsWith('.totaltaxpayable')
-);
+  if (domId && LEARNED_FORMULA_IDS.has(domId)) return true;
+  const entry = ITD_SCHEMA_REGISTRY[domId];
+  if (entry?.formulaOnly) return true;
+  const lower = (domId || '').toLowerCase();
+  return (
+    lower.endsWith('.grosssalary') ||
+    lower.endsWith('.net_salary') ||
+    lower.endsWith('.deductionus16ia') ||
+    lower.endsWith('.incomefromsal') ||
+    lower.endsWith('.totalincome') ||
+    lower.endsWith('.grosstotalincome') ||
+    lower.endsWith('.totaltaxpayable')
+  );
+}
+
+// ----------------------------------------------------------------------------
+// 4. ZERO-TOUCH SELF-LEARNING SCHEMA STORE & PII-SAFE OVERLAY (v5.3.0)
+// ----------------------------------------------------------------------------
+export const LEARNED_SCHEMA_STORAGE_KEY = 'taxcalc_learned_schema_v5';
+export const LEARNED_SCHEMA_VERSION = '5.3.0' as const;
+
+export interface LearnedFieldRule {
+  domId: string;
+  labelHint?: string;
+  hits: number;
+  updatedAt: string;
+}
+
+export interface LearnedOptionRule {
+  optionLabel: string;
+  hits: number;
+  updatedAt: string;
+}
+
+export interface LearnedGateRule {
+  workingGateId: string;
+  openMode: 'DIRECT' | 'LIST_SUBPAGE';
+  hits: number;
+  updatedAt: string;
+}
+
+export interface LearnedSchemaStoreV5 {
+  version: '5.3.0';
+  updatedAt: string;
+  fields: Record<string, LearnedFieldRule>;
+  options: Record<string, LearnedOptionRule>;
+  gates: Record<string, LearnedGateRule>;
+  formulaDomIds: string[];
+}
+
+export function createEmptyLearnedSchemaStore(): LearnedSchemaStoreV5 {
+  return {
+    version: LEARNED_SCHEMA_VERSION,
+    updatedAt: new Date(0).toISOString(),
+    fields: {},
+    options: {},
+    gates: {},
+    formulaDomIds: [],
+  };
+}
+
+const PAN_RE = /\b[A-Z]{5}[0-9]{4}[A-Z]\b/i;
+const TAN_RE = /\b[A-Z]{4}[0-9]{5}[A-Z]\b/i;
+const LONG_DIGITS_RE = /\b\d{10,16}\b/;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_LEARNED_RULES_PER_BUCKET = 1000;
+
+export function isSafeStructuralToken(str: string): boolean {
+  if (typeof str !== 'string') return false;
+  const trimmed = str.trim();
+  if (!trimmed || trimmed.length > 180) return false;
+  if (FORBIDDEN_KEYS.has(trimmed)) return false;
+  if (trimmed.includes('@')) return false;
+  if (PAN_RE.test(trimmed)) return false;
+  if (TAN_RE.test(trimmed)) return false;
+  if (LONG_DIGITS_RE.test(trimmed)) return false;
+  return true;
+}
+
+function toSafeHits(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 1) return 1;
+  return Math.min(1_000_000, Math.floor(n));
+}
+
+function toSafeTimestamp(raw: unknown, fallback: string): string {
+  if (typeof raw === 'string' && raw.length >= 10 && raw.length <= 40) {
+    const parsed = Date.parse(raw);
+    if (Number.isFinite(parsed)) return new Date(parsed).toISOString();
+  }
+  return fallback;
+}
+
+export function sanitizeLearnedSchemaStore(raw: unknown): LearnedSchemaStoreV5 {
+  const clean = createEmptyLearnedSchemaStore();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return clean;
+  const input = raw as Record<string, unknown>;
+  const nowIso = new Date().toISOString();
+  clean.updatedAt = toSafeTimestamp(input.updatedAt, clean.updatedAt);
+
+  if (input.fields && typeof input.fields === 'object' && !Array.isArray(input.fields)) {
+    let count = 0;
+    for (const [k, v] of Object.entries(input.fields as Record<string, unknown>)) {
+      if (count >= MAX_LEARNED_RULES_PER_BUCKET) break;
+      if (!isSafeStructuralToken(k) || !v || typeof v !== 'object' || Array.isArray(v)) continue;
+      const rule = v as Record<string, unknown>;
+      const domId = typeof rule.domId === 'string' ? rule.domId.trim() : '';
+      if (!isSafeStructuralToken(domId)) continue;
+      const labelHintRaw = typeof rule.labelHint === 'string' ? rule.labelHint.trim() : '';
+      const entry: LearnedFieldRule = {
+        domId,
+        hits: toSafeHits(rule.hits),
+        updatedAt: toSafeTimestamp(rule.updatedAt, nowIso),
+      };
+      if (labelHintRaw && isSafeStructuralToken(labelHintRaw)) {
+        entry.labelHint = labelHintRaw;
+      }
+      clean.fields[k.trim()] = entry;
+      count++;
+    }
+  }
+
+  if (input.options && typeof input.options === 'object' && !Array.isArray(input.options)) {
+    let count = 0;
+    for (const [k, v] of Object.entries(input.options as Record<string, unknown>)) {
+      if (count >= MAX_LEARNED_RULES_PER_BUCKET) break;
+      if (!isSafeStructuralToken(k) || !v || typeof v !== 'object' || Array.isArray(v)) continue;
+      const rule = v as Record<string, unknown>;
+      const optionLabel = typeof rule.optionLabel === 'string' ? rule.optionLabel.trim() : '';
+      if (!isSafeStructuralToken(optionLabel)) continue;
+      clean.options[k.trim()] = {
+        optionLabel,
+        hits: toSafeHits(rule.hits),
+        updatedAt: toSafeTimestamp(rule.updatedAt, nowIso),
+      };
+      count++;
+    }
+  }
+
+  if (input.gates && typeof input.gates === 'object' && !Array.isArray(input.gates)) {
+    let count = 0;
+    for (const [k, v] of Object.entries(input.gates as Record<string, unknown>)) {
+      if (count >= MAX_LEARNED_RULES_PER_BUCKET) break;
+      if (!isSafeStructuralToken(k) || !v || typeof v !== 'object' || Array.isArray(v)) continue;
+      const rule = v as Record<string, unknown>;
+      const workingGateId = typeof rule.workingGateId === 'string' ? rule.workingGateId.trim() : '';
+      if (!isSafeStructuralToken(workingGateId)) continue;
+      const openMode = rule.openMode === 'LIST_SUBPAGE' ? 'LIST_SUBPAGE' : 'DIRECT';
+      clean.gates[k.trim()] = {
+        workingGateId,
+        openMode,
+        hits: toSafeHits(rule.hits),
+        updatedAt: toSafeTimestamp(rule.updatedAt, nowIso),
+      };
+      count++;
+    }
+  }
+
+  if (Array.isArray(input.formulaDomIds)) {
+    const seen = new Set<string>();
+    for (const item of input.formulaDomIds) {
+      if (seen.size >= MAX_LEARNED_RULES_PER_BUCKET) break;
+      if (typeof item !== 'string') continue;
+      const id = item.trim();
+      if (!isSafeStructuralToken(id) || seen.has(id)) continue;
+      seen.add(id);
+    }
+    clean.formulaDomIds = Array.from(seen).sort();
+  }
+
+  return clean;
+}
+
+function shouldReplaceRule(
+  existing: { hits: number; updatedAt: string } | undefined,
+  candidate: { hits: number; updatedAt: string },
+): boolean {
+  if (!existing) return true;
+  if (candidate.hits !== existing.hits) return candidate.hits > existing.hits;
+  return Date.parse(candidate.updatedAt) >= Date.parse(existing.updatedAt);
+}
+
+export function mergeLearnedSchemaStores(
+  base: LearnedSchemaStoreV5,
+  incoming: unknown,
+): LearnedSchemaStoreV5 {
+  const safeBase = sanitizeLearnedSchemaStore(base);
+  const safeInc = sanitizeLearnedSchemaStore(incoming);
+
+  const merged: LearnedSchemaStoreV5 = {
+    version: LEARNED_SCHEMA_VERSION,
+    updatedAt:
+      Date.parse(safeInc.updatedAt) > Date.parse(safeBase.updatedAt)
+        ? safeInc.updatedAt
+        : safeBase.updatedAt,
+    fields: { ...safeBase.fields },
+    options: { ...safeBase.options },
+    gates: { ...safeBase.gates },
+    formulaDomIds: [],
+  };
+
+  for (const [k, rule] of Object.entries(safeInc.fields)) {
+    if (shouldReplaceRule(merged.fields[k], rule)) {
+      merged.fields[k] = rule;
+    }
+  }
+  for (const [k, rule] of Object.entries(safeInc.options)) {
+    if (shouldReplaceRule(merged.options[k], rule)) {
+      merged.options[k] = rule;
+    }
+  }
+  for (const [k, rule] of Object.entries(safeInc.gates)) {
+    if (shouldReplaceRule(merged.gates[k], rule)) {
+      merged.gates[k] = rule;
+    }
+  }
+
+  const formulaSet = new Set<string>([...safeBase.formulaDomIds, ...safeInc.formulaDomIds]);
+  merged.formulaDomIds = Array.from(formulaSet).sort().slice(0, MAX_LEARNED_RULES_PER_BUCKET);
+
+  const fieldCount = Object.keys(merged.fields).length;
+  const optCount = Object.keys(merged.options).length;
+  const gateCount = Object.keys(merged.gates).length;
+  if (fieldCount > MAX_LEARNED_RULES_PER_BUCKET) {
+    const trimmed = Object.entries(merged.fields)
+      .sort((a, b) => b[1].hits - a[1].hits || Date.parse(b[1].updatedAt) - Date.parse(a[1].updatedAt))
+      .slice(0, MAX_LEARNED_RULES_PER_BUCKET);
+    merged.fields = Object.fromEntries(trimmed);
+  }
+  if (optCount > MAX_LEARNED_RULES_PER_BUCKET) {
+    const trimmed = Object.entries(merged.options)
+      .sort((a, b) => b[1].hits - a[1].hits || Date.parse(b[1].updatedAt) - Date.parse(a[1].updatedAt))
+      .slice(0, MAX_LEARNED_RULES_PER_BUCKET);
+    merged.options = Object.fromEntries(trimmed);
+  }
+  if (gateCount > MAX_LEARNED_RULES_PER_BUCKET) {
+    const trimmed = Object.entries(merged.gates)
+      .sort((a, b) => b[1].hits - a[1].hits || Date.parse(b[1].updatedAt) - Date.parse(a[1].updatedAt))
+      .slice(0, MAX_LEARNED_RULES_PER_BUCKET);
+    merged.gates = Object.fromEntries(trimmed);
+  }
+
+  return merged;
+}
+
+export function getLearnedSchemaCounts(store: LearnedSchemaStoreV5): {
+  fields: number;
+  options: number;
+  gates: number;
+  formulaIds: number;
+} {
+  return {
+    fields: Object.keys(store.fields || {}).length,
+    options: Object.keys(store.options || {}).length,
+    gates: Object.keys(store.gates || {}).length,
+    formulaIds: Array.isArray(store.formulaDomIds) ? store.formulaDomIds.length : 0,
+  };
+}
+
+export function loadLearnedSchemaFromLocalStorage(): LearnedSchemaStoreV5 {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return createEmptyLearnedSchemaStore();
+  }
+  try {
+    const raw = window.localStorage.getItem(LEARNED_SCHEMA_STORAGE_KEY);
+    if (!raw) return createEmptyLearnedSchemaStore();
+    return sanitizeLearnedSchemaStore(JSON.parse(raw));
+  } catch {
+    return createEmptyLearnedSchemaStore();
+  }
+}
+
+export function saveLearnedSchemaToLocalStorage(store: LearnedSchemaStoreV5): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const clean = sanitizeLearnedSchemaStore(store);
+    window.localStorage.setItem(LEARNED_SCHEMA_STORAGE_KEY, JSON.stringify(clean));
+  } catch {
+    // Ignore storage quota or private-browsing errors
+  }
+}
+
+export function applyLearnedSchemaOverlay(store: LearnedSchemaStoreV5): void {
+  const clean = sanitizeLearnedSchemaStore(store);
+
+  // 1. Learned formula/read-only control IDs
+  for (const id of clean.formulaDomIds) {
+    LEARNED_FORMULA_IDS.add(id);
+    if (ITD_SCHEMA_REGISTRY[id]) {
+      ITD_SCHEMA_REGISTRY[id].formulaOnly = true;
+    }
+  }
+
+  // 2. Learned field mappings -> augment ITD_SCHEMA_REGISTRY safely
+  for (const [memKey, rule] of Object.entries(clean.fields)) {
+    const existing = ITD_SCHEMA_REGISTRY[rule.domId];
+    if (existing) {
+      if (rule.labelHint) {
+        const hints = new Set(existing.labelHints || []);
+        hints.add(rule.labelHint);
+        existing.labelHints = Array.from(hints);
+      }
+      continue;
+    }
+    const parts = memKey.split('::');
+    const routePart = parts[1] || 'grosstotalincome';
+    const scheduleKey = normalizeScheduleToken(routePart) || 'grosstotalincome';
+    const suffixName = rule.domId.split('.').pop() || rule.domId;
+    const isSelect = rule.domId.endsWith('_select');
+    const isDate = rule.domId.endsWith('_input');
+    ITD_SCHEMA_REGISTRY[rule.domId] = {
+      id: rule.domId,
+      name: suffixName,
+      label: rule.labelHint || suffixName,
+      scheduleKey,
+      kind: isSelect ? 'select' : isDate ? 'date' : LEARNED_FORMULA_IDS.has(rule.domId) ? 'readonly' : 'text',
+      formulaOnly: LEARNED_FORMULA_IDS.has(rule.domId) || undefined,
+      labelHints: rule.labelHint ? [rule.labelHint] : undefined,
+    };
+  }
+
+  // 3. Learned dropdown option labels -> augment ITD_PORTAL_OPTION_ALIASES
+  for (const [optKey, rule] of Object.entries(clean.options)) {
+    const sepIdx = optKey.lastIndexOf('::');
+    const rawQuery = (sepIdx >= 0 ? optKey.slice(sepIdx + 2) : optKey).trim().toLowerCase();
+    if (!rawQuery || !isSafeStructuralToken(rawQuery)) continue;
+    const existing = ITD_PORTAL_OPTION_ALIASES[rawQuery] || [];
+    if (!existing.includes(rule.optionLabel)) {
+      ITD_PORTAL_OPTION_ALIASES[rawQuery] = [rule.optionLabel, ...existing];
+    }
+  }
 }

@@ -4,7 +4,7 @@ import { ExtractedFieldRow, ParsedImportPreview } from './types';
 function toNum(v: unknown): number {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
   if (typeof v === 'string') {
-    const n = Number(v.replace(/[₹,\s]/g, ''));
+    const n = Number(v.replace(/(?:\u20B9|\u00E2\u201A\u00B9|[,\s])+/g, ''));
     return Number.isFinite(n) ? n : 0;
   }
   return 0;

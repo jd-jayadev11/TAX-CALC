@@ -9,6 +9,7 @@ import {
   isFormulaOnlyControl,
   resolvePortalOptionCandidates,
 } from './itdSchemaRegistry';
+import type { SignedAutofillEntry } from './legacyAutofillEngine';
 
 export interface AutofillEntryV5 {
   id: string;
@@ -334,6 +335,124 @@ export function getSampleItr1StructuredPayload(): StructuredItr1Payload {
 // ----------------------------------------------------------------------------
 // 3. MAP WEB APP TAX STATE -> STRUCTURED ITR-1 + GENERIC ENTRIES (ITR-1..4)
 // ----------------------------------------------------------------------------
+export function createEmptyStructuredItr1Payload(): StructuredItr1Payload {
+  return {
+    personalInfo: {
+      employerCategory: 'Others',
+      filingSectionRadioId: '139_1',
+      receiptNo: '',
+      origRetFiledDate: '',
+      optOutNewTaxRegime: 'N',
+      asseseeRepFlg: 'N',
+      useFirstBankForRefund: true,
+      contact: {
+        confirmSecondaryAddressOnly: true,
+        secondaryAddSame: 'Y',
+        updateFullContact: false,
+        mobileNo: '',
+        email: '',
+        residenceNo: '',
+        residenceName: '',
+        roadOrStreet: '',
+        localityOrArea: '',
+        cityOrTownOrDistrict: '',
+        stateCodeText: '29-Tamil Nadu',
+        pinCode: '',
+      },
+    },
+    grossTotalIncome: {
+      salary: {
+        enabled: false,
+        salary17_1: '0',
+        perquisites17_2: '0',
+        profits17_3: '0',
+        exemptAllowances: [],
+      },
+      houseProperty: {
+        enabled: false,
+        address: '',
+        city: '',
+        stateText: '',
+        countryText: '91-INDIA',
+        pinCode: '',
+        propertyOwnerText: 'Self',
+        coOwnedText: 'No',
+        typeOfPropertyText: 'Self Occupied',
+        tenantName: '',
+        tenantPan: '',
+        grossRent: '0',
+        unrealizedRent: '0',
+        localTaxes: '0',
+        arrearsRent: '0',
+        loanDetails: {
+          hasLoan: false,
+          loanTakenFromText: 'Bank',
+          bankName: '',
+          loanAccountNo: '',
+          sanctionDate: '',
+          totalLoanAmt: '0',
+          outstandingAmt: '0',
+          interest24b: '0',
+        },
+      },
+      otherSources: [],
+      exemptIncome: [],
+      ltcg112A: {
+        enabled: false,
+        totSaleConsideration: '0',
+        totCostOfAcquisition: '0',
+      },
+    },
+    totalDeductions: {
+      sec80CCD2: '0',
+    },
+    taxPaid: {
+      tds1Salary: [],
+      tds2OtherThanSalary: [],
+      tds3Tenant: [],
+      tcs: [],
+      challanPayments: [],
+    },
+    taxLiability: {
+      reliefSection89: '0',
+    },
+  };
+}
+
+export function convertLegacyEntriesToV5(
+  legacyEntries?: ReadonlyArray<SignedAutofillEntry>,
+): AutofillEntryV5[] {
+  if (!Array.isArray(legacyEntries) || legacyEntries.length === 0) return [];
+  const seen = new Set<string>();
+  const out: AutofillEntryV5[] = [];
+  for (const e of legacyEntries) {
+    if (!e || !e.fieldId || seen.has(e.fieldId)) continue;
+    if (e.value === '' || e.value === undefined || e.value === null) continue;
+    seen.add(e.fieldId);
+    const kind: ControlKind =
+      e.fieldType === 'currency' || e.fieldType === 'number'
+        ? 'number'
+        : e.fieldType === 'select'
+          ? 'select'
+          : e.fieldType === 'radio'
+            ? 'radio'
+            : e.fieldType === 'date'
+              ? 'date'
+              : 'text';
+    const labelHints = [e.label, e.sectionHint].filter((v): v is string => Boolean(v && v.trim()));
+    out.push({
+      id: e.fieldId,
+      scheduleKey: e.scheduleKey,
+      kind,
+      value: String(e.value),
+      label: e.label,
+      labelHints: labelHints.length > 0 ? labelHints : undefined,
+      subformGateId: e.parentGateDomId || e.addGateDomId,
+    });
+  }
+  return out;
+}
+
 function cleanAmount(val: unknown): string {
   const num = Number(val);
   if (!Number.isFinite(num) || num <= 0) return '';
@@ -346,8 +465,10 @@ function normalizeEmployerCategory(raw?: string): string {
 return candidates[0] || 'Others';
 }
 export function mapAppStateToStructuredItr1(state: Record<string, any>): StructuredItr1Payload {
-const base = getSampleItr1StructuredPayload();
-if (!state || typeof state !== 'object') return base;
+if (!state || typeof state !== 'object' || Object.keys(state).length === 0) {
+  return getSampleItr1StructuredPayload();
+}
+const base = createEmptyStructuredItr1Payload();
 const sal = state.salary || state.income?.salary || {};
 const hp = state.houseProperty || state.income?.houseProperty || {};
 const os = state.otherSources || state.income?.otherSources || {};
@@ -437,12 +558,20 @@ base.grossTotalIncome.houseProperty.loanDetails.hasLoan = false;
 // Other Sources
 const savingsAmt = cleanAmount(os.savingsInterest);
 const fdAmt = cleanAmount(os.fdInterest ?? os.depositInterest ?? os.fdRdBondInterest);
-const otherAmt = cleanAmount(os.otherInterest ?? os.dividendIncome ?? os.dividends);
-if (savingsAmt || fdAmt || otherAmt) {
+const itRefundAmt = cleanAmount(os.itRefundInterest);
+const familyPensionAmt = cleanAmount(os.familyPension);
+const dividendAmt = cleanAmount(os.dividends ?? os.dividendIncome);
+const otherAmt = cleanAmount(os.otherInterest);
+const giftsAmt = cleanAmount(os.taxableGifts);
+if (savingsAmt || fdAmt || itRefundAmt || familyPensionAmt || dividendAmt || otherAmt || giftsAmt) {
 const items: Array<{ natureText: string; amount: string }> = [];
 if (savingsAmt) items.push({ natureText: 'Interest from Saving Bank Account', amount: savingsAmt });
 if (fdAmt) items.push({ natureText: 'Interest from Deposit(Bank/Post Office/Cooperative Society)', amount: fdAmt });
+if (itRefundAmt) items.push({ natureText: 'Interest from Income Tax Refund', amount: itRefundAmt });
+if (familyPensionAmt) items.push({ natureText: 'Family pension', amount: familyPensionAmt });
+if (dividendAmt) items.push({ natureText: 'Dividend', amount: dividendAmt });
 if (otherAmt) items.push({ natureText: 'Any Other', amount: otherAmt });
+if (giftsAmt) items.push({ natureText: 'Any Other', amount: giftsAmt });
 base.grossTotalIncome.otherSources = items;
 }
 // Exempt Income & LTCG 112A
@@ -469,11 +598,18 @@ amount: exemptAmt,
 }
 const ltcgSale = cleanAmount(state.capitalGains?.ltcg112aSale ?? state.capitalGains?.ltcg112ATotalSaleConsideration ?? state.ltcg112A?.saleConsideration);
 const ltcgCost = cleanAmount(state.capitalGains?.ltcg112aCost ?? state.capitalGains?.ltcg112ATotalCostOfAcquisition ?? state.ltcg112A?.costOfAcquisition);
+const ltcgGainRaw = Number(state.capitalGains?.ltcg112A ?? 0);
 if (ltcgSale || ltcgCost) {
 base.grossTotalIncome.ltcg112A = {
 enabled: true,
 totSaleConsideration: ltcgSale || '0',
 totCostOfAcquisition: ltcgCost || '0',
+};
+} else if (Number.isFinite(ltcgGainRaw) && ltcgGainRaw > 0 && ltcgGainRaw <= 125000) {
+base.grossTotalIncome.ltcg112A = {
+enabled: true,
+totSaleConsideration: cleanAmount(ltcgGainRaw) || '0',
+totCostOfAcquisition: '0',
 };
 }
 // Deductions
@@ -592,9 +728,11 @@ const assessmentYear = input.assessmentYear || '2026-27';
 const regime = input.regime || (input.appState?.regime === 'OLD' ? 'OLD' : 'NEW');
 const structured = mapAppStateToStructuredItr1(input.appState || {});
 const entries: AutofillEntryV5[] = [];
+const seenIds = new Set<string>();
 const pushSafe = (entry: AutofillEntryV5) => {
-if (!entry.id || isFormulaOnlyControl(entry.id)) return;
+if (!entry.id || isFormulaOnlyControl(entry.id) || seenIds.has(entry.id)) return;
 if (entry.value === '' || entry.value === undefined || entry.value === null) return;
+seenIds.add(entry.id);
 entries.push(entry);
 };
 // Personal Information entries

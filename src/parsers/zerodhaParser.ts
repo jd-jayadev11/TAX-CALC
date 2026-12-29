@@ -6,7 +6,7 @@ import { ExtractedFieldRow, ParsedImportPreview } from './types';
 function toNumber(val: unknown): number {
   if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
   if (typeof val === 'string') {
-    const cleaned = val.replace(/[₹,\s]/g, '').replace(/^\((.+)\)$/, '-$1');
+    const cleaned = val.replace(/(?:\u20B9|\u00E2\u201A\u00B9|[,\s])+/g, '').replace(/^\((.+)\)$/, '-$1');
     const n = Number(cleaned);
     return Number.isFinite(n) ? n : 0;
   }

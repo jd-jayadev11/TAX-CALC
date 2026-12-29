@@ -18,7 +18,7 @@ interface AisAccumulator {
 function toNum(v: unknown): number {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
   if (typeof v === 'string') {
-    const cleaned = v.replace(/[₹,\s]/g, '').replace(/^\((.+)\)$/, '-$1');
+    const cleaned = v.replace(/(?:\u20B9|\u00E2\u201A\u00B9|[,\s])+/g, '').replace(/^\((.+)\)$/, '-$1');
     const n = Number(cleaned);
     return Number.isFinite(n) ? n : 0;
   }

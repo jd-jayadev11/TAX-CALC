@@ -4,11 +4,21 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+import schemaSyncHandler from './api/schema-sync';
+
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'schema-sync-dev-middleware',
+        configureServer(server): void {
+          server.middlewares.use('/api/schema-sync', (req, res) => {
+            void schemaSyncHandler(req, res);
+          });
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

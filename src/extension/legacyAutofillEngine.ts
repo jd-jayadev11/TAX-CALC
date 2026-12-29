@@ -2162,7 +2162,7 @@ function normalizeLabel(text: string): string {
  * (e.g. "12,50,000.00" or "₹ 12,50,000" -> 1250000).
  */
 export function parseNormalizedIntegerReadback(rawValue: string): number | null {
-  const cleaned = String(rawValue ?? '').replace(/[₹,\s]/g, '');
+  const cleaned = String(rawValue ?? '').replace(/(?:\u20B9|\u00E2\u201A\u00B9|[,\s])+/g, '');
   if (!cleaned) return null;
   const num = Number(cleaned);
   if (!Number.isFinite(num)) return null;
@@ -2199,7 +2199,7 @@ export function setReactiveInputValue(el: HTMLInputElement, rawValue: number | s
     formatted = String(Math.round(rawValue));
   } else if (trimmedRaw !== '') {
     const maybeNum = parseNormalizedIntegerReadback(trimmedRaw);
-    if (maybeNum !== null && /^[-+]?[₹,\s\d]+(\.\d+)?$/.test(trimmedRaw)) {
+    if (maybeNum !== null && /^[-+]?(?:\u20B9|\u00E2\u201A\u00B9|[,\s\d])+(\.\d+)?$/.test(trimmedRaw)) {
       formatted = String(maybeNum);
     }
   }

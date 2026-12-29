@@ -33,11 +33,13 @@ import {
 } from '../../extension/legacyAutofillEngine';
 import {
   buildSignedAutofillPayload as buildV52AutofillPayload,
+  convertLegacyEntriesToV5,
 } from '../../extension/autofillEngine';
 import {
   downloadItdExtensionZip,
   EXTENSION_VERSION,
 } from '../../extension/extensionPackager';
+import { getCurrentLearnedSchemaStore } from '../../extension/learnedSchemaSync';
 import { formatINR } from '../../utils/formatters';
 import { MockItdPortalSandbox } from '../MockItdPortalSandbox';
 
@@ -122,8 +124,9 @@ export function FilingCopilotModule({
       assessmentYear: '2026-27',
       regime,
       appState: { ...state, regime },
+      ...(itrType !== 'ITR1' ? { extraEntries: convertLegacyEntriesToV5(signedPayload.entries) } : {}),
     });
-  }, [state, result]);
+  }, [state, result, signedPayload]);
 
   useEffect(() => {
     try {
@@ -225,12 +228,12 @@ export function FilingCopilotModule({
       window.postMessage(v52Payload, window.location.origin);
     }
     setBridgeFeedback(
-      `v5.2.1 payload copied to clipboard & synced (Checksum: ${v52Payload.signature.checksum}).`,
+      `v${EXTENSION_VERSION} payload copied to clipboard & synced (Checksum: ${v52Payload.signature.checksum}).`,
     );
   };
 
   const handleDownloadExtension = () => {
-    downloadItdExtensionZip(v52Payload);
+    downloadItdExtensionZip(v52Payload, undefined, getCurrentLearnedSchemaStore());
     setBridgeFeedback(
       `Downloaded taxcalc-itd-autopilot-v${EXTENSION_VERSION}.zip with live ${v52Payload.itrType} payload — unzip and reload via chrome://extensions -> Load Unpacked.`,
     );

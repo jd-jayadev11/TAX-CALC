@@ -75,6 +75,23 @@ export function sanitizeTaxState(raw: unknown, fallbackEntityType: EntityType = 
           : src.profile?.ageBracket === '60to79' || src.profile?.ageBracket === '80plus'
             ? src.profile.ageBracket
             : 'under60',
+      employerCategory:
+        typeof src.profile?.employerCategory === 'string' && src.profile.employerCategory.trim()
+          ? src.profile.employerCategory.trim()
+          : empty.profile.employerCategory,
+      form10IEA: {
+        ...empty.profile.form10IEA!,
+        ...(src.profile?.form10IEA && typeof src.profile.form10IEA === 'object'
+          ? {
+              filedEarlierAY: src.profile.form10IEA.filedEarlierAY === 'Y' ? 'Y' : 'N',
+              earlierAY: String(src.profile.form10IEA.earlierAY ?? ''),
+              earlierAckNo: String(src.profile.form10IEA.earlierAckNo ?? ''),
+              filedCurrAY: src.profile.form10IEA.filedCurrAY === 'Y' ? 'Y' : 'N',
+              currAYDate: String(src.profile.form10IEA.currAYDate ?? ''),
+              currAYAckNo: String(src.profile.form10IEA.currAYAckNo ?? ''),
+            }
+          : {}),
+      },
     },
     employers:
       Array.isArray(src.employers) && src.employers.length > 0

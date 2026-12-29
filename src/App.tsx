@@ -28,7 +28,11 @@ import {
   ReconciliationRow,
 } from './engine/stage6Engine';
 import { buildSignedAutofillPayload as buildLegacySignedAutofillPayload } from './extension/legacyAutofillEngine';
-import { buildSignedAutofillPayload as buildV52AutofillPayload } from './extension/autofillEngine';
+import {
+  buildSignedAutofillPayload as buildV52AutofillPayload,
+  convertLegacyEntriesToV5,
+} from './extension/autofillEngine';
+import { initLearnedSchemaSync } from './extension/learnedSchemaSync';
 import { printDocument } from './utils/printDocument';
 import {
   addVaultProfile,
@@ -155,6 +159,9 @@ export default function App() {
     saveVaultToStorage(vault);
   }, [vault]);
 
+  // Initialize zero-touch self-learning schema overlay & global sync bridge
+  useEffect(() => initLearnedSchemaSync(), []);
+
   // Desktop smooth & 1.28x faster mouse-wheel scrolling + clean tab-top reset
   useSmoothFastScroll(mainScrollRef, activeTab);
 
@@ -181,6 +188,7 @@ export default function App() {
         assessmentYear: '2026-27',
         regime,
         appState: { ...taxState, regime },
+        ...(itrType !== 'ITR1' ? { extraEntries: convertLegacyEntriesToV5(legacyPayload.entries) } : {}),
       });
       const win = window as unknown as {
         TAX_CALC_LIVE_PAYLOAD?: typeof legacyPayload;
