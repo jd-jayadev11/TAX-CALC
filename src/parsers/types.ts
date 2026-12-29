@@ -1,12 +1,16 @@
 import {
   AdvanceTaxChallan,
   AgeBracket,
+  ChallanRow,
   FivePeriodTuple,
   NavTabId,
   QuarterlyIncomeMatrix,
   ResidentialStatus,
   SourceComparisonSnapshot,
   TaxInputState,
+  TcsRow,
+  Tds1Row,
+  Tds2Row,
 } from '../engine/types';
 
 export type ImportSourceType =
@@ -49,10 +53,12 @@ export type ImportTargetField =
   | 'otherSources.savingsInterest'
   | 'otherSources.fdRdBondInterest'
   | 'otherSources.dividends'
+  | 'otherSources.itRefundInterest'
   | 'taxesPaid.tdsSalary'
   | 'taxesPaid.tdsOther'
   | 'taxesPaid.tcsCollected'
   | 'taxesPaid.advanceTaxChallans'
+  | 'taxesPaid.reliefUs89'
   | 'houseProperty.broughtForwardLoss';
 
 export interface ExtractedFieldRow {
@@ -78,6 +84,14 @@ export interface ExtractedFieldRow {
   meta?: string;
 }
 
+export interface Schedule112APatch {
+  isinCode?: string;
+  shareName?: string;
+  totalSaleValue?: number;
+  totalCostValue?: number;
+  fmv31Jan2018?: number;
+}
+
 export interface ParsedImportPreview {
   source: ImportSourceType;
   fileName: string;
@@ -98,10 +112,104 @@ export interface ParsedImportPreview {
     ageBracket: AgeBracket;
   }>;
   challansPatch?: AdvanceTaxChallan[];
+  tds1Patch?: Tds1Row;
+  tds1RowsPatch?: Tds1Row[];
+  tds2RowsPatch?: Tds2Row[];
+  tcsRowsPatch?: TcsRow[];
+  challanRowsPatch?: ChallanRow[];
+  schedule112APatch?: Schedule112APatch;
   fnoAbsoluteTurnover?: number;
   auditWarning?: string | null;
   summaryNotes: string[];
   recommendedJumpTab: NavTabId;
+}
+
+function appendUniqueNote(existing: string | undefined, note: string): string {
+  if (!existing) return note;
+  if (existing.includes(note)) return existing;
+  return `${existing} · ${note}`;
+}
+
+/**
+ * Pure cross-source double-count guard: prevents AIS / ITD Prefill imports from
+ * double-counting salary, salary TDS, dividends, or capital gains already imported
+ * from authoritative primary sources (Form 16 / Broker Tax P&L).
+ */
+export function applySmartCrossSourceDeduplication(
+  preview: ParsedImportPreview,
+  currentState: TaxInputState,
+): ParsedImportPreview {
+  const hasSalaryInState =
+    currentState.employers.some(
+      (e) => e.basicDa > 0 || e.perquisites > 0 || e.profitsInLieu > 0,
+    ) || (currentState.reconciliation?.form16?.grossSalary ?? 0) > 0;
+  const hasSalaryTdsInState =
+    currentState.taxesPaid.tdsSalary > 0 ||
+    (currentState.reconciliation?.form16?.tdsTotal ?? 0) > 0;
+  const hasBrokerDividends =
+    (currentState.reconciliation?.broker?.dividends ?? 0) > 0 ||
+    currentState.otherSources.dividends > 0;
+  const hasBrokerStcg =
+    (currentState.reconciliation?.broker?.stcg111A ?? 0) > 0 ||
+    currentState.capitalGains.stcg111A > 0;
+  const hasBrokerLtcg =
+    (currentState.reconciliation?.broker?.ltcg112A ?? 0) > 0 ||
+    currentState.capitalGains.ltcg112A > 0;
+
+  const dedupNotes: string[] = [];
+  const nextRows = preview.rows.map((row) => {
+    const r = { ...row };
+    if (preview.source === 'ais' || preview.source === 'itr-prefill') {
+      if ((r.id === 'ais-salary' || r.id === 'itd-sal-gross') && hasSalaryInState && r.selected) {
+        r.selected = false;
+        r.meta = appendUniqueNote(r.meta, 'Auto-unchecked: Form 16 / salary already present');
+        dedupNotes.push('Unchecked Gross Salary from AIS/Prefill because salary is already loaded.');
+      }
+      if ((r.id === 'ais-tds-192' || r.id === 'itd-tds-sal') && hasSalaryTdsInState && r.selected) {
+        r.selected = false;
+        r.meta = appendUniqueNote(r.meta, 'Auto-unchecked: Salary TDS already present');
+        dedupNotes.push('Unchecked Salary TDS from AIS/Prefill because TDS u/s 192 is already loaded.');
+      }
+      if ((r.id === 'ais-dividends' || r.id === 'itd-div-194') && hasBrokerDividends && r.selected) {
+        r.selected = false;
+        r.meta = appendUniqueNote(r.meta, 'Auto-unchecked: Dividends already loaded');
+        dedupNotes.push('Unchecked Dividends from AIS/Prefill to avoid double-counting Broker/existing dividends.');
+      }
+      if (r.id === 'ais-stcg-111a' && hasBrokerStcg && r.selected) {
+        r.selected = false;
+        r.meta = appendUniqueNote(r.meta, 'Auto-unchecked: STCG 111A already loaded');
+        dedupNotes.push('Unchecked AIS SFT-017 STCG because Equity STCG is already loaded.');
+      }
+      if (r.id === 'ais-ltcg-112a' && hasBrokerLtcg && r.selected) {
+        r.selected = false;
+        r.meta = appendUniqueNote(r.meta, 'Auto-unchecked: LTCG 112A already loaded');
+        dedupNotes.push('Unchecked AIS SFT-018 LTCG because Equity LTCG is already loaded.');
+      }
+    } else if (
+      (preview.source === 'zerodha' || preview.source === 'universal-broker') &&
+      (r.id === 'ub-dividends' || r.id === 'z-dividends') &&
+      (currentState.reconciliation?.ais?.dividends ?? 0) > 0
+    ) {
+      r.meta = appendUniqueNote(
+        r.meta,
+        'Broker dividend statement takes priority over AIS SFT-015 — review if replacing',
+      );
+    }
+    return r;
+  });
+
+  if (dedupNotes.length === 0) {
+    return {
+      ...preview,
+      rows: nextRows,
+    };
+  }
+
+  return {
+    ...preview,
+    rows: nextRows,
+    caNotes: Array.from(new Set([...(preview.caNotes ?? []), ...dedupNotes])),
+  };
 }
 
 function addTuples(a: FivePeriodTuple, b: FivePeriodTuple): FivePeriodTuple {
@@ -299,6 +407,12 @@ export function applyImportPreviewToTaxState(
           mergeNumber(next.otherSources.dividends, val, mode),
         );
         break;
+      case 'otherSources.itRefundInterest':
+        next.otherSources.itRefundInterest = Math.max(
+          0,
+          mergeNumber(next.otherSources.itRefundInterest ?? 0, val, mode),
+        );
+        break;
       case 'taxesPaid.tdsSalary':
         next.taxesPaid.tdsSalary = Math.max(
           0,
@@ -325,6 +439,12 @@ export function applyImportPreviewToTaxState(
             mergeNumber(next.taxesPaid.advanceAndSelfAssessmentTax, val, mode),
           );
         }
+        break;
+      case 'taxesPaid.reliefUs89':
+        next.taxesPaid.reliefUs89 = Math.max(
+          0,
+          mergeNumber(next.taxesPaid.reliefUs89 ?? 0, val, mode),
+        );
         break;
       case 'houseProperty.broughtForwardLoss': {
         const bfLoss = Math.abs(Math.round(val));
@@ -384,6 +504,177 @@ export function applyImportPreviewToTaxState(
       (sum, c) => sum + Math.max(0, c.amount),
       0,
     );
+  }
+
+  // Merge structured TDS1 / TDS2 / TCS / Challan 280 rows for ITD portal autofill
+  const dedupeAppend = <T,>(
+    existing: T[] | undefined,
+    incoming: T[],
+    keyFn: (item: T) => string,
+  ): T[] => {
+    if (mode !== 'add') return incoming.map((item) => ({ ...item }));
+    const merged = [...(existing ?? [])];
+    const seen = new Set(merged.map(keyFn));
+    for (const item of incoming) {
+      const k = keyFn(item);
+      if (!seen.has(k)) {
+        seen.add(k);
+        merged.push({ ...item });
+      }
+    }
+    return merged;
+  };
+
+  const hasTdsSalarySelected = selectedRows.some((r) => r.targetField === 'taxesPaid.tdsSalary');
+  const selectedTdsSalaryAmount = selectedRows
+    .filter((r) => r.targetField === 'taxesPaid.tdsSalary')
+    .reduce((sum, r) => sum + r.amount, 0);
+  const fallbackSalaryIncome = Math.max(
+    0,
+    salaryPatch.basicDa + salaryPatch.perquisites + salaryPatch.profitsInLieu,
+  );
+
+  const rawIncomingTds1Rows: Tds1Row[] =
+    preview.tds1RowsPatch && preview.tds1RowsPatch.length > 0
+      ? preview.tds1RowsPatch
+      : preview.tds1Patch
+        ? [preview.tds1Patch]
+        : [];
+  const incomingTds1Rows: Tds1Row[] =
+    rawIncomingTds1Rows.length > 0
+      ? rawIncomingTds1Rows.map((row) => ({
+          ...row,
+          tan: (row.tan || preview.deductorTan || '').trim().toUpperCase(),
+          employerName: row.employerName || preview.entityLabel || 'Employer (Form 16)',
+          incomeChargeableSal:
+            row.incomeChargeableSal > 0
+              ? Math.round(row.incomeChargeableSal)
+              : Math.round(fallbackSalaryIncome),
+          tdsDeducted:
+            row.tdsDeducted > 0
+              ? Math.round(row.tdsDeducted)
+              : Math.round(
+                  hasTdsSalarySelected ? selectedTdsSalaryAmount : next.taxesPaid.tdsSalary,
+                ),
+        }))
+      : hasTdsSalarySelected && (preview.source === 'form16' || Boolean(preview.deductorTan))
+        ? [
+            {
+              tan: (preview.deductorTan || '').trim().toUpperCase(),
+              employerName: preview.entityLabel || preview.sourceTitle || 'Employer (Form 16)',
+              incomeChargeableSal: Math.round(fallbackSalaryIncome),
+              tdsDeducted: Math.round(selectedTdsSalaryAmount),
+            },
+          ]
+        : [];
+
+  if (incomingTds1Rows.length > 0 && (salaryPatch.hasSalaryData || hasTdsSalarySelected)) {
+    next.taxesPaid.tds1Rows = dedupeAppend(
+      next.taxesPaid.tds1Rows,
+      incomingTds1Rows,
+      (r) =>
+        `${(r.tan || '').trim().toUpperCase()}|${
+          r.tdsDeducted > 0 ? Math.round(r.tdsDeducted) : Math.round(r.incomeChargeableSal)
+        }`,
+    );
+  }
+
+  if (
+    preview.tds2RowsPatch &&
+    preview.tds2RowsPatch.length > 0 &&
+    selectedRows.some(
+      (r) =>
+        r.targetField === 'taxesPaid.tdsOther' ||
+        r.targetField === 'otherSources.fdRdBondInterest' ||
+        r.targetField === 'otherSources.dividends' ||
+        r.targetField === 'business.grossReceipts44ADA',
+    )
+  ) {
+    next.taxesPaid.tds2Rows = dedupeAppend(
+      next.taxesPaid.tds2Rows,
+      preview.tds2RowsPatch,
+      (r) =>
+        `${(r.tan || '').trim().toUpperCase()}|${(r.tdsSection || '').trim().toUpperCase()}|${Math.round(r.tdsDeducted)}`,
+    );
+    const firstTds2 = next.taxesPaid.tds2Rows[0];
+    if (firstTds2) {
+      if (firstTds2.tan) next.taxesPaid.tdsDeductorTan = firstTds2.tan;
+      if (firstTds2.deductorName) next.taxesPaid.tdsDeductorName = firstTds2.deductorName;
+    }
+  }
+
+  if (
+    preview.tcsRowsPatch &&
+    preview.tcsRowsPatch.length > 0 &&
+    selectedRows.some((r) => r.targetField === 'taxesPaid.tcsCollected')
+  ) {
+    next.taxesPaid.tcsRows = dedupeAppend(
+      next.taxesPaid.tcsRows,
+      preview.tcsRowsPatch,
+      (r) => `${(r.tan || '').trim().toUpperCase()}|${Math.round(r.totalTcs)}`,
+    );
+  }
+
+  if (
+    preview.challanRowsPatch &&
+    preview.challanRowsPatch.length > 0 &&
+    selectedRows.some((r) => r.targetField === 'taxesPaid.advanceTaxChallans')
+  ) {
+    next.taxesPaid.challanRows = dedupeAppend(
+      next.taxesPaid.challanRows,
+      preview.challanRowsPatch,
+      (r) =>
+        `${(r.bsrCode || '').trim()}|${(r.serialNo || '').trim()}|${(r.depositDate || '').trim()}`,
+    );
+    const latestChallan = next.taxesPaid.challanRows[next.taxesPaid.challanRows.length - 1];
+    if (latestChallan) {
+      if (latestChallan.bsrCode) next.taxesPaid.challanBsrCode = latestChallan.bsrCode;
+      if (latestChallan.depositDate) next.taxesPaid.challanDepositDate = latestChallan.depositDate;
+      if (latestChallan.serialNo) next.taxesPaid.challanSerialNo = latestChallan.serialNo;
+    }
+  }
+
+  // Merge Schedule 112A consolidated metadata when LTCG 112A is selected
+  if (
+    preview.schedule112APatch &&
+    selectedRows.some((r) => r.targetField === 'capitalGains.ltcg112A')
+  ) {
+    const p = preview.schedule112APatch;
+    if (mode === 'add') {
+      const prevName = next.capitalGains.shareName?.trim();
+      const nextName = p.shareName?.trim();
+      if (prevName && nextName && prevName !== nextName) {
+        next.capitalGains.shareName = 'CONSOLIDATED EQUITY LTCG';
+        next.capitalGains.isinCode = '';
+      } else if (nextName) {
+        next.capitalGains.shareName = nextName;
+        if (p.isinCode) next.capitalGains.isinCode = p.isinCode;
+      }
+      if (p.totalSaleValue !== undefined) {
+        next.capitalGains.ltcg112ATotalSaleConsideration =
+          (next.capitalGains.ltcg112ATotalSaleConsideration ?? 0) + Math.round(p.totalSaleValue);
+      }
+      if (p.totalCostValue !== undefined) {
+        next.capitalGains.ltcg112ATotalCostOfAcquisition =
+          (next.capitalGains.ltcg112ATotalCostOfAcquisition ?? 0) + Math.round(p.totalCostValue);
+      }
+      if (p.fmv31Jan2018 !== undefined) {
+        next.capitalGains.fmv31Jan2018 =
+          (next.capitalGains.fmv31Jan2018 ?? 0) + Math.round(p.fmv31Jan2018);
+      }
+    } else {
+      if (p.isinCode !== undefined) next.capitalGains.isinCode = p.isinCode;
+      if (p.shareName !== undefined) next.capitalGains.shareName = p.shareName;
+      if (p.totalSaleValue !== undefined) {
+        next.capitalGains.ltcg112ATotalSaleConsideration = Math.round(p.totalSaleValue);
+      }
+      if (p.totalCostValue !== undefined) {
+        next.capitalGains.ltcg112ATotalCostOfAcquisition = Math.round(p.totalCostValue);
+      }
+      if (p.fmv31Jan2018 !== undefined) {
+        next.capitalGains.fmv31Jan2018 = Math.round(p.fmv31Jan2018);
+      }
+    }
   }
 
   // Apply Salary fields (respecting HUF restriction)
@@ -487,6 +778,23 @@ export function applyImportPreviewToTaxState(
     if (patch.dividends && selectedTargets.has('otherSources.dividends')) {
       qm.dividends =
         mode === 'add' ? addTuples(qm.dividends, patch.dividends) : [...patch.dividends];
+      const prevDivQ = next.otherSources.dividendsQuarterly;
+      next.otherSources.dividendsQuarterly =
+        mode === 'add' && prevDivQ
+          ? {
+              q1: Math.max(0, prevDivQ.q1 + patch.dividends[0]),
+              q2: Math.max(0, prevDivQ.q2 + patch.dividends[1]),
+              q3: Math.max(0, prevDivQ.q3 + patch.dividends[2]),
+              q4: Math.max(0, prevDivQ.q4 + patch.dividends[3]),
+              q5: Math.max(0, prevDivQ.q5 + patch.dividends[4]),
+            }
+          : {
+              q1: Math.max(0, patch.dividends[0]),
+              q2: Math.max(0, patch.dividends[1]),
+              q3: Math.max(0, patch.dividends[2]),
+              q4: Math.max(0, patch.dividends[3]),
+              q5: Math.max(0, patch.dividends[4]),
+            };
     }
   }
 

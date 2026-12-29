@@ -11,6 +11,9 @@ interface AisAccumulator {
   tdsSalary: number;
   tdsOther: number;
   tcsCollected: number;
+  hasVda194S: boolean;
+  hasRent194I: boolean;
+  sft004Count: number;
   assessmentYear?: string;
   matchedCodes: Set<string>;
 }
@@ -39,14 +42,19 @@ function classifyAndAccumulateEntry(entry: Record<string, unknown>, acc: AisAccu
   const codeRaw = String(
     entry.infoCode ??
       entry.informationCode ??
+      entry.infoSubCat ??
       entry.code ??
       entry.section ??
       entry.sectionCode ??
+      entry.infoCat ??
       entry.category ??
       '',
   )
     .toUpperCase()
     .trim();
+
+  const catRaw = String(entry.infoCat ?? '').toUpperCase().trim();
+  const subCatRaw = String(entry.infoSubCat ?? '').toLowerCase().trim();
 
   const descRaw = String(
     entry.description ??
@@ -54,6 +62,7 @@ function classifyAndAccumulateEntry(entry: Record<string, unknown>, acc: AisAccu
       entry.infoDesc ??
       entry.particulars ??
       entry.label ??
+      subCatRaw ??
       '',
   )
     .toLowerCase()
@@ -61,7 +70,11 @@ function classifyAndAccumulateEntry(entry: Record<string, unknown>, acc: AisAccu
 
   const amount = pickAmount(entry, [
     'derivedValue',
+    'tsAmt',
+    'tisAmount',
     'reportedValue',
+    'repAmt',
+    'aisAmount',
     'reportedAmount',
     'grossAmount',
     'amountPaid',
@@ -77,6 +90,51 @@ function classifyAndAccumulateEntry(entry: Record<string, unknown>, acc: AisAccu
     'tds',
     'taxDeposited',
   ]);
+
+  // SFT-004 / High-value MF or Purchase Alert — informational CA note only, never inflate income
+  if (
+    codeRaw.includes('SFT-004') ||
+    codeRaw === 'SFT004' ||
+    catRaw.includes('SFT-004') ||
+    descRaw.includes('purchase of mutual fund') ||
+    descRaw.includes('high-value purchase') ||
+    descRaw.includes('purchase of units')
+  ) {
+    acc.sft004Count += 1;
+    acc.matchedCodes.add('SFT-004');
+    return;
+  }
+
+  // TDS-194S: Crypto / Virtual Digital Asset (VDA) 1% TDS
+  if (
+    codeRaw.includes('194S') ||
+    catRaw.includes('194S') ||
+    descRaw.includes('virtual digital asset') ||
+    descRaw.includes('crypto')
+  ) {
+    const vdaTds = tdsAmount > 0 ? tdsAmount : descRaw.includes('tax deducted') ? amount : 0;
+    if (vdaTds > 0) {
+      acc.tdsOther += vdaTds;
+    }
+    acc.hasVda194S = true;
+    acc.matchedCodes.add('TDS-194S');
+    return;
+  }
+
+  // TDS-194I / 194-I: Rent Received TDS (excluding 194IB tenant TDS)
+  if (
+    (codeRaw.includes('194I') || codeRaw.includes('194-I') || catRaw.includes('194I')) &&
+    !codeRaw.includes('194IB') &&
+    !catRaw.includes('194IB')
+  ) {
+    const rentTds = tdsAmount > 0 ? tdsAmount : descRaw.includes('tax deducted') ? amount : 0;
+    if (rentTds > 0) {
+      acc.tdsOther += rentTds;
+    }
+    acc.hasRent194I = true;
+    acc.matchedCodes.add('TDS-194I');
+    return;
+  }
 
   // SFT-016: Savings Bank Interest
   if (codeRaw.includes('SFT-016') || codeRaw === 'SFT016' || descRaw.includes('savings bank')) {
@@ -231,12 +289,23 @@ function walkAndCollectEntries(node: unknown, acc: AisAccumulator): void {
   }
 
   // Standard ITD AIS entry object check (check before direct key-value fallback to avoid double-counting)
+  const hasAmountHint =
+    'reportedValue' in obj ||
+    'derivedValue' in obj ||
+    'tsAmt' in obj ||
+    'tisAmount' in obj ||
+    'repAmt' in obj ||
+    'aisAmount' in obj ||
+    'amount' in obj ||
+    'tdsDeducted' in obj;
   const hasEntryKeys =
     'infoCode' in obj ||
     'informationCode' in obj ||
     'sectionCode' in obj ||
     'section' in obj ||
-    ('code' in obj && ('reportedValue' in obj || 'derivedValue' in obj || 'amount' in obj || 'tdsDeducted' in obj));
+    'infoSubCat' in obj ||
+    ('infoCat' in obj && hasAmountHint) ||
+    ('code' in obj && hasAmountHint);
 
   if (hasEntryKeys) {
     classifyAndAccumulateEntry(obj, acc);
@@ -322,6 +391,9 @@ export function parseAisJsonText(
     tdsSalary: 0,
     tdsOther: 0,
     tcsCollected: 0,
+    hasVda194S: false,
+    hasRent194I: false,
+    sft004Count: 0,
     matchedCodes: new Set<string>(),
   };
 
@@ -415,7 +487,7 @@ export function parseAisJsonText(
       id: 'ais-tds-other',
       source: 'ais',
       category: 'Taxes Paid',
-      label: 'Non-Salary TDS (194 / 194A / 194J / 194IB)',
+      label: 'Non-Salary TDS (194 / 194A / 194I / 194J / 194S / 194IB)',
       sectionTag: 'AIS · TDS-194*',
       targetField: 'taxesPaid.tdsOther',
       amount: acc.tdsOther,
@@ -469,6 +541,17 @@ export function parseAisJsonText(
   if (codesList.length > 0) {
     caNotes.push(`AIS/TIS matched codes: ${codesList.join(', ')}${acc.assessmentYear ? ` (${acc.assessmentYear})` : ''}.`);
   }
+  if (acc.hasVda194S) {
+    caNotes.push('Detected Sec 194S Crypto/VDA 1% TDS — report exact VDA sale consideration and cost of acquisition in Schedule VDA (flat 30% tax).');
+  }
+  if (acc.hasRent194I) {
+    caNotes.push('Detected Sec 194I Rent Received TDS — verify rental income under House Property (Let-Out) or Business Income.');
+  }
+  if (acc.sft004Count > 0) {
+    caNotes.push(
+      `Informational alert: ${acc.sft004Count} SFT-004 / high-value mutual fund purchase entry detected — NOT added to taxable income (verify source of funds).`,
+    );
+  }
   if (acc.dividends > 0) {
     caNotes.push('Cross-check AIS SFT-015 dividends against Broker Tax P&L to avoid double-counting.');
   }
@@ -491,9 +574,13 @@ export function parseAisJsonText(
               `Matched ${codesList.length} AIS/TIS information codes: ${codesList.join(', ')}.`,
               'Review each row carefully to avoid double-counting Dividends or Capital Gains already imported via Broker Tax P&L.',
             ]
-          : [
-              'No recognized SFT or TDS codes (SFT-005, SFT-015, SFT-016, SFT-017, SFT-018, TDS-192, TDS-194*, TCS-206C) were found in this JSON.',
-            ],
+          : acc.sft004Count > 0
+            ? [
+                `Detected ${acc.sft004Count} informational SFT-004 / high-value purchase alert(s) only (no taxable income inflated).`,
+              ]
+            : [
+                'No recognized SFT or TDS codes (SFT-004, SFT-005, SFT-015, SFT-016, SFT-017, SFT-018, TDS-192, TDS-194*, TCS-206C) were found in this JSON.',
+              ],
       recommendedJumpTab: 'other-sources',
     },
   };

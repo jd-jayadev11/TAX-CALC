@@ -1,7 +1,8 @@
 import type * as XLSXTypes from 'xlsx';
 import { FivePeriodTuple } from '../engine/types';
 import { getPeriodIndexForDate } from '../engine/advanceTaxEngine';
-import { ExtractedFieldRow, ParsedImportPreview } from './types';
+import { PdfTextItem, reconstructLinesFromPdfItems } from './form16Parser';
+import { ExtractedFieldRow, ParsedImportPreview, Schedule112APatch } from './types';
 
 let cachedXlsxModule: typeof XLSXTypes | null = null;
 
@@ -487,6 +488,7 @@ function buildBrokerPreview(params: {
   parsedTradeCount?: number;
   skippedRowsCount?: number;
   caNotes?: string[];
+  schedule112APatch?: Schedule112APatch;
   notes: string[];
 }): ParsedImportPreview {
   const rows: ExtractedFieldRow[] = [];
@@ -684,6 +686,7 @@ function buildBrokerPreview(params: {
       otherCg: params.qOtherCg,
       dividends: params.qDividends,
     },
+    schedule112APatch: params.schedule112APatch,
     fnoAbsoluteTurnover: params.fnoAbsoluteTurnover,
     auditWarning,
     summaryNotes: params.notes,
@@ -705,6 +708,11 @@ function parseCamsOrKfintechWorkbook(
   let grandfatheredCount = 0;
   let parsedTradeCount = 0;
   let skippedRowsCount = 0;
+  let ltcg112ASaleValue = 0;
+  let ltcg112ACostValue = 0;
+  let ltcg112AFmvValue = 0;
+  const ltcg112ASchemes = new Set<string>();
+  const ltcg112AIsins = new Set<string>();
 
   const qStcg111A: FivePeriodTuple = [0, 0, 0, 0, 0];
   const qLtcg112A: FivePeriodTuple = [0, 0, 0, 0, 0];
@@ -741,6 +749,7 @@ function parseCamsOrKfintechWorkbook(
 
     const header = matrix[headerIdx];
     const schemeCol = findCol(header, [/scheme/i, /fund\s*name/i, /security/i, /name/i]);
+    const isinCol = findCol(header, [/\bisin\b/i]);
     const categoryCol = findCol(header, [/asset\s*class/i, /category/i, /scheme\s*type/i, /type/i]);
     const buyDateCol = findCol(header, [/purchase\s*date/i, /buy\s*date/i, /acq.*date/i]);
     const sellDateCol = findCol(header, [/redemption\s*date/i, /sell\s*date/i, /sale\s*date/i, /exit\s*date/i]);
@@ -824,6 +833,14 @@ function parseCamsOrKfintechWorkbook(
         if (gain >= 0) {
           ltcg112A += gain;
           addAmountToDateBucket(qLtcg112A, sellIso, gain);
+          if (schemeName) ltcg112ASchemes.add(schemeName);
+          if (isinCol >= 0) {
+            const rawIsin = String(row[isinCol] ?? '').trim().toUpperCase();
+            if (/^[A-Z]{2}[A-Z0-9]{10}$/.test(rawIsin)) ltcg112AIsins.add(rawIsin);
+          }
+          if (saleVal > 0) ltcg112ASaleValue += saleVal;
+          if (purchaseCost > 0) ltcg112ACostValue += purchaseCost;
+          if (fmvJan31 > 0) ltcg112AFmvValue += fmvJan31;
         } else {
           ltcl += Math.abs(gain);
         }
@@ -856,6 +873,20 @@ function parseCamsOrKfintechWorkbook(
     );
   }
 
+  const schedule112APatch: Schedule112APatch | undefined =
+    ltcg112A > 0
+      ? {
+          isinCode: ltcg112AIsins.size === 1 ? Array.from(ltcg112AIsins)[0] : undefined,
+          shareName:
+            ltcg112ASchemes.size === 1
+              ? Array.from(ltcg112ASchemes)[0]
+              : 'CONSOLIDATED EQUITY LTCG',
+          totalSaleValue: ltcg112ASaleValue > 0 ? Math.round(ltcg112ASaleValue) : undefined,
+          totalCostValue: ltcg112ACostValue > 0 ? Math.round(ltcg112ACostValue) : undefined,
+          fmv31Jan2018: ltcg112AFmvValue > 0 ? Math.round(ltcg112AFmvValue) : undefined,
+        }
+      : undefined;
+
   return buildBrokerPreview({
     fileName,
     fileHash,
@@ -879,6 +910,7 @@ function parseCamsOrKfintechWorkbook(
     qDividends,
     parsedTradeCount,
     skippedRowsCount,
+    schedule112APatch,
     caNotes:
       grandfatheredCount > 0
         ? [`Jan 31, 2018 FMV grandfathering applied to ${grandfatheredCount} pre-2018 equity MF redemption(s).`]
@@ -908,6 +940,11 @@ function parseGrowwOrMultiBrokerWorkbook(
   let containsMutualFunds = false;
   let parsedTradeCount = 0;
   let skippedRowsCount = 0;
+  let ltcg112ASaleValue = 0;
+  let ltcg112ACostValue = 0;
+  let ltcg112AFmvValue = 0;
+  const ltcg112AScrips = new Set<string>();
+  const ltcg112AIsins = new Set<string>();
 
   const qStcg111A: FivePeriodTuple = [0, 0, 0, 0, 0];
   const qLtcg112A: FivePeriodTuple = [0, 0, 0, 0, 0];
@@ -920,6 +957,21 @@ function parseGrowwOrMultiBrokerWorkbook(
       : resolveMultiBrokerDisplayName(workbook, fileName);
 
   let chargesTableRead = false;
+  const seenChargeKeys = new Set<string>();
+
+  const normalizeChargeKey = (label: string): string | null => {
+    const l = label.toLowerCase().trim();
+    if (l.startsWith('total charges') || l.startsWith('total')) return null;
+    if (/brokerage/.test(l)) return 'brokerage';
+    if (/\bstt\b|securities\s*transaction\s*tax/.test(l)) return 'stt';
+    if (/exchange/.test(l)) return 'exchange';
+    if (/clearing/.test(l)) return 'clearing';
+    if (/stamp/.test(l)) return 'stamp';
+    if (/sebi/.test(l)) return 'sebi';
+    if (/\bgst\b|igst|cgst|sgst/.test(l)) return 'gst';
+    if (/ipft/.test(l)) return 'ipft';
+    return null;
+  };
 
   for (const sheetName of workbook.SheetNames) {
     const lowerSheet = sheetName.toLowerCase();
@@ -934,14 +986,16 @@ function parseGrowwOrMultiBrokerWorkbook(
     const isChargesOnlySheet = /\b(charge|expense|summary|ledger)\b/i.test(lowerSheet) && !isMfSheet && !isDivSheet;
     if (isMfSheet) containsMutualFunds = true;
 
-    // Charges rows scan — restrict to F&O or dedicated charges sheets to avoid cross-sheet double-counting
+    // Charges rows scan — restrict to F&O or dedicated charges sheets & deduplicate by normalized charge label
     if ((isFnoSheet || isChargesOnlySheet) && !chargesTableRead) {
       let sheetCharges = 0;
       for (const row of matrix) {
         const lbl = String(row[0] ?? row[1] ?? '').toLowerCase().trim();
-        if (/^(brokerage|stt|exchange\s*txn|stamp\s*duty|sebi|gst|clearing|total\s*charges)/i.test(lbl)) {
+        const key = normalizeChargeKey(lbl);
+        if (key && !seenChargeKeys.has(key)) {
           const val = row.slice(1).map(toNumber).find((n) => n !== 0) ?? 0;
-          if (val !== 0 && !lbl.startsWith('total charges')) {
+          if (val !== 0) {
+            seenChargeKeys.add(key);
             sheetCharges += Math.abs(Math.round(val));
           }
         }
@@ -994,9 +1048,14 @@ function parseGrowwOrMultiBrokerWorkbook(
     }
 
     const nameCol = findCol(header, [/scheme/i, /stock\s*name/i, /scrip/i, /symbol/i, /contract/i, /security/i]);
+    const isinCol = findCol(header, [/\bisin\b/i]);
     const segCol = findCol(header, [/segment/i, /category/i, /asset\s*type/i, /type/i, /term/i]);
     const buyDateCol = findCol(header, [/buy\s*date/i, /entry\s*date/i, /purchase\s*date/i]);
     const sellDateCol = findCol(header, [/sell\s*date/i, /exit\s*date/i, /redemption\s*date/i, /trade\s*date/i]);
+    const holdingDaysCol = findCol(header, [/holding\s*(?:period|days)/i, /days/i]);
+    const buyValCol = findCol(header, [/buy\s*value/i, /purchase\s*value/i, /purchase\s*cost/i, /cost\s*of\s*acq/i]);
+    const sellValCol = findCol(header, [/sell\s*value/i, /sale\s*value/i, /redemption\s*amount/i, /proceeds/i]);
+    const fmvCol = findCol(header, [/fmv/i, /31[-\s]*jan/i, /grandfath/i]);
     const stcgCol = findCol(header, [/short\s*term/i, /\bstcg\b/i]);
     const ltcgCol = findCol(header, [/long\s*term/i, /\bltcg\b/i]);
     const intradayCol = findCol(header, [/intraday/i, /speculative/i]);
@@ -1014,8 +1073,36 @@ function parseGrowwOrMultiBrokerWorkbook(
       const buyIso = buyDateCol >= 0 ? normalizeExcelDate(row[buyDateCol]) : null;
       const sellIso = sellDateCol >= 0 ? normalizeExcelDate(row[sellDateCol]) : null;
 
+      const buyVal = buyValCol >= 0 ? toNumber(row[buyValCol]) : 0;
+      const sellVal = sellValCol >= 0 ? toNumber(row[sellValCol]) : 0;
+      const fmvVal = fmvCol >= 0 ? toNumber(row[fmvCol]) : 0;
+      const rawIsin = isinCol >= 0 ? String(row[isinCol] ?? '').trim().toUpperCase() : '';
+      const explicitHoldingDays =
+        holdingDaysCol >= 0
+          ? Math.round(toNumber(String(row[holdingDaysCol] ?? '').replace(/[^\d.-]/g, '')))
+          : 0;
+      const computedHoldingDays =
+        explicitHoldingDays > 0
+          ? explicitHoldingDays
+          : buyIso && sellIso
+            ? Math.round((Date.parse(sellIso) - Date.parse(buyIso)) / (1000 * 60 * 60 * 24))
+            : 0;
+
+      const recordLtcg112AMeta = () => {
+        if (name) ltcg112AScrips.add(name);
+        if (/^[A-Z]{2}[A-Z0-9]{10}$/.test(rawIsin)) ltcg112AIsins.add(rawIsin);
+        if (sellVal > 0) ltcg112ASaleValue += sellVal;
+        if (buyVal > 0) ltcg112ACostValue += buyVal;
+        if (fmvVal > 0) ltcg112AFmvValue += fmvVal;
+      };
+
       if (isFnoSheet || segStr.includes('f&o') || segStr.includes('fno') || segStr.includes('future') || segStr.includes('option')) {
-        const pnl = pnlCol >= 0 ? Math.round(toNumber(row[pnlCol])) : 0;
+        const pnl =
+          pnlCol >= 0
+            ? Math.round(toNumber(row[pnlCol]))
+            : buyValCol >= 0 && sellValCol >= 0
+              ? Math.round(sellVal - buyVal)
+              : 0;
         const ch = chargesCol >= 0 ? Math.abs(Math.round(toNumber(row[chargesCol]))) : 0;
         if (pnl !== 0) {
           fnoGrossPnl += pnl;
@@ -1058,6 +1145,7 @@ function parseGrowwOrMultiBrokerWorkbook(
             if (g > 0) {
               ltcg112A += g;
               addAmountToDateBucket(qLtcg112A, sellIso, g);
+              recordLtcg112AMeta();
             } else ltcl += Math.abs(g);
           } else {
             if (g > 0) {
@@ -1075,6 +1163,7 @@ function parseGrowwOrMultiBrokerWorkbook(
           if (ltVal > 0) {
             ltcg112A += ltVal;
             addAmountToDateBucket(qLtcg112A, sellIso, ltVal);
+            recordLtcg112AMeta();
           } else if (ltVal < 0) {
             ltcl += Math.abs(ltVal);
           }
@@ -1082,21 +1171,41 @@ function parseGrowwOrMultiBrokerWorkbook(
         continue;
       }
 
-      // Single P&L column mode (Groww Stocks / MF sheets)
-      const pnl = pnlCol >= 0 ? Math.round(toNumber(row[pnlCol])) : 0;
+      // Single P&L column mode (Groww Stocks / MF sheets) — fall back to Sell Value - Buy Value when no single P&L column
+      const rawPnl =
+        pnlCol >= 0
+          ? Math.round(toNumber(row[pnlCol]))
+          : buyValCol >= 0 && sellValCol >= 0
+            ? Math.round(sellVal - buyVal)
+            : 0;
+      const pnl = rawPnl !== 0 ? rawPnl : buyValCol >= 0 && sellValCol >= 0 && (sellVal > 0 || buyVal > 0) ? Math.round(sellVal - buyVal) : 0;
       if (pnl === 0) {
         skippedRowsCount += 1;
         continue;
       }
       parsedTradeCount += 1;
 
+      const isGoldOrOverseas = /\b(gold|silver|commodity|overseas|international|global|nasdaq|s&p\s*500|us\s+equity|fof|fund\s+of\s+funds)\b/i.test(
+        `${name} ${segStr}`,
+      );
+
       if (segStr.includes('intraday') || segStr.includes('speculative') || (buyIso && sellIso && buyIso === sellIso && !isMfSheet)) {
         intradayNetPnl += pnl;
-      } else if (isMfSheet || segStr.includes('mutual') || segStr.includes('mf') || segStr.includes('debt')) {
+      } else if (isMfSheet || segStr.includes('mutual') || segStr.includes('mf') || segStr.includes('debt') || isGoldOrOverseas) {
         containsMutualFunds = true;
+        const holdingHint =
+          !buyIso && computedHoldingDays > 0
+            ? isGoldOrOverseas
+              ? computedHoldingDays > 730
+                ? 'long term'
+                : 'short term'
+              : computedHoldingDays > 365
+                ? 'long term'
+                : 'short term'
+            : '';
         const bucket = classifyMutualFundScheme({
           schemeName: name,
-          categoryHint: segStr,
+          categoryHint: `${segStr} ${holdingHint}`.trim(),
           buyIso,
           sellIso,
         });
@@ -1114,6 +1223,7 @@ function parseGrowwOrMultiBrokerWorkbook(
           if (pnl > 0) {
             ltcg112A += pnl;
             addAmountToDateBucket(qLtcg112A, sellIso, pnl);
+            recordLtcg112AMeta();
           } else ltcl += Math.abs(pnl);
         } else {
           if (pnl > 0) {
@@ -1122,16 +1232,16 @@ function parseGrowwOrMultiBrokerWorkbook(
           } else stcl += Math.abs(pnl);
         }
       } else {
-        // Listed equity
+        // Listed equity — respect explicit segment, holding days column, or buy/sell date diff (>365 equity)
         let isLong = segStr.includes('long') || segStr.includes('ltcg');
-        if (!isLong && buyIso && sellIso) {
-          const days = (Date.parse(sellIso) - Date.parse(buyIso)) / (1000 * 60 * 60 * 24);
-          isLong = days > 365;
+        if (!isLong && computedHoldingDays > 0) {
+          isLong = computedHoldingDays > 365;
         }
         if (isLong) {
           if (pnl > 0) {
             ltcg112A += pnl;
             addAmountToDateBucket(qLtcg112A, sellIso, pnl);
+            recordLtcg112AMeta();
           } else ltcl += Math.abs(pnl);
         } else {
           if (pnl > 0) {
@@ -1142,6 +1252,20 @@ function parseGrowwOrMultiBrokerWorkbook(
       }
     }
   }
+
+  const schedule112APatch: Schedule112APatch | undefined =
+    ltcg112A > 0
+      ? {
+          isinCode: ltcg112AIsins.size === 1 ? Array.from(ltcg112AIsins)[0] : undefined,
+          shareName:
+            ltcg112AScrips.size === 1
+              ? Array.from(ltcg112AScrips)[0]
+              : 'CONSOLIDATED EQUITY LTCG',
+          totalSaleValue: ltcg112ASaleValue > 0 ? Math.round(ltcg112ASaleValue) : undefined,
+          totalCostValue: ltcg112ACostValue > 0 ? Math.round(ltcg112ACostValue) : undefined,
+          fmv31Jan2018: ltcg112AFmvValue > 0 ? Math.round(ltcg112AFmvValue) : undefined,
+        }
+      : undefined;
 
   return buildBrokerPreview({
     fileName,
@@ -1166,6 +1290,7 @@ function parseGrowwOrMultiBrokerWorkbook(
     qDividends,
     parsedTradeCount,
     skippedRowsCount,
+    schedule112APatch,
     notes: [
       `Auto-detected ${brokerLabel} format across ${workbook.SheetNames.length} sheet(s) (${parsedTradeCount} trade row(s)).`,
       'Realized Equity, Mutual Fund, Intraday, F&O P&L, and 5-period Advance Tax dates routed automatically.',
@@ -1381,6 +1506,105 @@ export function applyCustomColumnMapping(
 }
 
 /**
+ * Pure reading-order CAMS / KFintech PDF text-item extractor (testable directly in Node & browser).
+ */
+export function extractCamsKfintechFromTextItems(
+  items: PdfTextItem[],
+  fileName: string,
+  fileHash = '',
+): ParsedImportPreview {
+  const reconstructedLines = reconstructLinesFromPdfItems(items);
+
+  const extractLastAmountOnLine = (text: string): number | null => {
+    const tokens = text.match(/\(\s*-?[0-9,]+(?:\.\d+)?\s*\)|-?[0-9]{1,3}(?:,[0-9]{2,3})+(?:\.\d+)?|-?[0-9]+(?:\.\d{1,2})/g);
+    if (!tokens || tokens.length === 0) return null;
+    for (let i = tokens.length - 1; i >= 0; i--) {
+      const cleaned = tokens[i].trim();
+      const val = toNumber(cleaned);
+      if (val !== 0) return Math.round(val);
+    }
+    return null;
+  };
+
+  const extractLineAmount = (patterns: RegExp[], excludeLossLines = false): number => {
+    for (const line of reconstructedLines) {
+      if (excludeLossLines && /\bloss\b/i.test(line.text)) continue;
+      if (patterns.some((re) => re.test(line.text))) {
+        const amt = extractLastAmountOnLine(line.text);
+        if (amt !== null) return amt;
+      }
+    }
+    return 0;
+  };
+
+  const stcg111A = extractLineAmount(
+    [
+      /equity.*short\s*term/i,
+      /short\s*term\s*capital\s*gain\s*(?:\(equity\)|equity)?/i,
+    ],
+    true,
+  );
+  const ltcg112A = extractLineAmount(
+    [
+      /equity.*long\s*term/i,
+      /long\s*term\s*capital\s*gain\s*(?:\(equity\)|equity)?/i,
+    ],
+    true,
+  );
+  const debtMfStcg = extractLineAmount(
+    [
+      /debt.*(?:short\s*term|50aa|gain)/i,
+      /non[-\s]*equity\s*short\s*term/i,
+    ],
+    true,
+  );
+  const otherLtcg112 = extractLineAmount(
+    [
+      /(?:gold|overseas|non[-\s]*equity).*long\s*term/i,
+    ],
+    true,
+  );
+  const explicitStcl = extractLineAmount([
+    /short\s*term\s*capital\s*loss/i,
+    /\bstcl\b/i,
+  ]);
+  const explicitLtcl = extractLineAmount([
+    /long\s*term\s*capital\s*loss/i,
+    /\bltcl\b/i,
+  ]);
+
+  const totalStcl = (stcg111A < 0 ? Math.abs(stcg111A) : 0) + (debtMfStcg < 0 ? Math.abs(debtMfStcg) : 0) + Math.abs(explicitStcl);
+  const totalLtcl = (ltcg112A < 0 ? Math.abs(ltcg112A) : 0) + (otherLtcg112 < 0 ? Math.abs(otherLtcg112) : 0) + Math.abs(explicitLtcl);
+
+  return buildBrokerPreview({
+    fileName,
+    fileHash,
+    detectedBroker: 'CAMS / KFintech PDF Statement',
+    containsMutualFunds: true,
+    stcg111A: Math.max(0, stcg111A),
+    ltcg112A: Math.max(0, ltcg112A),
+    otherLtcg112: Math.max(0, otherLtcg112),
+    debtMfStcg: Math.max(0, debtMfStcg),
+    stcl: totalStcl,
+    ltcl: totalLtcl,
+    intradayNetPnl: 0,
+    fnoGrossPnl: 0,
+    fnoCharges: 0,
+    fnoAbsoluteTurnover: 0,
+    grossDividends: 0,
+    dividendTds: 0,
+    qStcg111A: [0, 0, Math.max(0, stcg111A), 0, 0],
+    qLtcg112A: [0, 0, Math.max(0, ltcg112A), 0, 0],
+    qOtherCg: [0, 0, Math.max(0, Math.max(0, debtMfStcg) + Math.max(0, otherLtcg112)), 0, 0],
+    qDividends: [0, 0, 0, 0, 0],
+    notes: [
+      `Extracted summary Equity / Debt / Non-Equity CG blocks from ${reconstructedLines.length} reading-order PDF line(s).`,
+      'For exact quarter-wise 234C dates, prefer the CAMS/KFintech Excel (.xlsx) export.',
+    ],
+  });
+}
+
+/**
  * Local PDF text parser for unlocked or password-protected CAMS / KFintech Consolidated MF Capital Gains PDF statements.
  */
 export async function parseCamsKfintechPdfFile(
@@ -1390,79 +1614,35 @@ export async function parseCamsKfintechPdfFile(
   try {
     const buffer = await file.arrayBuffer();
     const fileHash = await sha256Hex(buffer);
-    const pdfjsLib = await import('pdfjs-dist');
-    const workerUrl = new URL(
-      'pdfjs-dist/build/pdf.worker.min.mjs',
-      import.meta.url,
-    ).toString();
-    pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+    const [pdfjsLib, workerUrlModule] = await Promise.all([
+      import('pdfjs-dist'),
+      import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+    ]);
+    pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrlModule.default;
 
     const doc = await pdfjsLib.getDocument({
       data: new Uint8Array(buffer),
       password: password || undefined,
     }).promise;
-    const lines: string[] = [];
+
+    const allItems: PdfTextItem[] = [];
     for (let p = 1; p <= doc.numPages; p++) {
       const page = await doc.getPage(p);
       const tc = await page.getTextContent();
-      const pageText = tc.items
-        .map((it) => ('str' in it ? it.str : ''))
-        .join(' ');
-      lines.push(pageText);
-    }
-    const fullText = lines.join('\n');
-
-    const extractByRegex = (patterns: RegExp[]): number => {
-      for (const re of patterns) {
-        const m = fullText.match(re);
-        if (m?.[1]) return Math.round(toNumber(m[1]));
+      for (const rawItem of tc.items) {
+        if ('str' in rawItem && typeof rawItem.str === 'string') {
+          const transform = rawItem.transform as number[] | undefined;
+          allItems.push({
+            str: rawItem.str,
+            x: transform ? transform[4] : 0,
+            y: transform ? transform[5] : 0,
+            page: p,
+          });
+        }
       }
-      return 0;
-    };
+    }
 
-    const stcg111A = extractByRegex([
-      /equity[^0-9(-]{0,40}short\s*term[^0-9(-]{0,25}(\(?[-0-9,]+(?:\.\d+)?\)?)/i,
-      /short\s*term\s*capital\s*gain\s*\(equity\)[^0-9(-]{0,25}(\(?[-0-9,]+(?:\.\d+)?\)?)/i,
-    ]);
-    const ltcg112A = extractByRegex([
-      /equity[^0-9(-]{0,40}long\s*term[^0-9(-]{0,25}(\(?[-0-9,]+(?:\.\d+)?\)?)/i,
-      /long\s*term\s*capital\s*gain\s*\(equity\)[^0-9(-]{0,25}(\(?[-0-9,]+(?:\.\d+)?\)?)/i,
-    ]);
-    const debtMfStcg = extractByRegex([
-      /debt[^0-9(-]{0,40}(?:short\s*term|50aa|gain)[^0-9(-]{0,25}(\(?[-0-9,]+(?:\.\d+)?\)?)/i,
-      /non[-\s]*equity\s*short\s*term[^0-9(-]{0,25}(\(?[-0-9,]+(?:\.\d+)?\)?)/i,
-    ]);
-    const otherLtcg112 = extractByRegex([
-      /(?:gold|overseas|non[-\s]*equity)[^0-9(-]{0,40}long\s*term[^0-9(-]{0,25}(\(?[-0-9,]+(?:\.\d+)?\)?)/i,
-    ]);
-
-    const preview = buildBrokerPreview({
-      fileName: file.name,
-      fileHash,
-      detectedBroker: 'CAMS / KFintech PDF Statement',
-      containsMutualFunds: true,
-      stcg111A: Math.max(0, stcg111A),
-      ltcg112A: Math.max(0, ltcg112A),
-      otherLtcg112: Math.max(0, otherLtcg112),
-      debtMfStcg: Math.max(0, debtMfStcg),
-      stcl: stcg111A < 0 ? Math.abs(stcg111A) : 0,
-      ltcl: ltcg112A < 0 ? Math.abs(ltcg112A) : 0,
-      intradayNetPnl: 0,
-      fnoGrossPnl: 0,
-      fnoCharges: 0,
-      fnoAbsoluteTurnover: 0,
-      grossDividends: 0,
-      dividendTds: 0,
-      qStcg111A: [0, 0, Math.max(0, stcg111A), 0, 0],
-      qLtcg112A: [0, 0, Math.max(0, ltcg112A), 0, 0],
-      qOtherCg: [0, 0, Math.max(0, debtMfStcg + otherLtcg112), 0, 0],
-      qDividends: [0, 0, 0, 0, 0],
-      notes: [
-        'Extracted summary Equity / Debt / Non-Equity CG blocks from CAMS/KFintech PDF locally.',
-        'For exact quarter-wise 234C dates, prefer the CAMS/KFintech Excel (.xlsx) export.',
-      ],
-    });
-
+    const preview = extractCamsKfintechFromTextItems(allItems, file.name, fileHash);
     return { status: 'ok', brokerId: 'cams-kfintech', preview };
   } catch (err: unknown) {
     const errorObj = err as { name?: string; code?: number };

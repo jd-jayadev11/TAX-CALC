@@ -122,6 +122,11 @@ export function parseZerodhaWorkbook(
   let parsedTradeCount = 0;
   let skippedRowsCount = 0;
   const distinctIsins = new Set<string>();
+  const ltcg112AScrips = new Set<string>();
+  const ltcg112AIsins = new Set<string>();
+  let ltcg112ASaleValue = 0;
+  let ltcg112ACostValue = 0;
+  let ltcg112AFmvValue = 0;
 
   const qStcg111A: FivePeriodTuple = [0, 0, 0, 0, 0];
   const qLtcg112A: FivePeriodTuple = [0, 0, 0, 0, 0];
@@ -262,6 +267,9 @@ export function parseZerodhaWorkbook(
         const dateCol = findColumnIndex(header, [/exit\s*date/i, /sell\s*date/i, /trade\s*date/i, /date/i]);
         const pnlCol = findColumnIndex(header, [/taxable\s*profit/i, /realized\s*p&?l/i, /profit/i, /gain/i, /p&l/i, /pnl/i]);
         const buyDateCol = findColumnIndex(header, [/entry\s*date/i, /buy\s*date/i]);
+        const saleValCol = findColumnIndex(header, [/sell\s*value/i, /sale\s*value/i, /exit\s*value/i, /redemption\s*amount/i, /proceeds/i]);
+        const buyValCol = findColumnIndex(header, [/buy\s*value/i, /purchase\s*value/i, /entry\s*value/i, /purchase\s*cost/i, /cost\s*of\s*acq/i]);
+        const fmvCol = findColumnIndex(header, [/fmv/i, /31[-\s]*jan/i, /grandfath/i]);
 
         for (let r = 0; r < matrix.length; r++) {
           const row = matrix[r];
@@ -364,6 +372,15 @@ export function parseZerodhaWorkbook(
             if (pnl > 0) {
               ltcg112A += pnl;
               addAmountToDateBucket(qLtcg112A, sellIso, pnl);
+              const rawName = String((nameCol >= 0 ? row[nameCol] : row[0]) ?? '').trim();
+              if (rawName) ltcg112AScrips.add(rawName);
+              if (isinCol >= 0) {
+                const rawIsin = String(row[isinCol] ?? '').trim().toUpperCase();
+                if (/^[A-Z]{2}[A-Z0-9]{10}$/.test(rawIsin)) ltcg112AIsins.add(rawIsin);
+              }
+              if (saleValCol >= 0) ltcg112ASaleValue += Math.max(0, toNumber(row[saleValCol]));
+              if (buyValCol >= 0) ltcg112ACostValue += Math.max(0, toNumber(row[buyValCol]));
+              if (fmvCol >= 0) ltcg112AFmvValue += Math.max(0, toNumber(row[fmvCol]));
             } else {
               ltcl += Math.abs(pnl);
             }
@@ -574,6 +591,20 @@ export function parseZerodhaWorkbook(
     caNotes.push(auditWarning);
   }
 
+  const schedule112APatch =
+    ltcg112A > 0
+      ? {
+          isinCode: ltcg112AIsins.size === 1 ? Array.from(ltcg112AIsins)[0] : undefined,
+          shareName:
+            ltcg112AScrips.size === 1
+              ? Array.from(ltcg112AScrips)[0]
+              : 'CONSOLIDATED EQUITY LTCG',
+          totalSaleValue: ltcg112ASaleValue > 0 ? Math.round(ltcg112ASaleValue) : undefined,
+          totalCostValue: ltcg112ACostValue > 0 ? Math.round(ltcg112ACostValue) : undefined,
+          fmv31Jan2018: ltcg112AFmvValue > 0 ? Math.round(ltcg112AFmvValue) : undefined,
+        }
+      : undefined;
+
   return {
     source: 'zerodha',
     fileName,
@@ -589,6 +620,7 @@ export function parseZerodhaWorkbook(
       otherCg: qDebtCg,
       dividends: qDividends,
     },
+    schedule112APatch,
     fnoAbsoluteTurnover,
     auditWarning,
     summaryNotes:

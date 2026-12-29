@@ -1,3 +1,4 @@
+import { Tds1Row } from '../engine/types';
 import { ExtractedFieldRow, ParsedImportPreview } from './types';
 
 export interface PdfTextItem {
@@ -81,9 +82,11 @@ function extractAmountsFromText(text: string): number[] {
 function findAnchorAmount(
   lines: ReconstructedLine[],
   patterns: RegExp[],
-  pickStrategy: 'last' | 'max' = 'last',
+  pickStrategy: 'last' | 'max' | 'first' = 'last',
   lookaheadLines = 2,
+  columnHint?: 'first' | 'last',
 ): number {
+  const effectiveStrategy = columnHint ?? pickStrategy;
   for (let i = 0; i < lines.length; i++) {
     const lineText = lines[i].text;
     if (patterns.some((p) => p.test(lineText))) {
@@ -102,7 +105,9 @@ function findAnchorAmount(
         }
       }
       if (amounts.length > 0) {
-        return pickStrategy === 'max' ? Math.max(...amounts) : amounts[amounts.length - 1];
+        if (effectiveStrategy === 'max') return Math.max(...amounts);
+        if (effectiveStrategy === 'first') return amounts[0];
+        return amounts[amounts.length - 1];
       }
     }
   }
@@ -192,22 +197,63 @@ export function extractForm16FromTextItems(
     /profits?\s+in\s+lieu.*17\s*\(\s*3\s*\)/i,
   ]);
 
-  const ltaSec10 = findAnchorAmount(lines, [
-    /travel\s+concession\s+or\s+assistance\s+under\s+section\s*10\s*\(\s*5\s*\)/i,
-    /leave\s+travel\s+(?:allowance|concession).*10\s*\(\s*5\s*\)/i,
-    /\blta\b.*10\s*\(\s*5\s*\)/i,
-  ]);
+  const ltaSec10Raw = findAnchorAmount(
+    lines,
+    [
+      /travel\s+concession\s+or\s+assistance\s+under\s+section\s*10\s*\(\s*5\s*\)/i,
+      /leave\s+travel\s+(?:allowance|concession).*10\s*\(\s*5\s*\)/i,
+      /\blta\b.*10\s*\(\s*5\s*\)/i,
+    ],
+    'last',
+    2,
+    'last',
+  );
 
-  const hraSec10 = findAnchorAmount(lines, [
-    /house\s+rent\s+allowance\s+under\s+section\s*10\s*\(\s*13a\s*\)/i,
-    /allowances\s+to\s+the\s+extent\s+exempt.*10\s*\(\s*13a\s*\)/i,
-    /hra\s*.*10\s*\(\s*13a\s*\)/i,
-    /total\s+amount\s+of\s+exemption\s+claimed\s+under\s+section\s*10/i,
-  ]);
+  const hraSec10Raw = findAnchorAmount(
+    lines,
+    [
+      /house\s+rent\s+allowance\s+under\s+section\s*10\s*\(\s*13a\s*\)/i,
+      /allowances\s+to\s+the\s+extent\s+exempt.*10\s*\(\s*13a\s*\)/i,
+      /hra\s*.*10\s*\(\s*13a\s*\)/i,
+      /total\s+amount\s+of\s+exemption\s+claimed\s+under\s+section\s*10/i,
+    ],
+    'last',
+    2,
+    'last',
+  );
+
+  const gratuityExemptRaw = findAnchorAmount(
+    lines,
+    [
+      /death[-\s]*cum[-\s]*retirement\s+gratuity.*10\s*\(\s*10\s*\)/i,
+      /gratuity.*section\s*10\s*\(\s*10\s*\)/i,
+      /10\s*\(\s*10\s*\)(?!\s*a)/i,
+    ],
+    'last',
+    2,
+    'last',
+  );
+
+  const leaveEncashExemptRaw = findAnchorAmount(
+    lines,
+    [
+      /cash\s+equivalent\s+of\s+leave.*10\s*\(\s*10aa\s*\)/i,
+      /leave\s+encashment.*10\s*\(\s*10aa\s*\)/i,
+      /10\s*\(\s*10aa\s*\)/i,
+    ],
+    'last',
+    2,
+    'last',
+  );
 
   const standardDeduction = findAnchorAmount(lines, [
     /standard\s+deduction\s+under\s+section\s*16\s*\(\s*ia\s*\)/i,
     /standard\s+deduction/i,
+  ]);
+
+  const entertainmentAllowance = findAnchorAmount(lines, [
+    /entertainment\s+allowance\s+under\s+section\s*16\s*\(\s*ii\s*\)/i,
+    /entertainment\s+allowance/i,
   ]);
 
   const professionalTax = findAnchorAmount(lines, [
@@ -269,6 +315,31 @@ export function extractForm16FromTextItems(
     ],
     'last',
   );
+
+  // Guard against multi-column overflow: never let Sec 10 exemptions exceed Gross Salary 17(1)
+  const exemptionGuardWarnings: string[] = [];
+  let ltaSec10 = ltaSec10Raw;
+  if (salary17_1 > 0 && ltaSec10 > salary17_1) {
+    ltaSec10 = 0;
+    exemptionGuardWarnings.push(
+      'Skipped LTA u/s 10(5) line because extracted amount exceeded Gross Salary u/s 17(1) — please verify manually.',
+    );
+  }
+  let hraSec10 = hraSec10Raw;
+  if (salary17_1 > 0 && hraSec10 > salary17_1) {
+    hraSec10 = 0;
+    exemptionGuardWarnings.push(
+      'Skipped HRA u/s 10(13A) line because extracted amount exceeded Gross Salary u/s 17(1) — please verify manually.',
+    );
+  }
+  const gratuityOrLeaveRaw = gratuityExemptRaw + leaveEncashExemptRaw;
+  const gratuityOrLeaveExempt =
+    salary17_1 > 0 && gratuityOrLeaveRaw > salary17_1 ? 0 : gratuityOrLeaveRaw;
+  if (salary17_1 > 0 && gratuityOrLeaveRaw > salary17_1) {
+    exemptionGuardWarnings.push(
+      'Skipped Gratuity/Leave Encashment exemption u/s 10(10)/10(10AA) because amount exceeded Gross Salary — verify manually.',
+    );
+  }
 
   // Avoid double-counting if Form 16 only reported total Sec 10 exemption line
   const effectiveHraSec10 =
@@ -348,6 +419,20 @@ export function extractForm16FromTextItems(
     });
   }
 
+  if (gratuityOrLeaveExempt > 0) {
+    rows.push({
+      id: 'f16-retire-exempt',
+      source: 'form16',
+      category: 'Salary',
+      label: 'Gratuity / Leave Encashment Exemption',
+      sectionTag: 'PART B · SEC 10(10) / 10(10AA)',
+      targetField: 'salary.ltaExempt',
+      amount: gratuityOrLeaveExempt,
+      selected: true,
+      meta: 'Retirement exemption preserved under Section 10',
+    });
+  }
+
   if (standardDeduction > 0) {
     rows.push({
       id: 'f16-std',
@@ -360,6 +445,21 @@ export function extractForm16FromTextItems(
       selected: true,
       informationalOnly: true,
       meta: 'Engine applies ₹75,000 (New) / ₹50,000 (Old) automatically',
+    });
+  }
+
+  if (entertainmentAllowance > 0) {
+    rows.push({
+      id: 'f16-16ii',
+      source: 'form16',
+      category: 'Salary',
+      label: 'Entertainment Allowance (Govt. Employees Only)',
+      sectionTag: 'PART B · SEC 16(ii)',
+      targetField: 'salary.standardDeductionInfo',
+      amount: entertainmentAllowance,
+      selected: true,
+      informationalOnly: true,
+      meta: 'Deductible u/s 16(ii) only for Central/State Govt. employees (max ₹5,000)',
     });
   }
 
@@ -486,10 +586,20 @@ export function extractForm16FromTextItems(
     });
   }
 
-  const caNotes: string[] = [];
+  const caNotes: string[] = [...exemptionGuardWarnings];
   if (employerName || deductorTan) {
     caNotes.push(
       `Form 16 Deductor: ${employerName || 'Employer'}${deductorTan ? ` (TAN: ${deductorTan})` : ''}${assessmentYear ? ` · ${assessmentYear}` : ''}.`,
+    );
+  }
+  if (gratuityOrLeaveExempt > 0) {
+    caNotes.push(
+      `Extracted Gratuity / Leave Encashment exemption u/s 10(10)/10(10AA): ₹${gratuityOrLeaveExempt.toLocaleString('en-IN')}.`,
+    );
+  }
+  if (entertainmentAllowance > 0) {
+    caNotes.push(
+      `Detected Entertainment Allowance u/s 16(ii): ₹${entertainmentAllowance.toLocaleString('en-IN')} (eligible only for Govt. employees under Old Regime).`,
     );
   }
   if (sec80G > 0) {
@@ -499,6 +609,16 @@ export function extractForm16FromTextItems(
     caNotes.push('Includes Sec 17(3) profits in lieu of salary — check severance/bonus exemptions if applicable.');
   }
 
+  const tds1Patch: Tds1Row | undefined =
+    salary17_1 > 0 || tdsSalary > 0
+      ? {
+          tan: deductorTan || '',
+          employerName: employerName || 'Employer',
+          incomeChargeableSal: salary17_1,
+          tdsDeducted: tdsSalary,
+        }
+      : undefined;
+
   return {
     source: 'form16',
     fileName,
@@ -507,6 +627,8 @@ export function extractForm16FromTextItems(
     deductorTan,
     assessmentYear,
     caNotes: caNotes.length > 0 ? caNotes : undefined,
+    tds1Patch,
+    tds1RowsPatch: tds1Patch ? [tds1Patch] : undefined,
     rows,
     summaryNotes:
       rows.length > 0

@@ -8,14 +8,17 @@ import {
   FileSpreadsheet,
   FileText,
   Lock,
+  RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
   UploadCloud,
+  X,
 } from 'lucide-react';
-import { EntityType, NavTabId } from '../../engine/types';
+import { EntityType, NavTabId, TaxInputState } from '../../engine/types';
 import { ImportedFileRecord } from '../../state/vault';
 import { formatINR } from '../../utils/formatters';
 import {
+  applySmartCrossSourceDeduplication,
   ImportMergeMode,
   ParsedImportPreview,
 } from '../../parsers/types';
@@ -45,12 +48,16 @@ import {
 interface ImportHubModuleProps {
   activeProfileName: string;
   entityType: EntityType;
+  taxState: TaxInputState;
   importedFiles: ImportedFileRecord[];
   onApplyImport: (
     preview: ParsedImportPreview,
     selectedIds: Set<string>,
     mode: ImportMergeMode,
   ) => void;
+  onRemoveImportedFile?: (hash: string) => void;
+  undoableImportLabel?: string | null;
+  onUndoLastImport?: () => void;
   onNavigateTab: (tab: NavTabId) => void;
   launchedFile?: File | null;
   onConsumedLaunchedFile?: () => void;
@@ -59,8 +66,12 @@ interface ImportHubModuleProps {
 export function ImportHubModule({
   activeProfileName,
   entityType,
+  taxState,
   importedFiles,
   onApplyImport,
+  onRemoveImportedFile,
+  undoableImportLabel = null,
+  onUndoLastImport,
   onNavigateTab,
   launchedFile = null,
   onConsumedLaunchedFile,
@@ -69,6 +80,7 @@ export function ImportHubModule({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [mergeMode, setMergeMode] = useState<ImportMergeMode>('replace');
   const [busySource, setBusySource] = useState<'form16' | 'broker' | 'itd' | null>(null);
+  const [dragOverCard, setDragOverCard] = useState<'form16' | 'broker' | 'itd' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
   const [appliedInfo, setAppliedInfo] = useState<{
@@ -114,10 +126,11 @@ export function ImportHubModule({
     return null;
   };
 
-  const loadPreview = (nextPreview: ParsedImportPreview) => {
-    setPreview(nextPreview);
-    setSelectedIds(new Set(nextPreview.rows.filter((r) => r.selected).map((r) => r.id)));
-    setDuplicateWarning(checkDuplicateGuard(nextPreview));
+  const loadPreview = (rawPreview: ParsedImportPreview) => {
+    const dedupedPreview = applySmartCrossSourceDeduplication(rawPreview, taxState);
+    setPreview(dedupedPreview);
+    setSelectedIds(new Set(dedupedPreview.rows.filter((r) => r.selected).map((r) => r.id)));
+    setDuplicateWarning(checkDuplicateGuard(dedupedPreview));
     setErrorMsg(null);
     setAppliedInfo(null);
     setLockedPdfFile(null);
@@ -125,6 +138,66 @@ export function ImportHubModule({
     setIncorrectPassword(false);
     setUnrecognizedSheet(null);
   };
+
+  const makeDropHandlers = (card: 'form16' | 'broker' | 'itd') => ({
+    onDragOver: (e: React.DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (dragOverCard !== card) setDragOverCard(card);
+    },
+    onDragLeave: (e: React.DragEvent<HTMLElement>) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+        setDragOverCard(null);
+      }
+    },
+    onDrop: (e: React.DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setDragOverCard(null);
+      const file = e.dataTransfer.files?.[0];
+      if (!file) return;
+      const lower = file.name.toLowerCase();
+      const isPdf = lower.endsWith('.pdf');
+      const isSheet = lower.endsWith('.xlsx') || lower.endsWith('.xls') || lower.endsWith('.csv');
+      const isJson = lower.endsWith('.json');
+
+      if (card === 'form16') {
+        if (isPdf) {
+          void processForm16File(file);
+        } else if (isJson) {
+          setErrorMsg('That looks like a .JSON file — use the AIS, Prefill & Past ITR card on the right.');
+        } else if (isSheet) {
+          setErrorMsg('That looks like a spreadsheet — use the Stocks & Mutual Funds card in the middle.');
+        } else {
+          setErrorMsg('Unsupported file type for Form 16. Please drop a .PDF file.');
+        }
+        return;
+      }
+
+      if (card === 'broker') {
+        if (isSheet) {
+          void processBrokerSheetFile(file);
+        } else if (isPdf) {
+          void processBrokerPdfFile(file);
+        } else if (isJson) {
+          setErrorMsg('That looks like a .JSON file — use the AIS, Prefill & Past ITR card on the right.');
+        } else {
+          setErrorMsg('Unsupported file type. Please drop a .XLSX, .CSV, or CAMS/KFintech .PDF file.');
+        }
+        return;
+      }
+
+      if (isJson) {
+        void processItdJsonFile(file);
+      } else if (isPdf) {
+        setErrorMsg('That looks like a .PDF file — use the Form 16 card on the left (or Stocks & Mutual Funds for CAMS/KFintech).');
+      } else if (isSheet) {
+        setErrorMsg('That looks like a spreadsheet — use the Stocks & Mutual Funds card in the middle.');
+      } else {
+        setErrorMsg('Unsupported file type for ITD import. Please drop a .JSON file.');
+      }
+    },
+  });
 
   const processForm16File = async (file: File, password?: string) => {
     setBusySource('form16');
@@ -399,10 +472,48 @@ export function ImportHubModule({
         </div>
       </section>
 
+      {/* Already Imported Strip */}
+      {importedFiles.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 py-2">
+          <span className="micro-label text-[9.5px] text-[var(--text-secondary)] whitespace-nowrap">
+            Already Imported into {activeProfileName}:
+          </span>
+          {importedFiles.map((file) => (
+            <span
+              key={file.hash}
+              className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)]"
+            >
+              <span className="max-w-[180px] truncate">{file.fileName}</span>
+              <span className="text-[10px] text-[var(--text-secondary)]">· {file.broker}</span>
+              {file.hasMutualFunds && (
+                <span className="rounded bg-[var(--accent-soft)] px-1 py-0.25 text-[9px] font-bold uppercase tracking-wider text-[var(--accent)]">
+                  MF
+                </span>
+              )}
+              {onRemoveImportedFile && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveImportedFile(file.hash)}
+                  aria-label={`Remove ${file.fileName} from imported list`}
+                  className="ml-0.5 rounded p-0.5 text-[var(--text-secondary)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] transition-colors"
+                >
+                  <X className="h-3 w-3" strokeWidth={2} />
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
+
       {/* 3-Card Local Dropzone */}
       <div className="auto-grid-cards-3">
         {/* Card A: Form 16 PDF */}
-        <section className="theme-surface min-w-0 flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
+        <section
+          {...makeDropHandlers('form16')}
+          className={`theme-surface min-w-0 flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5 transition-colors ${
+            dragOverCard === 'form16' ? 'ring-2 ring-[var(--accent)] bg-[var(--accent-soft)]/25' : ''
+          }`}
+        >
           <div>
             <div className="flex items-center justify-between gap-2">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
@@ -453,7 +564,12 @@ export function ImportHubModule({
         </section>
 
         {/* Card B: Universal Multi-Broker & CAMS/KFintech Auto-Sniffer */}
-        <section className="theme-surface min-w-0 flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
+        <section
+          {...makeDropHandlers('broker')}
+          className={`theme-surface min-w-0 flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5 transition-colors ${
+            dragOverCard === 'broker' ? 'ring-2 ring-[var(--accent)] bg-[var(--accent-soft)]/25' : ''
+          }`}
+        >
           <div>
             <div className="flex items-center justify-between gap-2">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
@@ -522,7 +638,12 @@ export function ImportHubModule({
         </section>
 
         {/* Card C: ITD AIS / TIS, Official Prefill & Prior-Year ITR Schedule CFL JSON */}
-        <section className="theme-surface min-w-0 flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5">
+        <section
+          {...makeDropHandlers('itd')}
+          className={`theme-surface min-w-0 flex flex-col justify-between rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-5 transition-colors ${
+            dragOverCard === 'itd' ? 'ring-2 ring-[var(--accent)] bg-[var(--accent-soft)]/25' : ''
+          }`}
+        >
           <div>
             <div className="flex items-center justify-between gap-2">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
@@ -810,7 +931,7 @@ export function ImportHubModule({
               Applied {appliedInfo.count} verified field(s) from {appliedInfo.sourceTitle} ({appliedInfo.mode === 'add' ? 'Added to existing' : 'Replaced'}) into {activeProfileName}.
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => onNavigateTab(appliedInfo.jumpTab)}
@@ -819,6 +940,19 @@ export function ImportHubModule({
               Inspect Values
               <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
             </button>
+            {onUndoLastImport && undoableImportLabel && (
+              <button
+                type="button"
+                onClick={() => {
+                  onUndoLastImport();
+                  setAppliedInfo(null);
+                }}
+                className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--success)] bg-[var(--bg-surface)] px-3 py-1.5 font-display text-[10px] font-bold tracking-wider text-[var(--success)] hover:bg-[var(--success)]/10 transition-colors"
+              >
+                <RotateCcw className="h-3 w-3 shrink-0" strokeWidth={2} />
+                <span>Undo Import</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNavigateTab('advance-tax')}
@@ -973,9 +1107,16 @@ export function ImportHubModule({
                           </div>
                         </td>
                         <td className="py-2.5 pr-3 whitespace-nowrap">
-                          <span className="micro-label text-[10px] text-[var(--text-secondary)]">
-                            {row.sectionTag}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="micro-label text-[10px] text-[var(--text-secondary)]">
+                              {row.sectionTag}
+                            </span>
+                            {!checked && row.meta?.includes('Auto-unchecked') && (
+                              <span className="inline-flex items-center rounded border border-[var(--warning)]/40 bg-[var(--warning-soft)] px-1.5 py-0.5 text-[9.5px] font-semibold tracking-wide text-[var(--warning)] whitespace-nowrap">
+                                Skipped · Already Imported
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-2.5 text-right font-display text-sm font-bold tabular-nums whitespace-nowrap">
                           <span

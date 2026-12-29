@@ -1,4 +1,12 @@
-import { AdvanceTaxChallan, AgeBracket, ResidentialStatus } from '../engine/types';
+import {
+  AdvanceTaxChallan,
+  AgeBracket,
+  ChallanRow,
+  ResidentialStatus,
+  TcsRow,
+  Tds1Row,
+  Tds2Row,
+} from '../engine/types';
 import { ExtractedFieldRow, ParsedImportPreview } from './types';
 
 function toNum(v: unknown): number {
@@ -24,6 +32,16 @@ function deriveAgeBracketFromDob(dob: string): AgeBracket | undefined {
   if (age >= 80) return '80plus';
   if (age >= 60) return '60to79';
   return 'under60';
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatItdChallanDate(isoDate: string): string {
+  const m = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return isoDate;
+  const monthIdx = Number(m[2]) - 1;
+  const mon = SHORT_MONTHS[monthIdx] ?? m[2];
+  return `${m[3]}-${mon}-${m[1]}`;
 }
 
 function normalizeChallanDate(raw: unknown): string {
@@ -160,6 +178,11 @@ export function parseItdItrJsonText(
   const summaryNotes: string[] = [];
   const profilePatch: { residentialStatus?: ResidentialStatus; ageBracket?: AgeBracket } = {};
   const challansPatch: AdvanceTaxChallan[] = [];
+  const tds1RowsPatch: Tds1Row[] = [];
+  const tds2RowsPatch: Tds2Row[] = [];
+  const tcsRowsPatch: TcsRow[] = [];
+  const challanRowsPatch: ChallanRow[] = [];
+  const caNotes: string[] = [];
 
   // 1. PersonalInfo & FilingStatus (Age bracket + Residential status)
   const personal =
@@ -206,18 +229,37 @@ export function parseItdItrJsonText(
     const rec = asRecord(item);
     if (!rec) continue;
     const empOrDed = asRecord(rec.EmployerOrDeductorOrCollectDetl);
-    if (!employerName && typeof empOrDed?.EmployerOrDeductorOrCollecterName === 'string') {
-      employerName = empOrDed.EmployerOrDeductorOrCollecterName.trim();
+    const empName =
+      typeof empOrDed?.EmployerOrDeductorOrCollecterName === 'string'
+        ? empOrDed.EmployerOrDeductorOrCollecterName.trim()
+        : typeof rec.EmployerName === 'string'
+          ? rec.EmployerName.trim()
+          : '';
+    const tan = String(empOrDed?.TAN ?? rec.TAN ?? '').trim().toUpperCase();
+    if (!employerName && empName) {
+      employerName = empName;
     }
-    grossSalary += Math.round(toNum(rec.IncChrgSal ?? rec.GrossSalary ?? rec.IncomeChargeableSalaries));
-    tdsSalary += Math.round(toNum(rec.TotalTDSSal ?? rec.TaxDeducted ?? rec.TDSDeducted));
+    const rowGross = Math.round(toNum(rec.IncChrgSal ?? rec.GrossSalary ?? rec.IncomeChargeableSalaries));
+    const rowTds = Math.round(toNum(rec.TotalTDSSal ?? rec.TaxDeducted ?? rec.TDSDeducted));
+    grossSalary += rowGross;
+    tdsSalary += rowTds;
+    if (rowGross > 0 || rowTds > 0) {
+      tds1RowsPatch.push({
+        tan,
+        employerName: empName || 'Employer',
+        incomeChargeableSal: rowGross,
+        tdsDeducted: rowTds,
+      });
+    }
   }
 
-  // 3. TDSonOthThanSals (194A FD Interest, 194 Dividends, 194J/194JB 44ADA Professional Receipts, TDS Other)
+  // 3. TDSonOthThanSals (194A FD Interest, 194 Dividends, 194J/194JB 44ADA Professional Receipts, 194I Rent, 194S VDA, TDS Other)
   let fdInterest194A = 0;
   let dividends194 = 0;
   let profReceipts194J = 0;
   let tdsOther = 0;
+  let hasVda194S = false;
+  let hasRent194I = false;
 
   const tdsOthNode =
     asRecord(root.ScheduleTDS2)?.TDSonOthThanSal ??
@@ -229,19 +271,57 @@ export function parseItdItrJsonText(
   for (const item of tdsOthList) {
     const rec = asRecord(item);
     if (!rec) continue;
-    const sec = String(rec.TDSCreditName ?? rec.Section ?? rec.HeadOfIncome ?? rec.SecCode ?? '').toUpperCase();
+    const dedDetl = asRecord(rec.DeductorTANAddDtls) ?? asRecord(rec.EmployerOrDeductorOrCollectDetl);
+    const tan = String(dedDetl?.TAN ?? rec.TAN ?? '').trim().toUpperCase();
+    const deductorName = String(
+      dedDetl?.EmployerOrDeductorOrCollecterName ??
+        dedDetl?.DeductorName ??
+        rec.DeductorName ??
+        '',
+    ).trim();
+    const sec = String(rec.TDSCreditName ?? rec.Section ?? rec.HeadOfIncome ?? rec.SecCode ?? '')
+      .toUpperCase()
+      .trim();
     const grossAmt = Math.round(toNum(rec.GrossAmount ?? rec.AmtForTaxDeduct ?? rec.Receipts ?? 0));
-    const tdsAmt = Math.round(
+    const tdsDeducted = Math.round(
+      toNum(rec.TotTDSOnAmtPaid ?? rec.TaxDeducted ?? rec.TDSDeducted ?? rec.TDSClaimed ?? 0),
+    );
+    const tdsClaimed = Math.round(
       toNum(
-        rec.TotTDSOnAmtPaid ??
-          rec.ClaimOutOfTotTDSOnAmtPaid ??
+        rec.ClaimOutOfTotTDSOnAmtPaid ??
           rec.TDSClaimed ??
+          rec.TotTDSOnAmtPaid ??
           rec.TaxDeducted ??
           rec.TDSDeducted ??
           0,
       ),
     );
+    const tdsAmt = tdsDeducted > 0 ? tdsDeducted : tdsClaimed;
+    const deductedYr = String(rec.DeductedYr ?? rec.FinancialYear ?? '2026').trim();
+    const broughtFwdTds = Math.round(toNum(rec.BroughtFwdTDS ?? rec.TDSBF ?? 0));
+    const headOfIncome = String(rec.HeadOfIncome ?? rec.TDSCreditName ?? '').trim();
+
     tdsOther += tdsAmt;
+
+    if (sec.includes('194S')) {
+      hasVda194S = true;
+    } else if ((sec.includes('194I') || sec.includes('194-I')) && !sec.includes('194IB')) {
+      hasRent194I = true;
+    }
+
+    if (grossAmt > 0 || tdsAmt > 0) {
+      tds2RowsPatch.push({
+        tan,
+        deductorName: deductorName || 'Deductor',
+        tdsSection: sec,
+        grossReceipt: grossAmt,
+        deductedYr,
+        broughtFwdTds,
+        tdsDeducted: tdsAmt,
+        tdsClaimed: tdsClaimed > 0 ? tdsClaimed : tdsAmt,
+        headOfIncome,
+      });
+    }
 
     if (sec.includes('194A')) {
       fdInterest194A += grossAmt;
@@ -262,7 +342,26 @@ export function parseItdItrJsonText(
   for (const item of tcsList) {
     const rec = asRecord(item);
     if (!rec) continue;
-    tcsTotal += Math.round(toNum(rec.TotalTCS ?? rec.AmtTCSClaimedThisYear ?? rec.TaxCollected ?? 0));
+    const colDetl = asRecord(rec.EmployerOrDeductorOrCollectDetl) ?? asRecord(rec.CollectorDetails);
+    const tan = String(colDetl?.TAN ?? rec.TAN ?? '').trim().toUpperCase();
+    const collectorName = String(
+      colDetl?.EmployerOrDeductorOrCollecterName ?? rec.CollectorName ?? 'Collector',
+    ).trim();
+    const grossAmt = Math.round(toNum(rec.GrossAmount ?? rec.AmtForTaxCollect ?? 0));
+    const collectedYr = String(rec.CollectedYr ?? rec.FinancialYear ?? '2026').trim();
+    const totalTcs = Math.round(toNum(rec.TotalTCS ?? rec.TaxCollected ?? rec.AmtTCSClaimedThisYear ?? 0));
+    const tcsClaimed = Math.round(toNum(rec.AmtTCSClaimedThisYear ?? rec.TotalTCS ?? rec.TaxCollected ?? 0));
+    tcsTotal += totalTcs;
+    if (grossAmt > 0 || totalTcs > 0) {
+      tcsRowsPatch.push({
+        tan,
+        collectorName,
+        grossAmt,
+        collectedYr,
+        totalTcs,
+        tcsClaimed,
+      });
+    }
   }
 
   // 5. TaxPayments (Challan 280 -> Advance Tax Challan Ledger!)
@@ -289,6 +388,23 @@ export function parseItdItrJsonText(
       amount: amt,
       note: bsr ? `Challan 280 · BSR ${bsr}${srl ? ` · #${srl}` : ''}` : 'ITD Challan 280',
     });
+    challanRowsPatch.push({
+      bsrCode: bsr,
+      depositDate: formatItdChallanDate(date),
+      serialNo: srl,
+      amount: amt,
+    });
+  }
+
+  if (hasVda194S) {
+    caNotes.push(
+      'Detected Sec 194S Crypto/VDA TDS in Schedule TDS2 — report exact VDA sale/cost in Schedule VDA (flat 30% tax).',
+    );
+  }
+  if (hasRent194I) {
+    caNotes.push(
+      'Detected Sec 194I Rent Received TDS in Schedule TDS2 — verify rental income under House Property or Business Income.',
+    );
   }
 
   // 6. Schedule CFL (Prior-Year Filed ITR-2 / ITR-3 Carry-Forward Losses)
@@ -487,9 +603,14 @@ export function parseItdItrJsonText(
         ? 'Prior-Year ITR Schedule CFL (Loss Extractor)'
         : 'Official ITD Prefill / ITR JSON',
       entityLabel: employerName || undefined,
+      caNotes: caNotes.length > 0 ? caNotes : undefined,
       rows,
       profilePatch: Object.keys(profilePatch).length > 0 ? profilePatch : undefined,
       challansPatch: challansPatch.length > 0 ? challansPatch : undefined,
+      tds1RowsPatch: tds1RowsPatch.length > 0 ? tds1RowsPatch : undefined,
+      tds2RowsPatch: tds2RowsPatch.length > 0 ? tds2RowsPatch : undefined,
+      tcsRowsPatch: tcsRowsPatch.length > 0 ? tcsRowsPatch : undefined,
+      challanRowsPatch: challanRowsPatch.length > 0 ? challanRowsPatch : undefined,
       summaryNotes,
       recommendedJumpTab: isCflOnly ? 'capital-gains' : challansPatch.length > 0 ? 'advance-tax' : 'taxes-paid',
     },

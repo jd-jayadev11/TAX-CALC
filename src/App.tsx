@@ -157,6 +157,13 @@ export default function App() {
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [sandbox, setSandbox] = useState<SandboxPreviewState | null>(null);
   const [pendingEncryptedHash, setPendingEncryptedHash] = useState<string | null>(null);
+  const [lastImportSnapshot, setLastImportSnapshot] = useState<{
+    profileId: string;
+    fileName: string;
+    taxState: TaxInputState;
+    importedFiles: ImportedFileRecord[];
+    activePersonaId: string | null;
+  } | null>(null);
 
   const activeProfile = useMemo(
     () => vault.profiles.find((p) => p.id === vault.activeProfileId) ?? vault.profiles[0],
@@ -731,6 +738,16 @@ export default function App() {
     mode: ImportMergeMode,
   ) => {
     if (sandbox !== null) return;
+    const currentProf = vault.profiles.find((p) => p.id === vault.activeProfileId) ?? vault.profiles[0];
+    if (currentProf) {
+      setLastImportSnapshot({
+        profileId: currentProf.id,
+        fileName: preview.fileName,
+        taxState: structuredClone(currentProf.taxState),
+        importedFiles: [...(currentProf.importedFiles ?? [])],
+        activePersonaId: currentProf.activePersonaId,
+      });
+    }
     setVault((prevVault) => ({
       ...prevVault,
       profiles: prevVault.profiles.map((prof) => {
@@ -755,6 +772,40 @@ export default function App() {
           activePersonaId: null,
           taxState: nextTaxState,
           importedFiles: nextImportedFiles,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+  };
+
+  const handleUndoLastImport = () => {
+    if (sandbox !== null || !lastImportSnapshot) return;
+    const snap = lastImportSnapshot;
+    setVault((prevVault) => ({
+      ...prevVault,
+      profiles: prevVault.profiles.map((prof) => {
+        if (prof.id !== snap.profileId) return prof;
+        return {
+          ...prof,
+          taxState: snap.taxState,
+          importedFiles: snap.importedFiles,
+          activePersonaId: snap.activePersonaId,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+    setLastImportSnapshot(null);
+  };
+
+  const handleRemoveImportedFile = (hash: string) => {
+    if (sandbox !== null) return;
+    setVault((prevVault) => ({
+      ...prevVault,
+      profiles: prevVault.profiles.map((prof) => {
+        if (prof.id !== prevVault.activeProfileId) return prof;
+        return {
+          ...prof,
+          importedFiles: (prof.importedFiles ?? []).filter((r) => r.hash !== hash),
           updatedAt: new Date().toISOString(),
         };
       }),
@@ -1056,8 +1107,18 @@ export default function App() {
             <ImportHubModule
               activeProfileName={displayProfileName}
               entityType={taxState.profile.entityType}
+              taxState={taxState}
               importedFiles={isReadOnlySandbox ? [] : activeProfile.importedFiles ?? []}
               onApplyImport={handleApplyImport}
+              onRemoveImportedFile={isReadOnlySandbox ? undefined : handleRemoveImportedFile}
+              undoableImportLabel={
+                !isReadOnlySandbox &&
+                lastImportSnapshot &&
+                lastImportSnapshot.profileId === vault.activeProfileId
+                  ? lastImportSnapshot.fileName
+                  : null
+              }
+              onUndoLastImport={isReadOnlySandbox ? undefined : handleUndoLastImport}
               onNavigateTab={setActiveTab}
               launchedFile={isReadOnlySandbox ? null : launchedFile}
               onConsumedLaunchedFile={() => setLaunchedFile(null)}
