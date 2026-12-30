@@ -1,15 +1,15 @@
 {
   "id": "/",
-  "name": "TAX CALC. — Indian Income Tax Calculator (TY 2026–27)",
+  "name": "TAX CALC. — Indian Income Tax Engine & Filing Co-Pilot",
   "short_name": "TAX CALC.",
-  "description": "100% client-side Indian Income Tax Calculator & ITD Filing Co-Pilot for Tax Year 2026–27 (IT Act, 2025).",
+  "description": "Offline-first Indian Income Tax calculator, AIS/Form 16 parser, and ITD portal co-pilot.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone"],
   "orientation": "any",
-  "background_color": "#0B0C0E",
-  "theme_color": "#14161A",
+  "background_color": "#0B0F0D",
+  "theme_color": "#0B0F0D",
   "categories": ["finance", "productivity", "utilities"],
   "icons": [
     {
@@ -93,12 +93,14 @@
   ],
   "file_handlers": [
     {
-      "action": "/?tab=import",
+      "action": "/",
       "accept": {
         "application/pdf": [".pdf"],
-        "application/json": [".json"],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+        "application/vnd.ms-excel": [".xls"],
         "text/csv": [".csv"],
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"]
+        "application/json": [".json"],
+        "application/zip": [".zip"]
       }
     }
   ]

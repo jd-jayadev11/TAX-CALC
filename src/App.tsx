@@ -55,7 +55,7 @@ import { formatINRCompact } from './utils/formatters';
 import { useSmoothFastScroll } from './hooks/useSmoothFastScroll';
 import { useAdaptiveDeviceEngine } from './hooks/useAdaptiveDeviceEngine';
 import { TopHeader } from './components/TopHeader';
-import { OfflineStatusToast } from './components/PWAInstallButton';
+import { PwaStatusBanner } from './components/pwa/PwaStatusBanner';
 import { DesktopSidebarNav, MobileBottomNav, MobileHorizontalNav } from './components/SidebarNav';
 import { GuidedStepBar } from './components/GuidedStepBar';
 import { IntelligenceDock } from './components/IntelligenceDock';
@@ -1205,7 +1205,7 @@ export default function App() {
 
       <PrintableFamilyPacket profiles={vault.profiles} />
 
-      <OfflineStatusToast />
+      <PwaStatusBanner />
     </div>
   );
 }

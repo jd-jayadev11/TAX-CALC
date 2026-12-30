@@ -4,14 +4,27 @@ import './index.css';
 
 createRoot(document.getElementById('root')!).render(<App />);
 
-if ('serviceWorker' in navigator) {
+declare global {
+  interface Window {
+    __TAXCALC_SW_REGISTERED__?: boolean;
+  }
+}
+
+if (
+  import.meta.env.PROD &&
+  typeof window !== 'undefined' &&
+  'serviceWorker' in navigator &&
+  !window.__TAXCALC_SW_REGISTERED__
+) {
+  window.__TAXCALC_SW_REGISTERED__ = true;
+
   window.addEventListener('load', () => {
     const notifyUpdateReady = (registration: ServiceWorkerRegistration) => {
       window.dispatchEvent(new CustomEvent('taxcalc-sw-update', { detail: registration }));
     };
 
     navigator.serviceWorker
-      .register('/sw.js')
+      .register('/sw.js', { scope: '/' })
       .then((registration) => {
         if (registration.waiting && navigator.serviceWorker.controller) {
           notifyUpdateReady(registration);
@@ -28,7 +41,7 @@ if ('serviceWorker' in navigator) {
         });
       })
       .catch(() => {
-        // Service worker registration skipped or unavailable in restricted iframe contexts
+        window.__TAXCALC_SW_REGISTERED__ = false;
       });
   });
 }

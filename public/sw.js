@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tax-calc-ty2026-27-v7';
+const CACHE_VERSION = 'taxcalc-pwa-v3';
 const APP_SHELL_URLS = [
   '/',
   '/index.html',
@@ -6,14 +6,26 @@ const APP_SHELL_URLS = [
   '/icon.svg',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
+  '/pwa-maskable-512x512.png',
   '/apple-touch-icon.png',
 ];
+
+const STATIC_ASSET_EXT = /\.(?:js|mjs|css|wasm|woff2?|png|jpe?g|svg|webp|ico|webmanifest)$/i;
+const ALLOWED_CDN_HOSTS = new Set([
+  'fonts.googleapis.com',
+  'fonts.gstatic.com',
+  'cdn.jsdelivr.net',
+  'unpkg.com',
+  'cdnjs.cloudflare.com',
+]);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
-      .open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL_URLS).catch(() => undefined))
+      .open(CACHE_VERSION)
+      .then((cache) =>
+        Promise.allSettled(APP_SHELL_URLS.map((url) => cache.add(url))),
+      )
       .then(() => {
         if (!self.registration.active) {
           return self.skipWaiting();
@@ -36,7 +48,11 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME)
+            .filter(
+              (key) =>
+                key !== CACHE_VERSION &&
+                (key.startsWith('taxcalc-') || key.startsWith('tax-calc-')),
+            )
             .map((staleKey) => caches.delete(staleKey)),
         ),
       )
@@ -53,54 +69,84 @@ function isDevModuleRequest(url) {
   );
 }
 
+function staleWhileRevalidate(request) {
+  return caches.match(request).then((cached) => {
+    const networkFetch = fetch(request)
+      .then((response) => {
+        if (response && (response.ok || response.type === 'opaque')) {
+          const clone = response.clone();
+          caches
+            .open(CACHE_VERSION)
+            .then((cache) => cache.put(request, clone))
+            .catch(() => undefined);
+        }
+        return response;
+      })
+      .catch(() => cached);
+
+    return cached || networkFetch;
+  });
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+
+  // 1. Ignore non-GET and non-http(s) requests (e.g. chrome-extension://)
   if (request.method !== 'GET') return;
 
-  const url = new URL(request.url);
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
-  if (url.pathname.startsWith('/api/')) return;
-  if (url.origin === self.location.origin && isDevModuleRequest(url)) return;
 
-  // Navigation requests: Network-First with cached app shell fallback for offline usage
+  const isSameOrigin = url.origin === self.location.origin;
+
+  // Ignore Vite dev modules
+  if (isSameOrigin && isDevModuleRequest(url)) return;
+
+  // 2. Bypass /api/ completely — never cache API responses
+  if (isSameOrigin && url.pathname.startsWith('/api/')) {
+    event.respondWith(fetch(request));
+    return;
+  }
+
+  // 3. Cross-origin requests: allow only fonts/CDN via stale-while-revalidate
+  if (!isSameOrigin) {
+    if (ALLOWED_CDN_HOSTS.has(url.hostname)) {
+      event.respondWith(staleWhileRevalidate(request));
+    }
+    return;
+  }
+
+  // 4. Navigation requests: Network-First with cached /index.html fallback
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((response) => {
           if (response && response.ok) {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone));
+            caches
+              .open(CACHE_VERSION)
+              .then((cache) => cache.put('/index.html', clone))
+              .catch(() => undefined);
           }
           return response;
         })
-        .catch(() => caches.match('/index.html').then((cached) => cached || caches.match('/'))),
+        .catch(() =>
+          caches
+            .match('/index.html')
+            .then((cached) => cached || caches.match('/')),
+        ),
     );
     return;
   }
 
-  // Static assets & Google Fonts: Cache-First with background revalidate
-  const isSameOriginAsset =
-    url.origin === self.location.origin &&
-    /\.(?:js|css|svg|png|woff2?|webmanifest)$/i.test(url.pathname);
-  const isGoogleFont =
-    url.origin === 'https://fonts.googleapis.com' ||
-    url.origin === 'https://fonts.gstatic.com';
-
-  if (isSameOriginAsset || isGoogleFont) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        const networkFetch = fetch(request)
-          .then((response) => {
-            if (response && (response.ok || response.type === 'opaque')) {
-              const clone = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-            }
-            return response;
-          })
-          .catch(() => cached);
-
-        return cached || networkFetch;
-      }),
-    );
+  // 5. Static assets (/assets/*, JS, CSS, WASM, fonts, images, manifest):
+  //    Cache-First with background refresh (stale-while-revalidate)
+  if (url.pathname.startsWith('/assets/') || STATIC_ASSET_EXT.test(url.pathname)) {
+    event.respondWith(staleWhileRevalidate(request));
   }
 });
