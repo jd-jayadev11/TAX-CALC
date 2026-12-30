@@ -1498,7 +1498,10 @@ export function determineITRForm(
   return { form: 'ITR-1 (Sahaj)', reasons };
 }
 
-export function calculateTaxes(state: TaxInputState): TaxComparisonResult {
+export function calculateTaxes(
+  state: TaxInputState,
+  options?: { skipBreakeven?: boolean },
+): TaxComparisonResult {
   const hraBreakdown = computeHraBreakdown(state);
   const newRegime = computeRegime(state, 'new', hraBreakdown, 0);
   const oldRegime = computeRegime(state, 'old', hraBreakdown, 0);
@@ -1514,7 +1517,17 @@ export function calculateTaxes(state: TaxInputState): TaxComparisonResult {
     taxSavings = newRegime.totalTaxLiability - oldRegime.totalTaxLiability;
   }
 
-  const breakeven = computeBreakeven(state, newRegime, oldRegime, hraBreakdown);
+  const breakeven: BreakevenAnalysis = options?.skipBreakeven
+    ? {
+        status: 'equal',
+        currentOldOnlyDeductions: 0,
+        additionalDeductionNeeded: 0,
+        surplusDeductionAboveBreakeven: 0,
+        breakevenTargetDeductions: 0,
+        progressPercent: 0,
+        summaryText: '',
+      }
+    : computeBreakeven(state, newRegime, oldRegime, hraBreakdown);
   const itr = determineITRForm(state, newRegime, oldRegime);
 
   const headBadges: HeadBadges = {

@@ -267,10 +267,12 @@ export default function App() {
 
   // Keep live signed payload synced on window and localStorage for MV3 extension Sync Tab
   useEffect(() => {
-    try {
+    const buildPayloads = () => {
       const legacyPayload = buildLegacySignedAutofillPayload(taxState, result, displayProfileName);
       const formRaw = String(result.itr.form || 'ITR-1').replace(/[^0-9]/g, '');
-      const itrType = (formRaw === '2' ? 'ITR2' : formRaw === '3' ? 'ITR3' : formRaw === '4' ? 'ITR4' : 'ITR1') as 'ITR1' | 'ITR2' | 'ITR3' | 'ITR4';
+      const itrType = (
+        formRaw === '2' ? 'ITR2' : formRaw === '3' ? 'ITR3' : formRaw === '4' ? 'ITR4' : 'ITR1'
+      ) as 'ITR1' | 'ITR2' | 'ITR3' | 'ITR4';
       const regime = result.recommendedRegime === 'old' ? 'OLD' : 'NEW';
       const v52Payload = buildV52AutofillPayload({
         itrType,
@@ -279,19 +281,29 @@ export default function App() {
         appState: { ...taxState, regime },
         ...(itrType !== 'ITR1' ? { extraEntries: convertLegacyEntriesToV5(legacyPayload.entries) } : {}),
       });
-      const win = window as unknown as {
-        TAX_CALC_LIVE_PAYLOAD?: typeof legacyPayload;
-        __TAXCALC_GET_PAYLOAD__?: () => typeof v52Payload;
-      };
-      win.TAX_CALC_LIVE_PAYLOAD = legacyPayload;
-      win.__TAXCALC_GET_PAYLOAD__ = () => v52Payload;
-      const v52Json = JSON.stringify(v52Payload);
-      window.localStorage.setItem('TAX_CALC_ITD_PAYLOAD_V5', JSON.stringify(legacyPayload));
-      window.localStorage.setItem('taxcalc_autofill_payload_v5', v52Json);
-      window.sessionStorage.setItem('taxcalc_autofill_payload_v5', v52Json);
-    } catch {
-      // Ignore storage quota or private-browsing errors
-    }
+      return { legacyPayload, v52Payload };
+    };
+
+    const win = window as unknown as {
+      TAX_CALC_LIVE_PAYLOAD?: ReturnType<typeof buildLegacySignedAutofillPayload>;
+      __TAXCALC_GET_PAYLOAD__?: () => ReturnType<typeof buildV52AutofillPayload>;
+    };
+    win.__TAXCALC_GET_PAYLOAD__ = () => buildPayloads().v52Payload;
+
+    const timer = window.setTimeout(() => {
+      try {
+        const { legacyPayload, v52Payload } = buildPayloads();
+        win.TAX_CALC_LIVE_PAYLOAD = legacyPayload;
+        const v52Json = JSON.stringify(v52Payload);
+        window.localStorage.setItem('TAX_CALC_ITD_PAYLOAD_V5', JSON.stringify(legacyPayload));
+        window.localStorage.setItem('taxcalc_autofill_payload_v5', v52Json);
+        window.sessionStorage.setItem('taxcalc_autofill_payload_v5', v52Json);
+      } catch {
+        // Ignore storage quota or private-browsing errors
+      }
+    }, 350);
+
+    return () => window.clearTimeout(timer);
   }, [taxState, result, displayProfileName]);
 
   const advanceTaxResult = useMemo(

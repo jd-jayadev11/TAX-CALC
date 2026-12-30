@@ -7,11 +7,32 @@ export interface SpatialCellCandidate {
   numericValue: number;
 }
 
+export interface SpatialAnchorCandidate {
+  token: string;
+  page: number;
+  rowBucket: number;
+  colBucket: number;
+}
+
 export interface PdfSpatialProfile {
   layoutSignature: string; // e.g. "sp1_a9f4c21e"
   pageCount: number;
   numericCells: SpatialCellCandidate[];
+  anchors: SpatialAnchorCandidate[];
 }
+
+const STATIC_ANCHOR_PATTERNS: Array<{ token: string; re: RegExp }> = [
+  { token: '17(1)', re: /\b17\s*\(\s*1\s*\)/i },
+  { token: '17(2)', re: /\b17\s*\(\s*2\s*\)/i },
+  { token: '10(13a)', re: /\b10\s*\(\s*13a\s*\)/i },
+  { token: '16(iii)', re: /\b16\s*\(\s*iii\s*\)/i },
+  { token: '80ccd(2)', re: /\b80\s*ccd\s*\(\s*2\s*\)/i },
+  { token: '80c', re: /\b80c\b/i },
+  { token: '80d', re: /\b80d\b/i },
+  { token: '111a', re: /\b111a\b/i },
+  { token: '112a', re: /\b112a\b/i },
+  { token: 'tds', re: /\btds\b/i },
+];
 
 const MAX_PAGES_INDEXED = 6;
 const MAX_STRUCTURAL_CELLS_PER_PAGE = 180;
@@ -75,6 +96,8 @@ export function buildPdfSpatialProfile(items: PdfTextItem[]): PdfSpatialProfile 
   const sortedPages = Array.from(pageItems.keys()).sort((a, b) => a - b);
   const pageFingerprints: string[] = [];
   const numericCells: SpatialCellCandidate[] = [];
+  const anchors: SpatialAnchorCandidate[] = [];
+  const seenAnchors = new Set<string>();
 
   for (const page of sortedPages) {
     const bounds = pageBounds.get(page);
@@ -107,6 +130,16 @@ export function buildPdfSpatialProfile(items: PdfTextItem[]): PdfSpatialProfile 
           numericValue: parsed,
         });
       }
+
+      for (const spec of STATIC_ANCHOR_PATTERNS) {
+        if (spec.re.test(item.str)) {
+          const anchorKey = `${spec.token}:${page}:${rowBucket}:${colBucket}`;
+          if (!seenAnchors.has(anchorKey)) {
+            seenAnchors.add(anchorKey);
+            anchors.push({ token: spec.token, page, rowBucket, colBucket });
+          }
+        }
+      }
     }
 
     const sortedTokens = Array.from(structuralSet).sort();
@@ -122,17 +155,47 @@ export function buildPdfSpatialProfile(items: PdfTextItem[]): PdfSpatialProfile 
     layoutSignature,
     pageCount: sortedPages.length,
     numericCells,
+    anchors,
   };
 }
 
 /**
- * Looks up a numeric cell value by quantized (page, rowBucket, colBucket).
- * Falls back to +/- 1 rowBucket tolerance on the same page and column to tolerate 1-line shifts.
+ * Looks up a numeric cell value by relative static anchor offset first (immune to header/logo shifts),
+ * then falls back to exact (page, rowBucket, colBucket) and +/- 1 rowBucket tolerance.
  */
 export function lookupSpatialCellValue(
   profile: PdfSpatialProfile,
-  target: { page: number; rowBucket: number; colBucket: number },
+  target: {
+    page: number;
+    rowBucket: number;
+    colBucket: number;
+    anchorText?: string;
+    dRow?: number;
+    dCol?: number;
+  },
 ): number | null {
+  if (
+    target.anchorText &&
+    Number.isInteger(target.dRow) &&
+    Number.isInteger(target.dCol) &&
+    profile.anchors?.length
+  ) {
+    const matchingAnchors = profile.anchors.filter(
+      (a) => a.page === target.page && a.token === target.anchorText,
+    );
+    for (const anchor of matchingAnchors) {
+      const targetRow = anchor.rowBucket + (target.dRow as number);
+      const targetCol = anchor.colBucket + (target.dCol as number);
+      const anchoredCell = profile.numericCells.find(
+        (c) =>
+          c.page === target.page &&
+          c.rowBucket === targetRow &&
+          c.colBucket === targetCol,
+      );
+      if (anchoredCell) return anchoredCell.numericValue;
+    }
+  }
+
   const exact = profile.numericCells.find(
     (c) =>
       c.page === target.page &&
@@ -151,13 +214,20 @@ export function lookupSpatialCellValue(
 }
 
 /**
- * Reverse-matches a user-corrected numeric value back to a quantized spatial grid cell.
- * Returns null if 0 or >2 ambiguous cells share the same rounded value.
+ * Reverse-matches a user-corrected numeric value back to a quantized spatial grid cell,
+ * attaching the nearest static anchor on the same page for row-shift-immune extraction.
  */
 export function findMatchingSpatialCell(
   profile: PdfSpatialProfile,
   editedValue: number,
-): { page: number; rowBucket: number; colBucket: number } | null {
+): {
+  page: number;
+  rowBucket: number;
+  colBucket: number;
+  anchorText?: string;
+  dRow?: number;
+  dCol?: number;
+} | null {
   const targetVal = Math.round(editedValue);
   if (!Number.isFinite(targetVal) || targetVal <= 0) return null;
 
@@ -167,9 +237,42 @@ export function findMatchingSpatialCell(
   if (matches.length === 0 || matches.length > 2) return null;
 
   const picked = matches[0];
-  return {
+  const result: {
+    page: number;
+    rowBucket: number;
+    colBucket: number;
+    anchorText?: string;
+    dRow?: number;
+    dCol?: number;
+  } = {
     page: picked.page,
     rowBucket: picked.rowBucket,
     colBucket: picked.colBucket,
   };
+
+  const pageAnchors = (profile.anchors ?? []).filter((a) => a.page === picked.page);
+  if (pageAnchors.length > 0) {
+    let nearest = pageAnchors[0];
+    let bestDist =
+      Math.abs(picked.rowBucket - nearest.rowBucket) +
+      Math.abs(picked.colBucket - nearest.colBucket);
+    for (let i = 1; i < pageAnchors.length; i++) {
+      const a = pageAnchors[i];
+      const dist =
+        Math.abs(picked.rowBucket - a.rowBucket) + Math.abs(picked.colBucket - a.colBucket);
+      if (dist < bestDist) {
+        bestDist = dist;
+        nearest = a;
+      }
+    }
+    const dRow = picked.rowBucket - nearest.rowBucket;
+    const dCol = picked.colBucket - nearest.colBucket;
+    if (dRow >= -39 && dRow <= 39 && dCol >= -23 && dCol <= 23) {
+      result.anchorText = nearest.token;
+      result.dRow = dRow;
+      result.dCol = dCol;
+    }
+  }
+
+  return result;
 }

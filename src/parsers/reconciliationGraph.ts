@@ -51,17 +51,49 @@ function buildEntityCoreKey(label: string, amount: number): string | null {
   return `${normToken}::${safeAmount}`;
 }
 
+function pushAmount(map: Map<string, number[]>, key: string, amount: number): void {
+  if (!key || amount <= 0) return;
+  let arr = map.get(key);
+  if (!arr) {
+    arr = [];
+    map.set(key, arr);
+  }
+  arr.push(amount);
+}
+
+function findFuzzyAmountDiff(
+  existingAmounts: number[] | undefined,
+  target: number,
+): number | null {
+  if (!existingAmounts || existingAmounts.length === 0 || target <= 0) return null;
+  const maxTolerance = Math.max(10, Math.round(target * 0.001));
+  let bestDiff: number | null = null;
+  for (const val of existingAmounts) {
+    const diff = Math.abs(val - target);
+    if (diff <= maxTolerance && (bestDiff === null || diff < bestDiff)) {
+      bestDiff = diff;
+    }
+  }
+  return bestDiff;
+}
+
 function buildExistingEntityIndex(currentState: TaxInputState): {
   exactKeys: Set<string>;
   tanAmountKeys: Set<string>;
   isinAmountKeys: Set<string>;
   bsrAmountKeys: Set<string>;
+  tanAmounts: Map<string, number[]>;
+  isinAmounts: Map<string, number[]>;
+  bsrAmounts: Map<string, number[]>;
   snapshotFieldAmounts: Map<string, Set<number>>;
 } {
   const exactKeys = new Set<string>();
   const tanAmountKeys = new Set<string>();
   const isinAmountKeys = new Set<string>();
   const bsrAmountKeys = new Set<string>();
+  const tanAmounts = new Map<string, number[]>();
+  const isinAmounts = new Map<string, number[]>();
+  const bsrAmounts = new Map<string, number[]>();
   const snapshotFieldAmounts = new Map<string, Set<number>>();
 
   const addSnapVal = (field: string, val: number | undefined, sourceTag: string) => {
@@ -103,8 +135,10 @@ function buildExistingEntityIndex(currentState: TaxInputState): {
     addSnapVal('taxesPaid.tdsTotal', snap.tdsTotal, src);
     if (snap.deductorTan && snap.tdsTotal > 0) {
       const tan = normalizeAlphaNumUpper(snap.deductorTan);
+      const rounded = Math.round(Math.abs(snap.tdsTotal));
       if (tan.length >= 10) {
-        tanAmountKeys.add(`${tan}::${Math.round(Math.abs(snap.tdsTotal))}`);
+        tanAmountKeys.add(`${tan}::${rounded}`);
+        pushAmount(tanAmounts, tan, rounded);
       }
     }
   }
@@ -114,8 +148,14 @@ function buildExistingEntityIndex(currentState: TaxInputState): {
     const tan = normalizeAlphaNumUpper(r.tan);
     const tds = Math.round(Math.abs(Number(r.tdsDeducted) || 0));
     const inc = Math.round(Math.abs(Number(r.incomeChargeableSal) || 0));
-    if (tan.length >= 10 && tds > 0) tanAmountKeys.add(`${tan}::${tds}`);
-    if (tan.length >= 10 && inc > 0) tanAmountKeys.add(`${tan}::${inc}`);
+    if (tan.length >= 10 && tds > 0) {
+      tanAmountKeys.add(`${tan}::${tds}`);
+      pushAmount(tanAmounts, tan, tds);
+    }
+    if (tan.length >= 10 && inc > 0) {
+      tanAmountKeys.add(`${tan}::${inc}`);
+      pushAmount(tanAmounts, tan, inc);
+    }
     const k = buildEntityCoreKey(r.employerName || r.tan, tds);
     if (k) exactKeys.add(k);
   }
@@ -124,8 +164,14 @@ function buildExistingEntityIndex(currentState: TaxInputState): {
     const tan = normalizeAlphaNumUpper(r.tan);
     const tds = Math.round(Math.abs(Number(r.tdsDeducted) || 0));
     const gross = Math.round(Math.abs(Number(r.grossReceipt) || 0));
-    if (tan.length >= 10 && tds > 0) tanAmountKeys.add(`${tan}::${tds}`);
-    if (tan.length >= 10 && gross > 0) tanAmountKeys.add(`${tan}::${gross}`);
+    if (tan.length >= 10 && tds > 0) {
+      tanAmountKeys.add(`${tan}::${tds}`);
+      pushAmount(tanAmounts, tan, tds);
+    }
+    if (tan.length >= 10 && gross > 0) {
+      tanAmountKeys.add(`${tan}::${gross}`);
+      pushAmount(tanAmounts, tan, gross);
+    }
     const k = buildEntityCoreKey(r.deductorName || r.tan, tds);
     if (k) exactKeys.add(k);
   }
@@ -134,8 +180,14 @@ function buildExistingEntityIndex(currentState: TaxInputState): {
     const tan = normalizeAlphaNumUpper(r.tan);
     const tcs = Math.round(Math.abs(Number(r.totalTcs) || 0));
     const gross = Math.round(Math.abs(Number(r.grossAmt) || 0));
-    if (tan.length >= 10 && tcs > 0) tanAmountKeys.add(`${tan}::${tcs}`);
-    if (tan.length >= 10 && gross > 0) tanAmountKeys.add(`${tan}::${gross}`);
+    if (tan.length >= 10 && tcs > 0) {
+      tanAmountKeys.add(`${tan}::${tcs}`);
+      pushAmount(tanAmounts, tan, tcs);
+    }
+    if (tan.length >= 10 && gross > 0) {
+      tanAmountKeys.add(`${tan}::${gross}`);
+      pushAmount(tanAmounts, tan, gross);
+    }
     const k = buildEntityCoreKey(r.collectorName || r.tan, tcs);
     if (k) exactKeys.add(k);
   }
@@ -146,7 +198,11 @@ function buildExistingEntityIndex(currentState: TaxInputState): {
     const amt = Math.round(Math.abs(Number(r.amount) || 0));
     if (bsr.length >= 6 && amt > 0) {
       bsrAmountKeys.add(`${bsr}::${amt}`);
-      if (serial) bsrAmountKeys.add(`${bsr}::${serial}::${amt}`);
+      pushAmount(bsrAmounts, bsr, amt);
+      if (serial) {
+        bsrAmountKeys.add(`${bsr}::${serial}::${amt}`);
+        pushAmount(bsrAmounts, `${bsr}::${serial}`, amt);
+      }
     }
   }
 
@@ -156,37 +212,73 @@ function buildExistingEntityIndex(currentState: TaxInputState): {
     const gain = Math.round(
       Math.abs(sale - (Number(r.costOfAcquisition) || 0)),
     );
-    if (isin.length >= 10 && sale > 0) isinAmountKeys.add(`${isin}::${sale}`);
-    if (isin.length >= 10 && gain > 0) isinAmountKeys.add(`${isin}::${gain}`);
+    if (isin.length >= 10 && sale > 0) {
+      isinAmountKeys.add(`${isin}::${sale}`);
+      pushAmount(isinAmounts, isin, sale);
+    }
+    if (isin.length >= 10 && gain > 0) {
+      isinAmountKeys.add(`${isin}::${gain}`);
+      pushAmount(isinAmounts, isin, gain);
+    }
     const k = buildEntityCoreKey(r.shareName || r.isinCode, gain > 0 ? gain : sale);
     if (k) exactKeys.add(k);
   }
 
-  return { exactKeys, tanAmountKeys, isinAmountKeys, bsrAmountKeys, snapshotFieldAmounts };
+  return {
+    exactKeys,
+    tanAmountKeys,
+    isinAmountKeys,
+    bsrAmountKeys,
+    tanAmounts,
+    isinAmounts,
+    bsrAmounts,
+    snapshotFieldAmounts,
+  };
 }
 
 function rowMatchesExistingEntity(
   row: ExtractedFieldRow,
   preview: ParsedImportPreview,
   index: ReturnType<typeof buildExistingEntityIndex>,
-): boolean {
+): { matched: boolean; roundingDiff: number } {
   const amt = Math.round(Math.abs(Number(row.amount) || 0));
-  if (amt <= 0 || row.informationalOnly) return false;
+  if (amt <= 0 || row.informationalOnly) return { matched: false, roundingDiff: 0 };
 
   const combinedText = `${row.label || ''} ${row.meta || ''} ${preview.deductorTan || ''} ${preview.entityLabel || ''}`;
   const isin = combinedText.match(ISIN_REGEX)?.[0];
   const tan = combinedText.match(TAN_REGEX)?.[0];
   const bsr = combinedText.match(BSR_REGEX)?.[0];
 
-  // Strong identity matches: ISIN / TAN / BSR + exact rounded amount
-  if (isin && index.isinAmountKeys.has(`${normalizeAlphaNumUpper(isin)}::${amt}`)) {
-    return true;
+  // Strong identity matches: ISIN / TAN / BSR + exact or fuzzy (±₹10 / ±0.1%) rounded amount
+  if (isin) {
+    const normIsin = normalizeAlphaNumUpper(isin);
+    if (index.isinAmountKeys.has(`${normIsin}::${amt}`)) {
+      return { matched: true, roundingDiff: 0 };
+    }
+    const fuzzy = findFuzzyAmountDiff(index.isinAmounts.get(normIsin), amt);
+    if (fuzzy !== null) {
+      return { matched: true, roundingDiff: fuzzy };
+    }
   }
-  if (tan && index.tanAmountKeys.has(`${normalizeAlphaNumUpper(tan)}::${amt}`)) {
-    return true;
+  if (tan) {
+    const normTan = normalizeAlphaNumUpper(tan);
+    if (index.tanAmountKeys.has(`${normTan}::${amt}`)) {
+      return { matched: true, roundingDiff: 0 };
+    }
+    const fuzzy = findFuzzyAmountDiff(index.tanAmounts.get(normTan), amt);
+    if (fuzzy !== null) {
+      return { matched: true, roundingDiff: fuzzy };
+    }
   }
-  if (bsr && index.bsrAmountKeys.has(`${normalizeAlphaNumUpper(bsr)}::${amt}`)) {
-    return true;
+  if (bsr) {
+    const normBsr = normalizeAlphaNumUpper(bsr);
+    if (index.bsrAmountKeys.has(`${normBsr}::${amt}`)) {
+      return { matched: true, roundingDiff: 0 };
+    }
+    const fuzzy = findFuzzyAmountDiff(index.bsrAmounts.get(normBsr), amt);
+    if (fuzzy !== null) {
+      return { matched: true, roundingDiff: fuzzy };
+    }
   }
 
   // Patch-level cross-check for Schedule 112A & TDS/TCS/Challan rows
@@ -196,62 +288,81 @@ function rowMatchesExistingEntity(
   ) {
     const pIsin = normalizeAlphaNumUpper(preview.schedule112APatch.isinCode);
     const pSale = Math.round(Math.abs(preview.schedule112APatch.totalSaleValue ?? 0));
-    if (
-      pIsin &&
-      (index.isinAmountKeys.has(`${pIsin}::${amt}`) ||
-        (pSale > 0 && index.isinAmountKeys.has(`${pIsin}::${pSale}`)))
-    ) {
-      return true;
+    if (pIsin) {
+      const fAmt = findFuzzyAmountDiff(index.isinAmounts.get(pIsin), amt);
+      if (fAmt !== null) return { matched: true, roundingDiff: fAmt };
+      if (pSale > 0) {
+        const fSale = findFuzzyAmountDiff(index.isinAmounts.get(pIsin), pSale);
+        if (fSale !== null) return { matched: true, roundingDiff: fSale };
+      }
     }
   }
 
   if (row.targetField === 'taxesPaid.tdsSalary' && (preview.tds1RowsPatch?.length ?? 0) > 0) {
+    let maxDiff = 0;
     const allMatched = preview.tds1RowsPatch!.every((p) => {
       const pTan = normalizeAlphaNumUpper(p.tan);
       const pTds = Math.round(Math.abs(p.tdsDeducted));
-      return pTan.length >= 10 && pTds > 0 && index.tanAmountKeys.has(`${pTan}::${pTds}`);
+      if (pTan.length < 10 || pTds <= 0) return false;
+      const diff = findFuzzyAmountDiff(index.tanAmounts.get(pTan), pTds);
+      if (diff === null) return false;
+      if (diff > maxDiff) maxDiff = diff;
+      return true;
     });
-    if (allMatched) return true;
+    if (allMatched) return { matched: true, roundingDiff: maxDiff };
   }
 
   if (row.targetField === 'taxesPaid.tdsOther' && (preview.tds2RowsPatch?.length ?? 0) > 0) {
+    let maxDiff = 0;
     const allMatched = preview.tds2RowsPatch!.every((p) => {
       const pTan = normalizeAlphaNumUpper(p.tan);
       const pTds = Math.round(Math.abs(p.tdsDeducted));
-      return pTan.length >= 10 && pTds > 0 && index.tanAmountKeys.has(`${pTan}::${pTds}`);
+      if (pTan.length < 10 || pTds <= 0) return false;
+      const diff = findFuzzyAmountDiff(index.tanAmounts.get(pTan), pTds);
+      if (diff === null) return false;
+      if (diff > maxDiff) maxDiff = diff;
+      return true;
     });
-    if (allMatched) return true;
+    if (allMatched) return { matched: true, roundingDiff: maxDiff };
   }
 
   if (row.targetField === 'taxesPaid.tcsCollected' && (preview.tcsRowsPatch?.length ?? 0) > 0) {
+    let maxDiff = 0;
     const allMatched = preview.tcsRowsPatch!.every((p) => {
       const pTan = normalizeAlphaNumUpper(p.tan);
       const pTcs = Math.round(Math.abs(p.totalTcs));
-      return pTan.length >= 10 && pTcs > 0 && index.tanAmountKeys.has(`${pTan}::${pTcs}`);
+      if (pTan.length < 10 || pTcs <= 0) return false;
+      const diff = findFuzzyAmountDiff(index.tanAmounts.get(pTan), pTcs);
+      if (diff === null) return false;
+      if (diff > maxDiff) maxDiff = diff;
+      return true;
     });
-    if (allMatched) return true;
+    if (allMatched) return { matched: true, roundingDiff: maxDiff };
   }
 
   if (
     row.targetField === 'taxesPaid.advanceTaxChallans' &&
     (preview.challanRowsPatch?.length ?? 0) > 0
   ) {
+    let maxDiff = 0;
     const allMatched = preview.challanRowsPatch!.every((p) => {
       const pBsr = normalizeAlphaNumUpper(p.bsrCode);
       const pSer = normalizeAlphaNumUpper(p.serialNo);
       const pAmt = Math.round(Math.abs(p.amount));
       if (!pBsr || pAmt <= 0) return false;
-      return pSer
-        ? index.bsrAmountKeys.has(`${pBsr}::${pSer}::${pAmt}`)
-        : index.bsrAmountKeys.has(`${pBsr}::${pAmt}`);
+      const key = pSer ? `${pBsr}::${pSer}` : pBsr;
+      const diff = findFuzzyAmountDiff(index.bsrAmounts.get(key), pAmt);
+      if (diff === null) return false;
+      if (diff > maxDiff) maxDiff = diff;
+      return true;
     });
-    if (allMatched) return true;
+    if (allMatched) return { matched: true, roundingDiff: maxDiff };
   }
 
   // Exact entity name + amount fingerprint match
   const coreKey = buildEntityCoreKey(row.label, amt);
   if (coreKey && index.exactKeys.has(coreKey)) {
-    return true;
+    return { matched: true, roundingDiff: 0 };
   }
 
   // Cross-source snapshot exact amount match (only when distinct source already holds exact same figure)
@@ -259,23 +370,23 @@ function rowMatchesExistingEntity(
     preview.source === 'ais' || preview.source === 'itr-prefill';
   if (isSecondarySource) {
     const existingAmounts = index.snapshotFieldAmounts.get(row.targetField);
-    if (existingAmounts?.has(amt)) return true;
+    if (existingAmounts?.has(amt)) return { matched: true, roundingDiff: 0 };
     if (
       (row.targetField === 'taxesPaid.tdsSalary' || row.targetField === 'taxesPaid.tdsOther') &&
       index.snapshotFieldAmounts.get('taxesPaid.tdsTotal')?.has(amt)
     ) {
-      return true;
+      return { matched: true, roundingDiff: 0 };
     }
   }
 
-  return false;
+  return { matched: false, roundingDiff: 0 };
 }
 
 /**
  * Cross-checks incoming parsed preview rows against already-applied reconciliation
  * sources (`form16`, `broker`, `ais`, `itdPrefill`) and existing structured rows
  * (`tds1Rows`, `tds2Rows`, `tcsRows`, `challanRows`, `schedule112ARows`).
- * Marks exact duplicates `selected: false` while leaving distinct brokers/accounts intact.
+ * Marks exact or fuzzy (±₹10 / ±0.1%) duplicates `selected: false` while leaving distinct brokers/accounts intact.
  */
 export function deduplicatePreviewRowsAgainstExisting(
   preview: ParsedImportPreview,
@@ -295,12 +406,21 @@ export function deduplicatePreviewRowsAgainstExisting(
   const matchedNotes: string[] = [];
   const nextRows = preview.rows.map((row) => {
     if (!row.selected || row.informationalOnly) return row;
-    if (!rowMatchesExistingEntity(row, preview, index)) return row;
-    matchedNotes.push(`Skipped duplicate "${row.label}" (matched existing entry).`);
+    const match = rowMatchesExistingEntity(row, preview, index);
+    if (!match.matched) return row;
+    const note =
+      match.roundingDiff > 0
+        ? `Skipped · Matched existing entry (±₹${match.roundingDiff} rounding)`
+        : SKIP_NOTE;
+    matchedNotes.push(
+      match.roundingDiff > 0
+        ? `Skipped duplicate "${row.label}" (matched existing entry within ±₹${match.roundingDiff}).`
+        : `Skipped duplicate "${row.label}" (matched existing entry).`,
+    );
     return {
       ...row,
       selected: false,
-      meta: appendSkipNote(row.meta, SKIP_NOTE),
+      meta: appendSkipNote(row.meta, note),
     };
   });
 

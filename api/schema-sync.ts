@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   createEmptyLearnedSchemaStore,
@@ -20,33 +23,135 @@ const MAX_BODY_BYTES = 256 * 1024;
 
 type StorageMode = 'kv' | 'memory-fallback';
 
+const MAX_VOTE_CACHE_ENTRIES = 5000;
+
 interface GlobalWithSchemaCache {
   __TAXCALC_MEM_SCHEMA__?: LearnedSchemaStoreV5;
   __TAXCALC_MEM_PARSERS__?: LearnedParserStoreV1;
+  __TAXCALC_PARSER_VOTES__?: Set<string>;
 }
 
 const g = globalThis as unknown as GlobalWithSchemaCache;
 
+function getParserVoteSet(): Set<string> {
+  if (!g.__TAXCALC_PARSER_VOTES__) {
+    g.__TAXCALC_PARSER_VOTES__ = new Set<string>();
+  }
+  return g.__TAXCALC_PARSER_VOTES__;
+}
+
+function hashVoteKey(raw: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i++) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+function recordVoteHash(votes: Set<string>, hash: string): void {
+  if (votes.has(hash)) return;
+  if (votes.size >= MAX_VOTE_CACHE_ENTRIES) {
+    const oldest = votes.values().next().value;
+    if (oldest !== undefined) votes.delete(oldest);
+  }
+  votes.add(hash);
+}
+
+function filterDuplicateParserVotes(
+  currentParsers: LearnedParserStoreV1,
+  incomingRaw: unknown,
+  clientSalt: string,
+): unknown {
+  if (!clientSalt || !incomingRaw || typeof incomingRaw !== 'object' || Array.isArray(incomingRaw)) {
+    return incomingRaw;
+  }
+  const src = incomingRaw as Record<string, unknown>;
+  const votes = getParserVoteSet();
+  const out: Record<string, unknown> = { ...src };
+  const categories = ['sheets', 'form16Anchors', 'jsonCodes', 'pdfSpatial'] as const;
+
+  for (const category of categories) {
+    const bucket = src[category];
+    if (!bucket || typeof bucket !== 'object' || Array.isArray(bucket)) continue;
+    const currentBucket = currentParsers[category] as Record<string, { failures?: number } | undefined>;
+    const filteredBucket: Record<string, unknown> = {};
+    for (const [ruleKey, ruleVal] of Object.entries(bucket as Record<string, unknown>)) {
+      const ruleObj =
+        ruleVal && typeof ruleVal === 'object' && !Array.isArray(ruleVal)
+          ? (ruleVal as Record<string, unknown>)
+          : null;
+      const existing = currentBucket[ruleKey];
+      const isFailureReport =
+        ruleObj !== null &&
+        existing !== undefined &&
+        (Number(ruleObj.failures) || 0) > (Number(existing.failures) || 0);
+      const voteHash = hashVoteKey(`${clientSalt}::${category}::${ruleKey}`);
+      if (!isFailureReport && votes.has(voteHash)) {
+        continue;
+      }
+      if (!isFailureReport) {
+        recordVoteHash(votes, voteHash);
+      }
+      filteredBucket[ruleKey] = ruleVal;
+    }
+    out[category] = filteredBucket;
+  }
+  return out;
+}
+
+const TMP_SCHEMA_PATH = path.join(os.tmpdir(), 'taxcalc-global-schema-v5.json');
+const TMP_PARSERS_PATH = path.join(os.tmpdir(), 'taxcalc-global-parsers-v1.json');
+
+function readTmpJson(filePath: string): unknown | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function writeTmpJson(filePath: string, data: unknown): void {
+  try {
+    fs.writeFileSync(filePath, JSON.stringify(data), 'utf8');
+  } catch {
+    // Ignore read-only filesystem or quota errors in ephemeral runtimes
+  }
+}
+
 function getMemoryStore(): LearnedSchemaStoreV5 {
   if (!g.__TAXCALC_MEM_SCHEMA__) {
-    g.__TAXCALC_MEM_SCHEMA__ = createEmptyLearnedSchemaStore();
+    const hydrated = readTmpJson(TMP_SCHEMA_PATH);
+    g.__TAXCALC_MEM_SCHEMA__ = hydrated
+      ? sanitizeLearnedSchemaStore(hydrated)
+      : createEmptyLearnedSchemaStore();
   }
   return g.__TAXCALC_MEM_SCHEMA__;
 }
 
 function setMemoryStore(store: LearnedSchemaStoreV5): void {
-  g.__TAXCALC_MEM_SCHEMA__ = sanitizeLearnedSchemaStore(store);
+  const clean = sanitizeLearnedSchemaStore(store);
+  g.__TAXCALC_MEM_SCHEMA__ = clean;
+  writeTmpJson(TMP_SCHEMA_PATH, clean);
 }
 
 function getMemoryParsers(): LearnedParserStoreV1 {
   if (!g.__TAXCALC_MEM_PARSERS__) {
-    g.__TAXCALC_MEM_PARSERS__ = createEmptyLearnedParserStore();
+    const hydrated = readTmpJson(TMP_PARSERS_PATH);
+    g.__TAXCALC_MEM_PARSERS__ = hydrated
+      ? sanitizeLearnedParserStore(hydrated)
+      : createEmptyLearnedParserStore();
   }
   return g.__TAXCALC_MEM_PARSERS__;
 }
 
 function setMemoryParsers(store: LearnedParserStoreV1): void {
-  g.__TAXCALC_MEM_PARSERS__ = sanitizeLearnedParserStore(store);
+  const clean = sanitizeLearnedParserStore(store);
+  g.__TAXCALC_MEM_PARSERS__ = clean;
+  writeTmpJson(TMP_PARSERS_PATH, clean);
 }
 
 function readRuntimeEnv(parts: string[]): string {
@@ -276,6 +381,10 @@ export default async function handler(
     sendJson(res, 200, {
       ok: true,
       storageMode,
+      storageWarning:
+        storageMode === 'memory-fallback'
+          ? 'KV/Upstash Redis env vars not configured; using ephemeral /tmp + memory fallback.'
+          : undefined,
       counts: getLearnedSchemaCounts(store),
       store,
       parserCount: getLearnedParserCount(parsers),
@@ -314,7 +423,11 @@ export default async function handler(
     }
 
     if (hasParserPayload) {
-      const incomingParsers = bodyObj.parserDelta ?? bodyObj.parsers;
+      const rawSalt = typeof bodyObj.clientSalt === 'string' ? bodyObj.clientSalt.trim() : '';
+      const rawIncomingParsers = bodyObj.parserDelta ?? bodyObj.parsers;
+      const incomingParsers = rawSalt
+        ? filterDuplicateParserVotes(currentParsers, rawIncomingParsers, rawSalt)
+        : rawIncomingParsers;
       const mergedParsers = mergeLearnedParserStores(currentParsers, incomingParsers, {
         mode: 'server',
         minRemoteHits: 1,
@@ -329,6 +442,10 @@ export default async function handler(
     sendJson(res, 200, {
       ok: true,
       storageMode,
+      storageWarning:
+        storageMode === 'memory-fallback'
+          ? 'KV/Upstash Redis env vars not configured; using ephemeral /tmp + memory fallback.'
+          : undefined,
       counts: getLearnedSchemaCounts(currentStore),
       store: currentStore,
       parserCount: getLearnedParserCount(currentParsers),

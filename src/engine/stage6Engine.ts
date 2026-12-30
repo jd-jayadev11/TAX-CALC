@@ -286,68 +286,86 @@ export function computeEffectiveRateCurve(
   state: TaxInputState,
   comparison: TaxComparisonResult,
 ): EffectiveRateCurveResult {
-  const sampleIncomes = [
-    0, 400_000, 800_000, 1_000_000, 1_200_000, 1_275_000, 1_500_000, 2_000_000, 2_400_000,
-    3_000_000, 3_600_000, 4_200_000, 5_000_000, 5_200_000, 6_000_000, 7_500_000, 10_000_000,
-  ];
+  const incomeSet = new Set<number>([
+    1_275_000,
+    1_300_000,
+    1_350_000,
+    5_000_000,
+    5_050_000,
+    5_200_000,
+    10_000_000,
+  ]);
+  for (let inc = 0; inc <= 10_000_000; inc += 200_000) {
+    incomeSet.add(inc);
+  }
+  const sampleIncomes = Array.from(incomeSet).sort((a, b) => a - b);
+
+  // Deep-clone once into a reusable template with non-salary heads zeroed out
+  const baseTemplate = structuredClone(state);
+  const baseEmployerNps = baseTemplate.employers.reduce((s, e) => s + e.employerNps, 0);
+  const baseProfTax =
+    state.employers.length > 0 ? Math.min(2500, state.employers[0].professionalTax) : 0;
+
+  baseTemplate.properties = [];
+  baseTemplate.business = {
+    grossReceipts44ADA: 0,
+    profitPercent44ADA: 50,
+    digitalReceipts44AD: 0,
+    cashReceipts44AD: 0,
+    fnoNetPnl: 0,
+    fnoExpenses: 0,
+    fnoAbsoluteTurnover: 0,
+    intradayNetPnl: 0,
+    regularBooksNetProfit: 0,
+  };
+  baseTemplate.capitalGains = {
+    ...baseTemplate.capitalGains,
+    stcg111A: 0,
+    ltcg112A: 0,
+    realEstate: {
+      saleConsideration: 0,
+      purchaseCost: 0,
+      acquiredBeforeJuly23_2024: false,
+      indexedCost: 0,
+    },
+    otherLtcg112: 0,
+    debtAndOtherStcg: 0,
+    cryptoSaleValue: 0,
+    cryptoAcquisitionCost: 0,
+    stcl: 0,
+    ltcl: 0,
+  };
+  baseTemplate.otherSources = {
+    savingsInterest: 0,
+    fdRdBondInterest: 0,
+    dividends: 0,
+    familyPension: 0,
+    taxableGifts: 0,
+    lotteryAndGaming: 0,
+  };
 
   // Keep user's current deduction choices intact (80C, 80D, NPS, HRA, etc.) while scaling primary salary
   const points: RateCurvePoint[] = sampleIncomes.map((inc) => {
-    const cloned = structuredClone(state);
-    cloned.employers = [
-      {
-        id: 'curve-emp',
-        label: 'Simulated',
-        basicDa: Math.round(inc * 0.5),
-        hraReceived: Math.round(inc * 0.2),
-        ltaReceived: 0,
-        ltaExempt: 0,
-        specialAllowances: Math.round(inc * 0.3),
-        perquisites: 0,
-        profitsInLieu: 0,
-        employerNps: cloned.employers.reduce((s, e) => s + e.employerNps, 0),
-        professionalTax: state.employers.length > 0 ? Math.min(2500, state.employers[0].professionalTax) : 0,
-      },
-    ];
-    cloned.properties = [];
-    cloned.business = {
-      grossReceipts44ADA: 0,
-      profitPercent44ADA: 50,
-      digitalReceipts44AD: 0,
-      cashReceipts44AD: 0,
-      fnoNetPnl: 0,
-      fnoExpenses: 0,
-      fnoAbsoluteTurnover: 0,
-      intradayNetPnl: 0,
-      regularBooksNetProfit: 0,
-    };
-    cloned.capitalGains = {
-      ...cloned.capitalGains,
-      stcg111A: 0,
-      ltcg112A: 0,
-      realEstate: {
-        saleConsideration: 0,
-        purchaseCost: 0,
-        acquiredBeforeJuly23_2024: false,
-        indexedCost: 0,
-      },
-      otherLtcg112: 0,
-      debtAndOtherStcg: 0,
-      cryptoSaleValue: 0,
-      cryptoAcquisitionCost: 0,
-      stcl: 0,
-      ltcl: 0,
-    };
-    cloned.otherSources = {
-      savingsInterest: 0,
-      fdRdBondInterest: 0,
-      dividends: 0,
-      familyPension: 0,
-      taxableGifts: 0,
-      lotteryAndGaming: 0,
+    const simState: TaxInputState = {
+      ...baseTemplate,
+      employers: [
+        {
+          id: 'curve-emp',
+          label: 'Simulated',
+          basicDa: Math.round(inc * 0.5),
+          hraReceived: Math.round(inc * 0.2),
+          ltaReceived: 0,
+          ltaExempt: 0,
+          specialAllowances: Math.round(inc * 0.3),
+          perquisites: 0,
+          profitsInLieu: 0,
+          employerNps: baseEmployerNps,
+          professionalTax: baseProfTax,
+        },
+      ],
     };
 
-    const res = calculateTaxes(cloned);
+    const res = calculateTaxes(simState, { skipBreakeven: true });
     const label =
       inc === 0
         ? '₹0'

@@ -57,6 +57,9 @@ export interface LearnedPdfSpatialRule {
   page: number;
   rowBucket: number;
   colBucket: number;
+  anchorText?: string;
+  dRow?: number;
+  dCol?: number;
   hits: number;
   failures?: number;
   updatedAt: string;
@@ -381,7 +384,7 @@ function sanitizePdfSpatialRule(raw: unknown): LearnedPdfSpatialRule | null {
 
   const updatedAt = sanitizeIsoTimestamp(obj.updatedAt);
   const key = `${layoutSignature}::${targetField}`;
-  return {
+  const rule: LearnedPdfSpatialRule = {
     key,
     layoutSignature,
     targetField,
@@ -393,6 +396,25 @@ function sanitizePdfSpatialRule(raw: unknown): LearnedPdfSpatialRule | null {
     updatedAt,
     lastSuccessAt: sanitizeIsoTimestamp(obj.lastSuccessAt, updatedAt),
   };
+
+  const anchorText = sanitizeStructuralToken(obj.anchorText, 32);
+  const dRow = Number(obj.dRow);
+  const dCol = Number(obj.dCol);
+  if (
+    anchorText &&
+    Number.isInteger(dRow) &&
+    dRow >= -39 &&
+    dRow <= 39 &&
+    Number.isInteger(dCol) &&
+    dCol >= -23 &&
+    dCol <= 23
+  ) {
+    rule.anchorText = anchorText;
+    rule.dRow = dRow;
+    rule.dCol = dCol;
+  }
+
+  return rule;
 }
 
 /**
@@ -863,7 +885,14 @@ export function recordLearnedJsonCode(
 export function recordLearnedPdfSpatialRule(
   layoutSignature: string,
   targetField: string,
-  cell: { page: number; rowBucket: number; colBucket: number },
+  cell: {
+    page: number;
+    rowBucket: number;
+    colBucket: number;
+    anchorText?: string;
+    dRow?: number;
+    dCol?: number;
+  },
 ): LearnedParserStoreV1 {
   const now = new Date().toISOString();
   const candidate = sanitizePdfSpatialRule({
@@ -873,6 +902,9 @@ export function recordLearnedPdfSpatialRule(
     page: cell.page,
     rowBucket: cell.rowBucket,
     colBucket: cell.colBucket,
+    anchorText: cell.anchorText,
+    dRow: cell.dRow,
+    dCol: cell.dCol,
     hits: 1,
     failures: 0,
     updatedAt: now,
@@ -966,6 +998,51 @@ export function recordParserRuleOutcome(
   return nextStore;
 }
 
+const CLIENT_SALT_STORAGE_KEY = 'taxcalc_client_salt_v1';
+
+/**
+ * Generates or retrieves a random non-PII 16-char hex salt for quorum vote deduplication.
+ */
+export function getOrCreateClientSalt(): string {
+  if (hasLocalStorage()) {
+    try {
+      const existing = window.localStorage.getItem(CLIENT_SALT_STORAGE_KEY);
+      if (existing && /^[0-9a-f]{16}$/i.test(existing)) return existing.toLowerCase();
+    } catch {
+      // ignore storage read errors
+    }
+  }
+
+  let salt = '';
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(8);
+      crypto.getRandomValues(bytes);
+      salt = Array.from(bytes)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // fallback below
+  }
+  if (salt.length !== 16) {
+    salt = `${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`
+      .replace(/[^0-9a-f]/gi, '')
+      .padEnd(16, '0')
+      .slice(0, 16)
+      .toLowerCase();
+  }
+
+  if (hasLocalStorage()) {
+    try {
+      window.localStorage.setItem(CLIENT_SALT_STORAGE_KEY, salt);
+    } catch {
+      // ignore storage write errors
+    }
+  }
+  return salt;
+}
+
 /**
  * Syncs newly learned structural rules with `/api/schema-sync` and merges back
  * only remote consensus rules with effective time-decayed confidence >= 1.5.
@@ -982,7 +1059,7 @@ export async function syncLearnedParsersWithCloud(): Promise<LearnedParserStoreV
       ? await fetch('/api/schema-sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ parserDelta: pending }),
+          body: JSON.stringify({ parserDelta: pending, clientSalt: getOrCreateClientSalt() }),
         })
       : await fetch('/api/schema-sync', {
           method: 'GET',

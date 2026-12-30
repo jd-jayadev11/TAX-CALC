@@ -328,6 +328,42 @@ export function computeCliffAndCounterfactualMoves(
   const newRegime = baseResult.newRegime;
   const oldRegime = baseResult.oldRegime;
 
+  const shiftSalaryToEmployerNps = (
+    base: TaxInputState,
+    amount: number,
+  ): { simState: TaxInputState; shifted: number } => {
+    const simState = structuredClone(base);
+    let remToShift = Math.max(0, Math.round(amount));
+    const shiftFrom = (
+      field:
+        | 'specialAllowances'
+        | 'perquisites'
+        | 'hraReceived'
+        | 'profitsInLieu'
+        | 'basicDa',
+    ) => {
+      for (const emp of simState.employers) {
+        if (remToShift <= 0) break;
+        const avail = Math.max(0, emp[field] || 0);
+        const cut = Math.min(avail, remToShift);
+        if (cut > 0) {
+          emp[field] = avail - cut;
+          remToShift -= cut;
+        }
+      }
+    };
+    shiftFrom('specialAllowances');
+    shiftFrom('perquisites');
+    shiftFrom('hraReceived');
+    shiftFrom('profitsInLieu');
+    shiftFrom('basicDa');
+    const shifted = Math.max(0, Math.round(amount) - remToShift);
+    if (shifted > 0 && simState.employers[0]) {
+      simState.employers[0].employerNps = (simState.employers[0].employerNps || 0) + shifted;
+    }
+    return { simState, shifted };
+  };
+
   // 1. New Regime ₹12,00,000 Sec 87A Cliff Solver (12L < taxableIncome <= 13.5L)
   if (
     !isHuf &&
@@ -347,34 +383,8 @@ export function computeCliffAndCounterfactualMoves(
     const remainingNpsHeadroom = Math.max(0, maxNps80CCD2 - employerNps80CCD2);
 
     if (remainingNpsHeadroom >= gapToCliff && gapToCliff > 0 && state.employers[0]) {
-      const simState = structuredClone(state);
-      let remToShift = gapToCliff;
-      const shiftFrom = (
-        field:
-          | 'specialAllowances'
-          | 'perquisites'
-          | 'hraReceived'
-          | 'profitsInLieu'
-          | 'basicDa',
-      ) => {
-        for (const emp of simState.employers) {
-          if (remToShift <= 0) break;
-          const avail = Math.max(0, emp[field] || 0);
-          const cut = Math.min(avail, remToShift);
-          if (cut > 0) {
-            emp[field] = avail - cut;
-            remToShift -= cut;
-          }
-        }
-      };
-      shiftFrom('specialAllowances');
-      shiftFrom('perquisites');
-      shiftFrom('hraReceived');
-      shiftFrom('profitsInLieu');
-      shiftFrom('basicDa');
-      if (remToShift === 0) {
-        simState.employers[0].employerNps =
-          (simState.employers[0].employerNps || 0) + gapToCliff;
+      const { simState, shifted } = shiftSalaryToEmployerNps(state, gapToCliff);
+      if (shifted === gapToCliff) {
         const simRes = calculateTaxes(simState);
         const potentialSaving = Math.max(
           0,
@@ -402,7 +412,70 @@ export function computeCliffAndCounterfactualMoves(
     }
   }
 
-  // 2. Old Regime Break-Even Deduction Solver (binary search 0..5,00,000)
+  // 1b. Surcharge Marginal-Relief Cliff Solver (₹50L / ₹1Cr / ₹2Cr)
+  if (!isHuf && state.employers.length > 0) {
+    const activeRegimeKey = baseResult.recommendedRegime === 'old' ? 'old' : 'new';
+    const activeSummary = activeRegimeKey === 'old' ? oldRegime : newRegime;
+    const ti = activeSummary.totalTaxableIncome;
+    const surchargeZones: Array<{ min: number; max: number; rateLabel: string }> = [
+      { min: 50_00_000, max: 52_50_000, rateLabel: '10%' },
+      { min: 1_00_00_000, max: 1_04_00_000, rateLabel: '15%' },
+      { min: 2_00_00_000, max: 2_08_00_000, rateLabel: '25%' },
+    ];
+    const matchedZone = surchargeZones.find((z) => ti > z.min && ti <= z.max);
+    if (matchedZone) {
+      const gapToCliff = Math.round(ti - matchedZone.min);
+      const basicAndDa = state.employers.reduce((sum, e) => sum + Math.max(0, e.basicDa), 0);
+      const currentEmpNps = state.employers.reduce((sum, e) => sum + Math.max(0, e.employerNps), 0);
+      const npsPct =
+        activeRegimeKey === 'new'
+          ? 0.14
+          : state.deductions.isGovtEmployeeForNps
+            ? 0.14
+            : 0.10;
+      const maxNps = Math.round(basicAndDa * npsPct);
+      const remainingNpsHeadroom = Math.max(0, maxNps - currentEmpNps);
+      const shiftTarget = Math.min(gapToCliff, remainingNpsHeadroom);
+
+      if (shiftTarget > 0) {
+        const { simState, shifted } = shiftSalaryToEmployerNps(state, shiftTarget);
+        if (shifted > 0) {
+          const simRes = calculateTaxes(simState);
+          const afterSummary =
+            activeRegimeKey === 'old' ? simRes.oldRegime : simRes.newRegime;
+          const potentialSaving = Math.max(
+            0,
+            activeSummary.totalTaxLiability - afterSummary.totalTaxLiability,
+          );
+          if (potentialSaving > 0) {
+            const fullDrop = shifted >= gapToCliff;
+            discoveries.push({
+              id: 'adv-surcharge-cliff-solver',
+              priority: 'high',
+              category: 'Marginal Relief Cliff',
+              sectionTag: `SURCHARGE ${matchedZone.rateLabel} CLIFF · SEC 124 (80CCD(2))`,
+              title: fullDrop
+                ? `Shift +${formatINR(shifted)} to Employer NPS to Clear ${formatINR(matchedZone.min)} Surcharge Cliff`
+                : `Shift +${formatINR(shifted)} to Employer NPS to Cushion ${matchedZone.rateLabel} Surcharge Jump`,
+              potentialSaving,
+              savingLabel: `EXACT MOVE: +${formatINR(shifted)} → SAVE ${formatINR(potentialSaving)}`,
+              summary: `Your ${activeRegimeKey === 'old' ? 'Old' : 'New'} Regime taxable income (${formatINR(ti)}) sits ${formatINR(gapToCliff)} inside the ${matchedZone.rateLabel} surcharge marginal-relief zone above ${formatINR(matchedZone.min)}.`,
+              actionSteps: [
+                fullDrop
+                  ? `Restructure ${formatINR(shifted)} from taxable salary into Employer NPS (80CCD(2)) to drop cleanly to ${formatINR(matchedZone.min)} and eliminate the ${matchedZone.rateLabel} surcharge jump.`
+                  : `Use your full remaining ${formatINR(shifted)} Employer NPS headroom to trim the marginal-relief surcharge band and save ${formatINR(potentialSaving)}.`,
+                `Projected tax savings: ${formatINR(potentialSaving)} (${activeRegimeKey === 'old' ? 'Old' : 'New'} Regime).`,
+              ],
+              ctaLabel: 'Open Salary & NPS',
+              jumpTab: 'salary',
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Old Regime Break-Even Deduction Solver (binary search 0..5,00,000) + greedy allocation recipe
   if (
     baseResult.recommendedRegime === 'new' &&
     oldRegime.totalTaxLiability > newRegime.totalTaxLiability
@@ -429,19 +502,65 @@ export function computeCliffAndCounterfactualMoves(
       const breakevenExtra = Math.max(0, hi);
       if (breakevenExtra > 0 && breakevenExtra <= maxSearch) {
         const gapTax = Math.max(0, oldRegime.totalTaxLiability - newRegime.totalTaxLiability);
+
+        const isSelfSenior =
+          state.profile.ageBracket === '60to79' || state.profile.ageBracket === '80plus';
+        const cap80C = 1_50_000;
+        const cap80CCD1B = 50_000;
+        const cap80DSelf = isSelfSenior ? 50_000 : 25_000;
+        const cap80DParents = state.deductions.healthParentsAreSenior ? 50_000 : 25_000;
+
+        const used80C = Math.min(cap80C, Math.max(0, state.deductions.sec123_80C || 0));
+        const used80CCD1B = Math.min(
+          cap80CCD1B,
+          Math.max(0, state.deductions.selfNps80CCD1B || 0),
+        );
+        const used80DSelf = Math.min(
+          cap80DSelf,
+          Math.max(0, state.deductions.healthSelfFamily || 0) +
+            Math.min(5_000, Math.max(0, state.deductions.healthSelfPreventive || 0)),
+        );
+        const used80DParents = Math.min(
+          cap80DParents,
+          Math.max(0, state.deductions.healthParents || 0),
+        );
+
+        const buckets: Array<{ label: string; remaining: number }> = [
+          { label: '80C', remaining: Math.max(0, cap80C - used80C) },
+          { label: '80CCD(1B)', remaining: Math.max(0, cap80CCD1B - used80CCD1B) },
+          { label: '80D Self', remaining: Math.max(0, cap80DSelf - used80DSelf) },
+          { label: '80D Parents', remaining: Math.max(0, cap80DParents - used80DParents) },
+        ];
+        const totalRemainingCap = buckets.reduce((sum, b) => sum + b.remaining, 0);
+
+        let remTarget = breakevenExtra;
+        const allocationParts: string[] = [];
+        for (const b of buckets) {
+          if (remTarget <= 0 || b.remaining <= 0) continue;
+          const alloc = Math.min(b.remaining, remTarget);
+          allocationParts.push(`${formatINR(alloc)} in ${b.label}`);
+          remTarget -= alloc;
+        }
+        const canCover = remTarget === 0;
+
         discoveries.push({
           id: 'adv-old-breakeven-solver',
-          priority: breakevenExtra <= 1_00_000 ? 'medium' : 'info',
+          priority: canCover && breakevenExtra <= 1_00_000 ? 'medium' : 'info',
           category: 'Regime Optimization',
           sectionTag: 'COUNTERFACTUAL BREAK-EVEN SOLVER',
           title: `Need +${formatINR(breakevenExtra)} Old-Regime Deductions to Beat New`,
           potentialSaving: gapTax,
           savingLabel: `BREAK-EVEN TARGET: +${formatINR(breakevenExtra)}`,
-          summary: `New Regime currently saves ${formatINR(gapTax)}. Adding at least ${formatINR(breakevenExtra)} in extra Old-Regime deductions (80C, 80D, 80CCD(1B), 80E, or 80G) makes Old Regime cheaper.`,
-          actionSteps: [
-            `Compare your remaining unused deduction limits against the ${formatINR(breakevenExtra)} break-even target.`,
-            'If you cannot reach this target, stay on the default New Regime.',
-          ],
+          summary: `New Regime currently saves ${formatINR(gapTax)}. Adding at least ${formatINR(breakevenExtra)} in extra Old-Regime deductions makes Old Regime cheaper.`,
+          actionSteps: canCover
+            ? [
+                `Deploy ${allocationParts.join(' + ')} to reach the ${formatINR(breakevenExtra)} break-even target within your remaining statutory limits.`,
+                `Total unused standard headroom across 80C / 80CCD(1B) / 80D: ${formatINR(totalRemainingCap)}.`,
+              ]
+            : [
+                `Remaining headroom across 80C, 80CCD(1B), and 80D is ${formatINR(totalRemainingCap)}, which falls short of the ${formatINR(breakevenExtra)} break-even target.`,
+                'Unless you have uncapped deductions (like 80E education loan interest or 80G donations), staying on the New Regime is optimal.',
+              ],
           ctaLabel: 'Compare Deductions',
           jumpTab: 'deductions',
         });

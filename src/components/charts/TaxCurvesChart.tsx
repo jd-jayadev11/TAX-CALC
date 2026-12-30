@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { EffectiveRateCurveResult } from '../../engine/stage6Engine';
 import { formatINR, formatINRCompact } from '../../utils/formatters';
 
@@ -17,6 +17,7 @@ const PAD_B = 34;
 export function TaxCurvesChart({ curve, recommendedRegime }: TaxCurvesChartProps) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [mode, setMode] = useState<'rate' | 'tax'>('rate');
+  const svgRef = useRef<SVGSVGElement | null>(null);
 
   const plotW = CHART_W - PAD_L - PAD_R;
   const plotH = CHART_H - PAD_T - PAD_B;
@@ -28,10 +29,10 @@ export function TaxCurvesChart({ curve, recommendedRegime }: TaxCurvesChartProps
         (m, p) => Math.max(m, p.newEffectiveRate, p.oldEffectiveRate),
         28,
       );
-      return Math.ceil(peak / 5) * 5;
+      return Math.ceil(peak / 4) * 4;
     }
     const peakTax = curve.points.reduce((m, p) => Math.max(m, p.newTax, p.oldTax), 1_000_000);
-    return Math.ceil(peakTax / 500_000) * 500_000;
+    return Math.ceil(peakTax / 400_000) * 400_000;
   }, [curve.points, mode]);
 
   const toX = (inc: number) => PAD_L + (Math.min(maxIncome, Math.max(0, inc)) / maxIncome) * plotW;
@@ -48,6 +49,14 @@ export function TaxCurvesChart({ curve, recommendedRegime }: TaxCurvesChartProps
     [curve.points, mode, maxY],
   );
 
+  const newAreaPath = useMemo(() => {
+    if (!curve.points.length || !newPath) return '';
+    const firstX = toX(curve.points[0].income).toFixed(1);
+    const lastX = toX(curve.points[curve.points.length - 1].income).toFixed(1);
+    const baseY = (PAD_T + plotH).toFixed(1);
+    return `${newPath} L ${lastX} ${baseY} L ${firstX} ${baseY} Z`;
+  }, [curve.points, newPath, plotH]);
+
   const oldPath = useMemo(
     () =>
       curve.points
@@ -58,6 +67,26 @@ export function TaxCurvesChart({ curve, recommendedRegime }: TaxCurvesChartProps
         .join(' '),
     [curve.points, mode, maxY],
   );
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const svg = svgRef.current;
+    if (!svg || curve.points.length === 0) return;
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const svgX = ((e.clientX - rect.left) / rect.width) * CHART_W;
+    const ratio = Math.min(1, Math.max(0, (svgX - PAD_L) / plotW));
+    const targetIncome = ratio * maxIncome;
+    let bestIdx = 0;
+    let bestDist = Math.abs(curve.points[0].income - targetIncome);
+    for (let i = 1; i < curve.points.length; i++) {
+      const dist = Math.abs(curve.points[i].income - targetIncome);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+    setHoverIdx((prev) => (prev === bestIdx ? prev : bestIdx));
+  };
 
   const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => maxY * t);
   const xTicks = [0, 1_275_000, 2_500_000, 5_000_000, 7_500_000, 10_000_000];
@@ -128,12 +157,20 @@ export function TaxCurvesChart({ curve, recommendedRegime }: TaxCurvesChartProps
       {/* Responsive SVG Plot */}
       <div className="relative mt-3 w-full overflow-x-auto no-scrollbar">
         <svg
+          ref={svgRef}
           viewBox={`0 0 ${CHART_W} ${CHART_H}`}
-          className="h-auto w-full min-w-[440px] select-none"
+          className="h-auto w-full min-w-[440px] select-none touch-none cursor-crosshair"
           role="img"
           aria-label="New versus Old Tax Regime curve across income levels"
-          onMouseLeave={() => setHoverIdx(null)}
+          onPointerMove={handlePointerMove}
+          onPointerLeave={() => setHoverIdx(null)}
         >
+          <defs>
+            <linearGradient id="newRegimeAreaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.18} />
+              <stop offset="100%" stopColor="var(--accent)" stopOpacity={0} />
+            </linearGradient>
+          </defs>
           {/* Grid lines */}
           {yTicks.map((tick, idx) => {
             const y = toY(tick);
@@ -216,6 +253,11 @@ export function TaxCurvesChart({ curve, recommendedRegime }: TaxCurvesChartProps
               </text>
             );
           })}
+
+          {/* New Regime vertical gradient area fill */}
+          {newAreaPath && (
+            <path d={newAreaPath} fill="url(#newRegimeAreaGrad)" stroke="none" pointerEvents="none" />
+          )}
 
           {/* Old Regime dashed line */}
           <path
@@ -310,39 +352,40 @@ export function TaxCurvesChart({ curve, recommendedRegime }: TaxCurvesChartProps
             );
           })()}
 
-          {/* Hover targets */}
-          {curve.points.map((p, idx) => {
-            const x = toX(p.income);
-            const yNew = toY(mode === 'rate' ? p.newEffectiveRate : p.newTax);
-            const yOld = toY(mode === 'rate' ? p.oldEffectiveRate : p.oldTax);
-            const active = hoverIdx === idx;
+          {/* Continuous crosshair & active hover markers */}
+          {hovered && (() => {
+            const x = toX(hovered.income);
+            const yNew = toY(mode === 'rate' ? hovered.newEffectiveRate : hovered.newTax);
+            const yOld = toY(mode === 'rate' ? hovered.oldEffectiveRate : hovered.oldTax);
             return (
-              <g key={p.income} onMouseEnter={() => setHoverIdx(idx)}>
-                <rect
-                  x={x - plotW / (curve.points.length * 2)}
-                  y={PAD_T}
-                  width={plotW / curve.points.length}
-                  height={plotH}
-                  fill="transparent"
-                  className="cursor-crosshair"
+              <g pointerEvents="none">
+                <line
+                  x1={x}
+                  x2={x}
+                  y1={PAD_T}
+                  y2={CHART_H - PAD_B}
+                  stroke="var(--border)"
+                  strokeWidth={1.5}
                 />
-                {active && (
-                  <>
-                    <line
-                      x1={x}
-                      x2={x}
-                      y1={PAD_T}
-                      y2={CHART_H - PAD_B}
-                      stroke="var(--border)"
-                      strokeWidth={1.5}
-                    />
-                    <circle cx={x} cy={yNew} r={4.5} fill="var(--accent)" stroke="var(--bg-surface)" strokeWidth={1.5} />
-                    <circle cx={x} cy={yOld} r={4.5} fill="var(--success)" stroke="var(--bg-surface)" strokeWidth={1.5} />
-                  </>
-                )}
+                <circle
+                  cx={x}
+                  cy={yNew}
+                  r={4.5}
+                  fill="var(--accent)"
+                  stroke="var(--bg-surface)"
+                  strokeWidth={1.5}
+                />
+                <circle
+                  cx={x}
+                  cy={yOld}
+                  r={4.5}
+                  fill="var(--success)"
+                  stroke="var(--bg-surface)"
+                  strokeWidth={1.5}
+                />
               </g>
             );
-          })}
+          })()}
         </svg>
       </div>
 
