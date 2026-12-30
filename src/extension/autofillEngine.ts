@@ -467,17 +467,15 @@ function normalizeEmployerCategory(raw?: string): string {
   const candidates = resolvePortalOptionCandidates(raw);
 return candidates[0] || 'Others';
 }
-export function mapAppStateToStructuredItr1(state: Record<string, any>): StructuredItr1Payload {
-if (!state || typeof state !== 'object' || Object.keys(state).length === 0) {
-  return getSampleItr1StructuredPayload();
-}
+export function mapAppStateToStructuredItr1(state?: Record<string, any>): StructuredItr1Payload {
+const safeState = state && typeof state === 'object' ? state : {};
 const base = createEmptyStructuredItr1Payload();
-const sal = state.salary || state.income?.salary || {};
-const hp = state.houseProperty || state.income?.houseProperty || {};
-const os = state.otherSources || state.income?.otherSources || {};
-const ded = state.deductions || {};
-const tax = state.taxesPaid || state.taxPaid || {};
-const profile = state.profile || state.personalInfo || {};
+const sal = safeState.salary || safeState.income?.salary || {};
+const hp = safeState.houseProperty || safeState.income?.houseProperty || {};
+const os = safeState.otherSources || safeState.income?.otherSources || {};
+const ded = safeState.deductions || {};
+const tax = safeState.taxesPaid || safeState.taxPaid || {};
+const profile = safeState.profile || safeState.personalInfo || {};
 // Personal Info
 if (profile.employerCategory) {
 base.personalInfo.employerCategory = normalizeEmployerCategory(profile.employerCategory);
@@ -491,16 +489,18 @@ base.personalInfo.filingSectionRadioId = '139_5';
 }
 if (profile.receiptNo) base.personalInfo.receiptNo = String(profile.receiptNo);
 if (profile.origRetFiledDate) base.personalInfo.origRetFiledDate = String(profile.origRetFiledDate);
-if (state.regime === 'OLD' || profile.optOutNewTaxRegime === 'Y') {
+if (safeState.regime === 'OLD' || profile.optOutNewTaxRegime === 'Y') {
 base.personalInfo.optOutNewTaxRegime = 'Y';
-} else if (state.regime === 'NEW' || profile.optOutNewTaxRegime === 'N') {
+} else if (safeState.regime === 'NEW' || profile.optOutNewTaxRegime === 'N') {
 base.personalInfo.optOutNewTaxRegime = 'N';
 }
 // Salary (supports both generic state.salary and TaxInputState.employers[])
-const employersArr = Array.isArray(state.employers) ? state.employers : [];
+const employersArr = Array.isArray(safeState.employers) ? safeState.employers : [];
 const emp17_1 = employersArr.reduce((acc: number, e: any) => acc + Number(e?.basicDa || 0) + Number(e?.hraReceived || 0) + Number(e?.ltaReceived || 0) + Number(e?.specialAllowances || 0), 0);
 const emp17_2 = employersArr.reduce((acc: number, e: any) => acc + Number(e?.perquisites || 0), 0);
 const emp17_3 = employersArr.reduce((acc: number, e: any) => acc + Number(e?.profitsInLieu || 0), 0);
+const empLtaExempt = employersArr.reduce((acc: number, e: any) => acc + Number(e?.ltaExempt || 0), 0);
+const empProfTax = employersArr.reduce((acc: number, e: any) => acc + Number(e?.professionalTax || 0), 0);
 const empSec10 = employersArr.flatMap((e: any) =>
   Array.isArray(e?.sec10Allowances)
     ? e.sec10Allowances
@@ -513,7 +513,10 @@ const empNps = employersArr.reduce((acc: number, e: any) => acc + Number(e?.empl
 const s17_1 = cleanAmount(sal.grossSalary ?? sal.basicSalary ?? sal.salary17_1 ?? (emp17_1 > 0 ? emp17_1 : undefined));
 const s17_2 = cleanAmount(sal.perquisites ?? sal.perquisites17_2 ?? (emp17_2 > 0 ? emp17_2 : undefined));
 const s17_3 = cleanAmount(sal.profitsInLieu ?? sal.profits17_3 ?? (emp17_3 > 0 ? emp17_3 : undefined));
-if (s17_1 || s17_2 || s17_3) {
+const sHraExempt = cleanAmount(sal.hraExempt ?? safeState.hraExempt);
+const sLtaExempt = cleanAmount(sal.ltaExempt ?? (empLtaExempt > 0 ? empLtaExempt : undefined));
+const sProfTax = cleanAmount(sal.profTax16iii ?? sal.profTax ?? sal.professionalTax ?? (empProfTax > 0 ? empProfTax : undefined));
+if (s17_1 || s17_2 || s17_3 || sHraExempt || sLtaExempt || sProfTax || empSec10.length > 0) {
 base.grossTotalIncome.salary.enabled = true;
 base.grossTotalIncome.salary.salary17_1 = s17_1 || '0';
 base.grossTotalIncome.salary.perquisites17_2 = s17_2 || '0';
@@ -521,11 +524,20 @@ base.grossTotalIncome.salary.profits17_3 = s17_3 || '0';
 if (empSec10.length > 0) base.grossTotalIncome.salary.exemptAllowances = empSec10;
 }
 // House Property (supports both generic state.houseProperty and TaxInputState.properties[])
-const firstProp = Array.isArray(state.properties) && state.properties.length > 0 ? state.properties[0] : null;
+const firstProp = Array.isArray(safeState.properties) && safeState.properties.length > 0 ? safeState.properties[0] : null;
 const hpSource = Object.keys(hp).length > 0 ? hp : (firstProp || {});
-const hpRent = cleanAmount(hpSource.grossRent ?? hpSource.annualLetableValue ?? hpSource.grossAnnualRent);
-const hpInterest = cleanAmount(hpSource.interest24b ?? hpSource.loanInterest ?? hpSource.interestOnLoan ?? hpSource.loan24b?.interestUs24B ?? hpSource.homeLoanInterest);
-if (hpRent || hpInterest) {
+const hpRent = cleanAmount(hpSource.letOutGrossRent ?? hpSource.grossRent ?? hpSource.annualLetableValue ?? hpSource.grossAnnualRent);
+const hpInterest = cleanAmount(
+  hpSource.selfOccupiedInterest24b ??
+  hpSource.letOutInterest24b ??
+  hpSource.interest24b ??
+  hpSource.loanInterest ??
+  hpSource.interestOnLoan ??
+  hpSource.loan24b?.interestUs24B ??
+  hpSource.homeLoanInterest,
+);
+const hpMunicipalTax = cleanAmount(hpSource.letOutMunicipalTax ?? hpSource.municipalTaxes ?? hpSource.localTaxes);
+if (hpRent || hpInterest || hpMunicipalTax) {
 base.grossTotalIncome.houseProperty.enabled = true;
 if (hpSource.address || hpSource.addrDetail) base.grossTotalIncome.houseProperty.address = String(hpSource.address || hpSource.addrDetail);
 if (hpSource.city) base.grossTotalIncome.houseProperty.city = String(hpSource.city);
@@ -534,11 +546,11 @@ if (hpSource.countryCode) base.grossTotalIncome.houseProperty.countryText = Stri
 if (hpSource.pinCode) base.grossTotalIncome.houseProperty.pinCode = String(hpSource.pinCode);
 if (hpSource.propertyOwner) base.grossTotalIncome.houseProperty.propertyOwnerText = String(hpSource.propertyOwner);
 if (hpSource.coOwned) base.grossTotalIncome.houseProperty.coOwnedText = String(hpSource.coOwned);
-if (hpRent) {
+if (hpRent || hpMunicipalTax) {
 base.grossTotalIncome.houseProperty.typeOfPropertyText = String(hpSource.propertyType || 'Let Out');
-base.grossTotalIncome.houseProperty.grossRent = hpRent;
+base.grossTotalIncome.houseProperty.grossRent = hpRent || '0';
 base.grossTotalIncome.houseProperty.unrealizedRent = cleanAmount(hpSource.rentNotRealized) || '0';
-base.grossTotalIncome.houseProperty.localTaxes = cleanAmount(hpSource.municipalTaxes ?? hpSource.localTaxes) || '0';
+base.grossTotalIncome.houseProperty.localTaxes = hpMunicipalTax || '0';
 base.grossTotalIncome.houseProperty.arrearsRent = cleanAmount(hpSource.arrearsUnrealizedRentRcvd) || '0';
 if (hpSource.tenantName || hpSource.tenant?.name) base.grossTotalIncome.houseProperty.tenantName = String(hpSource.tenantName || hpSource.tenant?.name);
 if (hpSource.tenant?.pan) base.grossTotalIncome.houseProperty.tenantPan = String(hpSource.tenant.pan);
@@ -578,7 +590,7 @@ if (giftsAmt) items.push({ natureText: 'Any Other', amount: giftsAmt });
 base.grossTotalIncome.otherSources = items;
 }
 // Exempt Income & LTCG 112A
-const exRows = Array.isArray(state.business?.exemptIncomeRows) ? state.business.exemptIncomeRows : [];
+const exRows = Array.isArray(safeState.business?.exemptIncomeRows) ? safeState.business.exemptIncomeRows : [];
 if (exRows.length > 0) {
 base.grossTotalIncome.exemptIncome = exRows
   .filter((r: any) => Number(r?.amount) > 0)
@@ -588,7 +600,7 @@ base.grossTotalIncome.exemptIncome = exRows
     amount: cleanAmount(r.amount),
   }));
 } else {
-const exemptAmt = cleanAmount(state.exemptIncome ?? os.exemptIncome);
+const exemptAmt = cleanAmount(safeState.exemptIncome ?? os.exemptIncome);
 if (exemptAmt) {
 base.grossTotalIncome.exemptIncome = [
 {
@@ -599,16 +611,16 @@ amount: exemptAmt,
 ];
 }
 }
-const ltcgSale = cleanAmount(state.capitalGains?.ltcg112aSale ?? state.capitalGains?.ltcg112ATotalSaleConsideration ?? state.ltcg112A?.saleConsideration);
-const ltcgCost = cleanAmount(state.capitalGains?.ltcg112aCost ?? state.capitalGains?.ltcg112ATotalCostOfAcquisition ?? state.ltcg112A?.costOfAcquisition);
-const ltcgGainRaw = Number(state.capitalGains?.ltcg112A ?? 0);
+const ltcgSale = cleanAmount(safeState.capitalGains?.ltcg112aSale ?? safeState.capitalGains?.ltcg112ATotalSaleConsideration ?? safeState.ltcg112A?.saleConsideration);
+const ltcgCost = cleanAmount(safeState.capitalGains?.ltcg112aCost ?? safeState.capitalGains?.ltcg112ATotalCostOfAcquisition ?? safeState.ltcg112A?.costOfAcquisition);
+const ltcgGainRaw = Number(safeState.capitalGains?.ltcg112A ?? 0);
 if (ltcgSale || ltcgCost) {
 base.grossTotalIncome.ltcg112A = {
 enabled: true,
 totSaleConsideration: ltcgSale || '0',
 totCostOfAcquisition: ltcgCost || '0',
 };
-} else if (Number.isFinite(ltcgGainRaw) && ltcgGainRaw > 0 && ltcgGainRaw <= 125000) {
+} else if (Number.isFinite(ltcgGainRaw) && ltcgGainRaw > 0) {
 base.grossTotalIncome.ltcg112A = {
 enabled: true,
 totSaleConsideration: cleanAmount(ltcgGainRaw) || '0',
@@ -620,7 +632,7 @@ const ccd2 = cleanAmount(ded.sec80CCD2 ?? ded.npsEmployer ?? (empNps > 0 ? empNp
 if (ccd2) {
 base.totalDeductions.sec80CCD2 = ccd2;
 }
-// Tax Paid (prefer structured rows when present in TaxInputState)
+// Tax Paid (prefer structured rows when present in TaxInputState; zero fake sample TANs/challans)
 if (Array.isArray(tax.tds1Rows) && tax.tds1Rows.length > 0) {
 base.taxPaid.tds1Salary = tax.tds1Rows.map((r: any) => ({
   tan: String(r.tan || ''),
@@ -633,8 +645,8 @@ const tdsSal = cleanAmount(tax.tdsSalary ?? tax.tds1);
 if (tdsSal) {
 base.taxPaid.tds1Salary = [
 {
-tan: String(tax.tdsDeductorTan || tax.employerTan || 'CHEN12345A'),
-deductorName: String(tax.tdsDeductorName || tax.employerName || 'EMPLOYER DEDUCTOR'),
+tan: String(tax.tdsDeductorTan || tax.employerTan || ''),
+deductorName: String(tax.tdsDeductorName || tax.employerName || ''),
 incomeChargeable: base.grossTotalIncome.salary.salary17_1,
 taxDeducted: tdsSal,
 },
@@ -656,10 +668,10 @@ const tdsOth = cleanAmount(tax.tdsOther ?? tax.tds2);
 if (tdsOth) {
 base.taxPaid.tds2OtherThanSalary = [
 {
-tan: String(tax.bankTan || 'MUMS98765B'),
-deductorName: String(tax.bankName || 'BANK DEDUCTOR'),
+tan: String(tax.bankTan || tax.tdsDeductorTan || ''),
+deductorName: String(tax.bankName || tax.tdsDeductorName || ''),
 sectionText: '194A',
-grossReceipt: fdAmt || String(Number(tdsOth) * 10),
+grossReceipt: fdAmt || '0',
 deductedYearText: '2025-26',
 taxDeducted: tdsOth,
 taxClaimed: tdsOth,
@@ -688,6 +700,20 @@ base.taxPaid.tcs = tax.tcsRows.map((r: any) => ({
   taxCollected: cleanAmount(r.totalTcs) || '0',
   tcsClaimed: cleanAmount(r.tcsClaimed) || '0',
 }));
+} else {
+const tcsAmt = cleanAmount(tax.tcsCollected ?? tax.tcs);
+if (tcsAmt) {
+base.taxPaid.tcs = [
+{
+tan: String(tax.tcsCollectorTan || tax.collectorTan || ''),
+collectorName: String(tax.tcsCollectorName || tax.collectorName || ''),
+grossPayment: '0',
+collectedYearText: '2025-26',
+taxCollected: tcsAmt,
+tcsClaimed: tcsAmt,
+},
+];
+}
 }
 if (Array.isArray(tax.challanRows) && tax.challanRows.length > 0) {
 base.taxPaid.challanPayments = tax.challanRows.map((r: any) => ({
@@ -697,19 +723,25 @@ base.taxPaid.challanPayments = tax.challanRows.map((r: any) => ({
   amount: cleanAmount(r.amount) || '0',
 }));
 } else {
-const advChallan = cleanAmount(tax.advanceTax ?? tax.selfAssessmentTax ?? tax.challanAmount ?? tax.advanceAndSelfAssessmentTax);
+const splitChallanSum =
+  Number(tax.advanceTaxPaid || 0) + Number(tax.selfAssessmentTaxPaid || 0);
+const advChallan = cleanAmount(
+  splitChallanSum > 0
+    ? splitChallanSum
+    : (tax.advanceAndSelfAssessmentTax ?? tax.advanceTax ?? tax.selfAssessmentTax ?? tax.challanAmount),
+);
 if (advChallan) {
 base.taxPaid.challanPayments = [
 {
-bsrCode: String(tax.challanBsrCode || tax.bsrCode || '0510308'),
-dateOfDeposit: String(tax.challanDepositDate || tax.challanDate || '15-Mar-2026'),
-challanSerialNo: String(tax.challanSerialNo || '04512'),
+bsrCode: String(tax.challanBsrCode || tax.bsrCode || ''),
+dateOfDeposit: String(tax.challanDepositDate || tax.challanDate || ''),
+challanSerialNo: String(tax.challanSerialNo || ''),
 amount: advChallan,
 },
 ];
 }
 }
-const sec89 = cleanAmount(tax.reliefUs89 ?? tax.reliefSection89 ?? state.reliefSection89);
+const sec89 = cleanAmount(tax.reliefUs89 ?? tax.reliefSection89 ?? safeState.reliefSection89);
 if (sec89) {
 base.taxLiability.reliefSection89 = sec89;
 }
@@ -728,8 +760,9 @@ extraEntries?: AutofillEntryV5[];
 }): TaxCalcPayloadV5 {
 const itrType: ItrFormType = input.itrType || 'ITR1';
 const assessmentYear = input.assessmentYear || '2026-27';
-const regime = input.regime || (input.appState?.regime === 'OLD' ? 'OLD' : 'NEW');
-const structured = mapAppStateToStructuredItr1(input.appState || {});
+const appState = input.appState && typeof input.appState === 'object' ? input.appState : {};
+const regime = input.regime || (appState.regime === 'OLD' ? 'OLD' : 'NEW');
+const structured = mapAppStateToStructuredItr1(appState);
 const entries: AutofillEntryV5[] = [];
 const seenIds = new Set<string>();
 const pushSafe = (entry: AutofillEntryV5) => {
@@ -789,6 +822,63 @@ kind: 'number',
 value: structured.grossTotalIncome.salary.perquisites17_2,
 labelHints: ['Value of perquisites'],
 });
+if (Number(structured.grossTotalIncome.salary.profits17_3) > 0) {
+pushSafe({
+id: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.ProfitsinSalary',
+scheduleKey: 'grosstotalincome',
+subformGateId: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary_edit',
+subformSaveId: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary_save',
+kind: 'number',
+value: structured.grossTotalIncome.salary.profits17_3,
+labelHints: ['Profits in lieu of salary', '17(3)'],
+});
+}
+}
+const salObj = appState.salary || appState.income?.salary || {};
+const employersArr = Array.isArray(appState.employers) ? appState.employers : [];
+const hraExemptVal = cleanAmount(salObj.hraExempt ?? appState.hraExempt);
+const ltaExemptVal = cleanAmount(
+  salObj.ltaExempt ??
+  employersArr.reduce((acc: number, e: any) => acc + Number(e?.ltaExempt || 0), 0),
+);
+const profTaxVal = cleanAmount(
+  salObj.profTax16iii ??
+  salObj.profTax ??
+  salObj.professionalTax ??
+  employersArr.reduce((acc: number, e: any) => acc + Number(e?.professionalTax || 0), 0),
+);
+if (hraExemptVal) {
+pushSafe({
+id: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.HraExempt',
+scheduleKey: 'grosstotalincome',
+subformGateId: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary_edit',
+subformSaveId: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary_save',
+kind: 'number',
+value: hraExemptVal,
+labelHints: ['House rent allowance', '10(13A)', 'HRA'],
+});
+}
+if (ltaExemptVal) {
+pushSafe({
+id: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.LtaExempt',
+scheduleKey: 'grosstotalincome',
+subformGateId: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary_edit',
+subformSaveId: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary_save',
+kind: 'number',
+value: ltaExemptVal,
+labelHints: ['Leave travel', '10(5)', 'LTA'],
+});
+}
+if (profTaxVal) {
+pushSafe({
+id: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.ProfessionalTaxUs16iii',
+scheduleKey: 'grosstotalincome',
+subformGateId: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary_edit',
+subformSaveId: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary_save',
+kind: 'number',
+value: profTaxVal,
+labelHints: ['Tax on employment', '16(iii)', 'Professional Tax'],
+});
 }
 // LTCG 112A entries
 if (structured.grossTotalIncome.ltcg112A.enabled) {
@@ -807,7 +897,7 @@ value: structured.grossTotalIncome.ltcg112A.totCostOfAcquisition,
 labelHints: ['Total Cost of Acquisition'],
 });
 }
-// Deductions entries
+// Deductions entries (New Regime 80CCD(2) + Old Regime Chapter VI-A for self-learning discovery)
 if (Number(structured.totalDeductions.sec80CCD2) > 0) {
 pushSafe({
 id: 'Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer',
@@ -818,6 +908,40 @@ kind: 'number',
 value: structured.totalDeductions.sec80CCD2,
 labelHints: ['80CCD(2)', 'Employer'],
 });
+}
+const dedObj = appState.deductions || {};
+const oldRegimeDeductions: Array<{ id: string; raw: unknown; labelHints: string[] }> = [
+  { id: 'Total_Deductions.ScheduleVIA.Sec80C', raw: dedObj.sec80C ?? dedObj.sec123_80C, labelHints: ['80C', 'Section 80C', 'LIC', 'PPF'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80CCC', raw: dedObj.sec80CCC, labelHints: ['80CCC', 'Section 80CCC', 'Pension Fund'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80CCD1', raw: dedObj.sec80CCD1, labelHints: ['80CCD(1)', 'Employee NPS', '80CCD1'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80CCD1B', raw: dedObj.sec80CCD1B ?? dedObj.selfNps80CCD1B, labelHints: ['80CCD(1B)', 'Additional NPS', '80CCD1B'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80D.SelfAndFamily', raw: dedObj.sec80D_self ?? dedObj.healthSelfFamily, labelHints: ['80D', 'Self and Family', 'Health Insurance'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80D.Parents', raw: dedObj.sec80D_parents ?? dedObj.healthParents, labelHints: ['80D', 'Parents', 'Health Insurance Parents'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80DD', raw: dedObj.sec80DD, labelHints: ['80DD', 'Maintenance of Dependent'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80DDB', raw: dedObj.sec80DDB, labelHints: ['80DDB', 'Medical Treatment'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80E', raw: dedObj.sec80E ?? dedObj.educationLoan80E, labelHints: ['80E', 'Education Loan'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80EE', raw: dedObj.sec80EE, labelHints: ['80EE', 'Home Loan Interest 80EE'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80EEA', raw: dedObj.sec80EEA ?? dedObj.homeLoanExtra80EEA_EEB, labelHints: ['80EEA', 'Affordable Housing Loan'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80EEB', raw: dedObj.sec80EEB, labelHints: ['80EEB', 'Electric Vehicle Loan'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80G_100', raw: dedObj.sec80G_100 ?? dedObj.donations80G_100, labelHints: ['80G', '100%', 'Donations'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80G_50', raw: dedObj.sec80G_50 ?? dedObj.donations80G_50, labelHints: ['80G', '50%', 'Donations'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80GG', raw: dedObj.sec80GG ?? dedObj.rentWithoutHra80GG, labelHints: ['80GG', 'Rent Paid'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80GGC', raw: dedObj.sec80GGC, labelHints: ['80GGC', 'Political Party'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80TTA', raw: dedObj.sec80TTA, labelHints: ['80TTA', 'Saving Account Interest'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80TTB', raw: dedObj.sec80TTB, labelHints: ['80TTB', 'Senior Citizen Interest'] },
+  { id: 'Total_Deductions.ScheduleVIA.Sec80U', raw: dedObj.sec80U ?? dedObj.disability80U_80DD, labelHints: ['80U', 'Person with Disability'] },
+];
+for (const d of oldRegimeDeductions) {
+  const amt = cleanAmount(d.raw);
+  if (amt) {
+    pushSafe({
+      id: d.id,
+      scheduleKey: 'totaldeductions',
+      kind: 'number',
+      value: amt,
+      labelHints: d.labelHints,
+    });
+  }
 }
 // Merge any additional ITR-2 / ITR-3 / ITR-4 entries supplied by caller
 if (Array.isArray(input.extraEntries)) {

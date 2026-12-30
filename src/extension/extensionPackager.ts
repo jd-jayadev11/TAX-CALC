@@ -5,7 +5,7 @@
 // ============================================================================
 
 import {
-  getSampleItr1StructuredPayload,
+  buildSignedAutofillPayload,
   TaxCalcPayloadV5,
   verifyAutofillPayloadSignature,
 } from './autofillEngine';
@@ -2407,6 +2407,26 @@ const CONTENT_SCRIPT_JS = [
 '          stepIndex++;',
 '          await updateState({ stepIndex: stepIndex });',
 '        }',
+'        const handledIds = new Set([',
+'          "Personal_Information.EmployerCategory_select",',
+'          "139_1",',
+'          "139_4",',
+'          "139_5",',
+'          "Personal_Information.FilingStatus.ReceiptDate.ReceiptNo",',
+'          "Personal_Information.FilingStatus.ReceiptDate.OrigRetFiledDate_input",',
+'          "Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.Salary",',
+'          "Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.PerquisitesValue",',
+'          "Gross_Total_Income.ITR1_IncomeDeductions.LTCG112A.TotSaleCnsdrn",',
+'          "Gross_Total_Income.ITR1_IncomeDeductions.LTCG112A.TotCstAcqisn",',
+'          "Total_Deductions.ScheduleVIA.Sec80CCD2.UsrSection80CCDEmployer"',
+'        ]);',
+'        const extraEntries = Array.isArray(rawPayload.entries)',
+'          ? rawPayload.entries.filter((e) => e && e.id && !handledIds.has(e.id) && e.value !== "" && e.value !== null && e.value !== undefined && String(e.value) !== "0")',
+'          : [];',
+'        if (extraEntries.length > 0) {',
+'          await logEvent("INFO", "Running self-learning pass for " + extraEntries.length + " additional field(s)...");',
+'          await runAdaptiveMultiItrPass(extraEntries);',
+'        }',
 '      } else if (Array.isArray(rawPayload.entries) && rawPayload.entries.length > 0) {',
 '        await runAdaptiveMultiItrPass(rawPayload.entries);',
 '      } else {',
@@ -2583,7 +2603,7 @@ export function buildExtensionBundleFiles(
   const defaultObject =
     payload && verifyAutofillPayloadSignature(payload)
       ? payload
-      : getSampleItr1StructuredPayload();
+      : buildSignedAutofillPayload({ itrType: 'ITR1' });
   const payloadJson = JSON.stringify(defaultObject, null, 2);
   const safeLearned = sanitizeLearnedSchemaStore(learnedStore ?? createEmptyLearnedSchemaStore());
   const learnedSchemaJson = JSON.stringify(safeLearned, null, 2);

@@ -271,21 +271,24 @@ export function DesktopSidebarNav({
     <aside
       aria-label="Tax modules navigation"
       data-collapsed={collapsed ? 'true' : 'false'}
-      className={`no-print hidden lg:flex lg:shrink-0 lg:flex-col lg:h-full lg:py-5 lg:overflow-hidden transition-[width] duration-200 ${
-        collapsed ? 'lg:w-[64px]' : 'lg:w-[264px]'
+      className={`no-print hidden lg:flex shrink-0 flex-col lg:h-full lg:py-5 overflow-hidden transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        collapsed ? 'w-[64px]' : 'w-[248px]'
       }`}
     >
-      <div className="theme-surface flex max-h-full flex-col overflow-y-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-2">
+      <div className="theme-surface flex max-h-full flex-col overflow-y-auto overflow-x-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-2">
         <div
-          className={`mb-2 flex items-center border-b border-[var(--border)]/60 pb-1.5 ${
-            collapsed ? 'justify-center' : 'justify-between px-1.5'
+          className={`mb-2 flex h-11 shrink-0 items-center border-b border-[var(--border)]/60 px-1.5 ${
+            collapsed ? 'justify-center' : 'justify-between gap-2'
           }`}
         >
-          {!collapsed && (
-            <span className="micro-label text-[9.5px] tracking-[0.12em] text-[var(--text-secondary)]">
-              MODULES
-            </span>
-          )}
+          <span
+            aria-hidden={collapsed}
+            className={`micro-label text-[9.5px] tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap overflow-hidden transition-opacity duration-150 ${
+              collapsed ? 'opacity-0 w-0 pointer-events-none' : 'opacity-100'
+            }`}
+          >
+            MODULES
+          </span>
           <button
             type="button"
             onClick={handleToggleCollapse}
@@ -293,12 +296,12 @@ export function DesktopSidebarNav({
             aria-expanded={!collapsed}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             data-testid="sidebar-collapse-toggle"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
           >
             {collapsed ? (
-              <PanelLeftOpen className="h-4 w-4" strokeWidth={1.75} />
+              <PanelLeftOpen className="h-4 w-4 shrink-0" strokeWidth={1.75} />
             ) : (
-              <PanelLeftClose className="h-4 w-4" strokeWidth={1.75} />
+              <PanelLeftClose className="h-4 w-4 shrink-0" strokeWidth={1.75} />
             )}
           </button>
         </div>
@@ -313,11 +316,14 @@ export function DesktopSidebarNav({
                   : 'flex flex-col gap-0.5'
               }
             >
-              {!collapsed && (
-                <div className="px-2.5 pb-1 micro-label text-[9.5px] tracking-[0.12em] text-[var(--text-secondary)]">
-                  {group.heading}
-                </div>
-              )}
+              <div
+                aria-hidden={collapsed}
+                className={`px-2.5 micro-label text-[9.5px] tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap overflow-hidden transition-opacity duration-150 ${
+                  collapsed ? 'h-0 pb-0 opacity-0 w-0 pointer-events-none' : 'pb-1 opacity-100'
+                }`}
+              >
+                {group.heading}
+              </div>
               {group.items
                 .map((item) => {
                   const Icon = item.icon;
@@ -333,7 +339,7 @@ export function DesktopSidebarNav({
                       aria-current={active ? 'page' : undefined}
                       aria-label={collapsed ? item.shortLabel : undefined}
                       title={collapsed ? `${item.shortLabel} · ${badge.text}` : undefined}
-                      className={`group relative flex w-full items-center rounded-[var(--radius-control)] transition-colors ${
+                      className={`group relative flex w-full items-center overflow-hidden rounded-[var(--radius-control)] transition-colors ${
                         collapsed
                           ? 'justify-center px-1.5 py-2'
                           : 'justify-between gap-2 px-2.5 py-2 text-left'
@@ -349,7 +355,7 @@ export function DesktopSidebarNav({
                           className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[var(--accent)]"
                         />
                       )}
-                      {collapsed ? (
+                      <span className={`flex items-center min-w-0 ${collapsed ? 'justify-center' : 'flex-1 gap-2'}`}>
                         <Icon
                           className={`h-4 w-4 shrink-0 ${
                             active
@@ -358,36 +364,31 @@ export function DesktopSidebarNav({
                           }`}
                           strokeWidth={1.75}
                         />
-                      ) : (
-                        <>
-                          <span className="flex flex-1 items-center gap-2 min-w-0">
-                            <Icon
-                              className={`h-4 w-4 shrink-0 ${
-                                active
-                                  ? 'text-[var(--accent)]'
-                                  : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
-                              }`}
-                              strokeWidth={1.75}
-                            />
-                            <span className="min-w-0 flex-1 font-display text-[10.5px] font-bold tracking-[0.04em] leading-tight">
-                              {item.label}
-                            </span>
-                          </span>
-                          <span
-                            className={`shrink-0 tabular-nums ${
-                              badge.accent
-                                ? 'font-display text-[10px] font-bold tracking-wider text-[var(--accent)]'
-                                : isNonZero
-                                  ? active
-                                    ? 'text-[11px] font-semibold text-[var(--accent)]'
-                                    : 'text-[11px] font-semibold text-[var(--text-primary)]'
-                                  : 'text-[10.5px] font-semibold text-[var(--text-secondary)]/60'
-                            }`}
-                          >
-                            {badge.text}
-                          </span>
-                        </>
-                      )}
+                        <span
+                          aria-hidden={collapsed}
+                          className={`font-display text-[10.5px] font-bold tracking-[0.04em] leading-tight whitespace-nowrap overflow-hidden transition-opacity duration-150 ${
+                            collapsed ? 'opacity-0 w-0 pointer-events-none' : 'min-w-0 flex-1 truncate opacity-100'
+                          }`}
+                        >
+                          {item.label}
+                        </span>
+                      </span>
+                      <span
+                        aria-hidden={collapsed}
+                        className={`shrink-0 tabular-nums whitespace-nowrap overflow-hidden transition-opacity duration-150 ${
+                          collapsed ? 'opacity-0 w-0 pointer-events-none' : 'opacity-100'
+                        } ${
+                          badge.accent
+                            ? 'font-display text-[10px] font-bold tracking-wider text-[var(--accent)]'
+                            : isNonZero
+                              ? active
+                                ? 'text-[11px] font-semibold text-[var(--accent)]'
+                                : 'text-[11px] font-semibold text-[var(--text-primary)]'
+                              : 'text-[10.5px] font-semibold text-[var(--text-secondary)]/60'
+                        }`}
+                      >
+                        {badge.text}
+                      </span>
                     </button>
                   );
                 })}

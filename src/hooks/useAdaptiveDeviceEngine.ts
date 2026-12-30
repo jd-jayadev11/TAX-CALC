@@ -226,6 +226,7 @@ export function useAdaptiveDeviceEngine(
 ): AdaptiveDeviceEngineResult {
   const storeRef = useRef<DeviceErgonomicsStore>(loadErgonomicsStore());
   const rafRef = useRef<number | null>(null);
+  const resizeDebounceRef = useRef<number | null>(null);
 
   const [state, setState] = useState<{
     metrics: AdaptiveDeviceMetrics;
@@ -313,7 +314,13 @@ export function useAdaptiveDeviceEngine(
     if (el && typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver((entries) => {
         const width = entries[0]?.contentRect?.width;
-        scheduleSync(width);
+        if (resizeDebounceRef.current !== null) {
+          window.clearTimeout(resizeDebounceRef.current);
+        }
+        resizeDebounceRef.current = window.setTimeout(() => {
+          resizeDebounceRef.current = null;
+          scheduleSync(width);
+        }, 220);
       });
       observer.observe(el);
     }
@@ -343,6 +350,10 @@ export function useAdaptiveDeviceEngine(
         } else if (typeof mq.removeListener === 'function') {
           mq.removeListener(onPointerChange);
         }
+      }
+      if (resizeDebounceRef.current !== null) {
+        window.clearTimeout(resizeDebounceRef.current);
+        resizeDebounceRef.current = null;
       }
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);

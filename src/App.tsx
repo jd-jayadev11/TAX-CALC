@@ -909,7 +909,7 @@ export default function App() {
       />
 
       {/* 3-Pane Institutional Workspace */}
-      <div className="mx-auto flex w-full max-w-[1600px] flex-1 min-h-0 items-start lg:items-stretch gap-6 py-4 sm:py-6 pb-32 pwa-safe-x lg:px-6 lg:py-0 lg:pb-0 lg:overflow-hidden">
+      <div className="mx-auto flex w-full max-w-[1600px] min-w-0 overflow-x-clip flex-1 min-h-0 items-start lg:items-stretch gap-6 py-4 sm:py-6 pb-32 pwa-safe-x lg:px-6 lg:py-0 lg:pb-0 lg:overflow-hidden">
         <DesktopSidebarNav
           activeTab={activeTab}
           onSelectTab={setActiveTab}
