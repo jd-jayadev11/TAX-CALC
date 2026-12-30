@@ -757,6 +757,7 @@ regime?: 'NEW' | 'OLD';
 taxpayerPan?: string;
 appState?: Record<string, any>;
 extraEntries?: AutofillEntryV5[];
+scheduleTotals?: Record<string, number>;
 }): TaxCalcPayloadV5 {
 const itrType: ItrFormType = input.itrType || 'ITR1';
 const assessmentYear = input.assessmentYear || '2026-27';
@@ -949,6 +950,20 @@ for (const extra of input.extraEntries) {
 pushSafe(extra);
 }
 }
+const defaultScheduleTotals: Record<string, number> = {};
+if (structured.grossTotalIncome.salary.enabled) {
+  const s17_1 = Number(structured.grossTotalIncome.salary.salary17_1) || 0;
+  const p17_2 = Number(structured.grossTotalIncome.salary.perquisites17_2) || 0;
+  const p17_3 = Number(structured.grossTotalIncome.salary.profits17_3) || 0;
+  const grossSal = Math.round(s17_1 + p17_2 + p17_3);
+  if (grossSal > 0) {
+    defaultScheduleTotals['Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.GrossSalary'] = grossSal;
+  }
+}
+const mergedScheduleTotals: Record<string, number> = {
+  ...defaultScheduleTotals,
+  ...(input.scheduleTotals && typeof input.scheduleTotals === 'object' ? input.scheduleTotals : {}),
+};
 const checksum = computePayloadChecksum(entries, itrType, assessmentYear);
 return {
 schemaVersion: '5.2.0',
@@ -959,6 +974,7 @@ regime,
 taxpayerPan: input.taxpayerPan,
 entries,
 structuredItr1: structured,
+scheduleTotals: mergedScheduleTotals,
 signature: {
 algorithm: 'FNV1A-DJB2-XOR-V5',
 entryCount: entries.length,

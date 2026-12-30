@@ -122,11 +122,23 @@ export function FilingCopilotModule({
     const formRaw = String(result.itr.form || 'ITR-1').replace(/[^0-9]/g, '');
     const itrType = (formRaw === '2' ? 'ITR2' : formRaw === '3' ? 'ITR3' : formRaw === '4' ? 'ITR4' : 'ITR1') as 'ITR1' | 'ITR2' | 'ITR3' | 'ITR4';
     const regime = result.recommendedRegime === 'old' ? 'OLD' : 'NEW';
+    const win = result.recommendedRegime === 'old' ? result.oldRegime : result.newRegime;
     return buildV52AutofillPayload({
       itrType,
       assessmentYear: '2026-27',
       regime,
       appState: { ...state, regime },
+      scheduleTotals: {
+        'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.GrossSalary': Math.round(
+          win.grossSalary,
+        ),
+        'Total_Tax_Liability.Computation_of_Income.TotalIncome': Math.round(
+          win.totalTaxableIncome,
+        ),
+        'Total_Tax_Liability.Computatin_of_Tax.Tax_Pay_Tot_Inc.TotalTaxPayable': Math.round(
+          win.totalTaxLiability,
+        ),
+      },
       ...(itrType !== 'ITR1' ? { extraEntries: convertLegacyEntriesToV5(signedPayload.entries) } : {}),
     });
   }, [state, result, signedPayload]);

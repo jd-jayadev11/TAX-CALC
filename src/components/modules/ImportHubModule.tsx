@@ -182,6 +182,86 @@ export function ImportHubModule({
     setEditedRowIds(new Set());
   };
 
+  const routeToCard = (card: 'form16' | 'broker' | 'itd', file: File) => {
+    if (card === 'form16') void processForm16File(file);
+    else if (card === 'broker') void processBrokerPdfFile(file);
+    else void processItdPdfFile(file);
+  };
+
+  const routeDroppedFileByContent = async (
+    file: File,
+    fallbackCard: 'form16' | 'broker' | 'itd',
+  ) => {
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+      void processBrokerSheetFile(file);
+      return;
+    }
+    if (lower.endsWith('.json') || lower.endsWith('.zip') || lower.endsWith('.txt')) {
+      void processItdFile(file);
+      return;
+    }
+    if (lower.endsWith('.csv')) {
+      try {
+        const sample = await file.slice(0, 2048).text();
+        if (
+          sample.includes('^') ||
+          sample.includes('|') ||
+          /part[-\s]*i\b|challan\s*280|form\s*26as/i.test(sample)
+        ) {
+          void processItdFile(file);
+        } else {
+          void processBrokerSheetFile(file);
+        }
+      } catch {
+        void processBrokerSheetFile(file);
+      }
+      return;
+    }
+    if (lower.endsWith('.pdf')) {
+      try {
+        const [pdfjs, workerUrlModule] = await Promise.all([
+          import('pdfjs-dist'),
+          import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+        ]);
+        pdfjs.GlobalWorkerOptions.workerSrc = workerUrlModule.default;
+        const arrayBuffer = await file.arrayBuffer();
+        const loadingTask = pdfjs.getDocument({ data: new Uint8Array(arrayBuffer) });
+        const pdfDoc = await loadingTask.promise;
+        try {
+          const page = await pdfDoc.getPage(1);
+          const textContent = await page.getTextContent();
+          const page1Text = textContent.items
+            .map((item) => ('str' in item && typeof item.str === 'string' ? item.str : ''))
+            .join(' ');
+          if (/form\s*no\.?\s*16|section\s*17\s*\(\s*1\s*\)|certificate\s+under\s+section\s*203/i.test(page1Text)) {
+            void processForm16File(file);
+          } else if (/annual\s+information\s+statement|taxpayer\s+information\s+summary|form\s*26as|sft-\d+|tds-39[234]/i.test(page1Text)) {
+            void processItdPdfFile(file);
+          } else if (/cams|kfintech|karvy|mutual\s*fund|capital\s*gain|folio\s*no/i.test(page1Text)) {
+            void processBrokerPdfFile(file);
+          } else {
+            routeToCard(fallbackCard, file);
+          }
+        } finally {
+          await loadingTask.destroy().catch(() => undefined);
+        }
+      } catch (err: unknown) {
+        const name = (err as { name?: string } | null)?.name;
+        if (name === 'PasswordException') {
+          routeToCard(fallbackCard, file);
+          return;
+        }
+        routeToCard(fallbackCard, file);
+      }
+      return;
+    }
+
+    setErrorMsg(
+      'Unsupported file format. Please drop a .PDF, .XLSX, .XLS, .CSV, .JSON, .ZIP, or .TXT file.',
+    );
+  };
+
   const makeDropHandlers = (card: 'form16' | 'broker' | 'itd') => ({
     onDragOver: (e: React.DragEvent<HTMLElement>) => {
       e.preventDefault();
@@ -199,49 +279,7 @@ export function ImportHubModule({
       setDragOverCard(null);
       const file = e.dataTransfer.files?.[0];
       if (!file) return;
-      const lower = file.name.toLowerCase();
-      const isPdf = lower.endsWith('.pdf');
-      const isSheet = lower.endsWith('.xlsx') || lower.endsWith('.xls') || lower.endsWith('.csv');
-      const isJson = lower.endsWith('.json');
-
-      if (card === 'form16') {
-        if (isPdf) {
-          void processForm16File(file);
-        } else if (isJson) {
-          setErrorMsg('That looks like a .JSON file — use the AIS, Prefill & Past ITR card on the right.');
-        } else if (isSheet) {
-          setErrorMsg('That looks like a spreadsheet — use the Stocks & Mutual Funds card in the middle.');
-        } else {
-          setErrorMsg('Unsupported file type for Form 16. Please drop a .PDF file.');
-        }
-        return;
-      }
-
-      if (card === 'broker') {
-        if (isSheet) {
-          void processBrokerSheetFile(file);
-        } else if (isPdf) {
-          void processBrokerPdfFile(file);
-        } else if (isJson) {
-          setErrorMsg('That looks like a .JSON file — use the AIS, Prefill & Past ITR card on the right.');
-        } else {
-          setErrorMsg('Unsupported file type. Please drop a .XLSX, .CSV, or CAMS/KFintech .PDF file.');
-        }
-        return;
-      }
-
-      const isZip = lower.endsWith('.zip');
-      const isTxt = lower.endsWith('.txt');
-
-      if (isJson || isPdf || isZip || isTxt || isSheet) {
-        if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
-          setErrorMsg('That looks like an Excel broker sheet — use the Stocks & Mutual Funds card in the middle.');
-          return;
-        }
-        void processItdFile(file);
-      } else {
-        setErrorMsg('Unsupported file type. Please drop a .JSON, .PDF, .ZIP, .CSV, or .TXT file.');
-      }
+      void routeDroppedFileByContent(file, card);
     },
   });
 
@@ -584,20 +622,7 @@ export function ImportHubModule({
     lastConsumedLaunchedFileRef.current = launchedFile;
     onConsumedLaunchedFile?.();
 
-    const lower = launchedFile.name.toLowerCase();
-    if (lower.endsWith('.json') || lower.endsWith('.zip') || lower.endsWith('.txt')) {
-      void processItdFile(launchedFile);
-    } else if (lower.endsWith('.xlsx') || lower.endsWith('.xls') || lower.endsWith('.csv')) {
-      void processBrokerSheetFile(launchedFile);
-    } else if (lower.endsWith('.pdf')) {
-      if (/ais|tis|26as/i.test(launchedFile.name)) {
-        void processItdPdfFile(launchedFile);
-      } else if (/cams|kfin|karvy|mutual|cas/i.test(launchedFile.name)) {
-        void processBrokerPdfFile(launchedFile);
-      } else {
-        void processForm16File(launchedFile);
-      }
-    }
+    void routeDroppedFileByContent(launchedFile, 'form16');
   }, [launchedFile, onConsumedLaunchedFile]);
 
   const toggleRow = (id: string) => {

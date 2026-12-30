@@ -356,7 +356,7 @@ export function ProfileVaultMenu({
   }
 
   return (
-    <div className={`relative ${fullWidth ? 'w-full' : ''}`} ref={menuRef}>
+    <div className={`relative ${fullWidth ? 'w-full' : 'shrink-0'}`} ref={menuRef}>
       <button
         type="button"
         onClick={() => {
@@ -366,16 +366,16 @@ export function ProfileVaultMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={`Switch taxpayer vault profile, current ${activeProfile?.name ?? 'SELF'}`}
-        className={`inline-flex h-10 items-center ${fullWidth ? 'w-full justify-between' : 'justify-center'} gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 text-xs font-semibold leading-none text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap shrink-0`}
+        className={`inline-flex h-10 items-center ${fullWidth ? 'w-full justify-between' : 'w-[175px] sm:w-[210px] shrink-0 justify-between'} gap-1.5 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 text-xs font-semibold leading-none text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap`}
       >
-        <span className="inline-flex items-center gap-1.5 min-w-0">
+        <span className="inline-flex flex-1 items-center gap-1.5 min-w-0">
           <Users className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
-          <span className="font-display text-[11px] font-bold tracking-wider max-w-[160px] sm:max-w-[200px] truncate">
+          <span className="font-display text-[11px] font-bold tracking-wider truncate text-left">
             {activeProfile?.name ?? 'SELF'}
           </span>
           {activeProfile?.entityType === 'huf' &&
             !activeProfile.name.toUpperCase().includes('HUF') && (
-              <span className="hidden sm:inline font-display text-[10px] font-bold tracking-widest text-[var(--accent)]">
+              <span className="hidden sm:inline shrink-0 font-display text-[10px] font-bold tracking-widest text-[var(--accent)]">
                 HUF
               </span>
             )}

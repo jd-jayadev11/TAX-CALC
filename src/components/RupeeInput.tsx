@@ -19,6 +19,7 @@ interface RupeeInputProps {
   cap?: number | null;
   disabled?: boolean;
   placeholder?: string;
+  compact?: boolean;
 }
 
 export function RupeeInput({
@@ -32,6 +33,7 @@ export function RupeeInput({
   cap = null,
   disabled = false,
   placeholder = '0',
+  compact = false,
 }: RupeeInputProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const caretDigitsRef = useRef<number | null>(null);
@@ -115,23 +117,37 @@ export function RupeeInput({
   const words = value !== 0 ? numberToIndianWords(value) : '';
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="min-h-[1.35rem] flex items-center justify-between gap-2">
+    <div className={compact ? 'flex flex-col min-w-0' : 'flex flex-col gap-1.5'}>
+      <div
+        className={
+          compact
+            ? 'flex items-center justify-between gap-2 min-h-[18px] mb-1.5'
+            : 'min-h-[1.35rem] flex items-center justify-between gap-2'
+        }
+      >
         <label
           htmlFor={id}
-          className="min-w-0 text-[13px] font-medium leading-snug text-[var(--text-primary)]"
+          title={compact ? label : undefined}
+          className={
+            compact
+              ? 'min-w-0 truncate text-[11px] font-medium leading-none text-[var(--text-secondary)]'
+              : 'min-w-0 text-[13px] font-medium leading-snug text-[var(--text-primary)]'
+          }
         >
           {label}
         </label>
         {sectionTag && (
-          <span className="micro-label shrink-0 truncate text-right text-[10px] leading-snug text-[var(--text-secondary)]">
+          <span className="micro-label shrink-0 truncate text-right text-[10px] leading-none text-[var(--text-secondary)]">
             {sectionTag}
           </span>
         )}
       </div>
 
       <div
-        className={`theme-surface relative flex items-center rounded-[var(--radius-control)] border px-3 transition-colors ${
+        title={compact && words ? `${words} · ${formatINRCompact(value)}` : undefined}
+        className={`theme-surface relative flex items-center rounded-[var(--radius-control)] border transition-colors ${
+          compact ? 'h-[40px] min-h-[40px] px-2.5' : 'px-3'
+        } ${
           disabled
             ? 'cursor-not-allowed opacity-60 border-[var(--border)] bg-[var(--bg-elevated)]'
             : focused
@@ -141,7 +157,9 @@ export function RupeeInput({
       >
         <span
           aria-hidden="true"
-          className="mr-1.5 select-none font-display text-sm font-bold text-[var(--text-secondary)]"
+          className={`select-none font-display font-bold text-[var(--text-secondary)] ${
+            compact ? 'mr-1 text-xs' : 'mr-1.5 text-sm'
+          }`}
         >
           ₹
         </span>
@@ -161,12 +179,14 @@ export function RupeeInput({
           }}
           placeholder={placeholder}
           aria-label={label}
-          className="w-full min-w-0 bg-transparent py-2.5 text-[15px] font-semibold tabular-nums text-[var(--text-primary)] placeholder:font-normal placeholder:text-[var(--text-secondary)]/50 focus:outline-none"
+          className={`w-full min-w-0 bg-transparent font-semibold tabular-nums text-[var(--text-primary)] placeholder:font-normal placeholder:text-[var(--text-secondary)]/50 focus:outline-none ${
+            compact ? 'h-full py-0 text-xs' : 'py-2.5 text-[15px]'
+          }`}
         />
 
-        {!disabled && (focused || value !== 0) && (
-          <div className="ml-2 flex shrink-0 items-center gap-1">
-            {focused && (
+        {!disabled && (compact ? value !== 0 : focused || value !== 0) && (
+          <div className={`${compact ? 'ml-1' : 'ml-2'} flex shrink-0 items-center gap-1`}>
+            {!compact && focused && (
               <>
                 <button
                   type="button"
@@ -197,7 +217,9 @@ export function RupeeInput({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={handleClear}
                 aria-label={`Clear ${label}`}
-                className="inline-flex h-8 w-8 items-center justify-center rounded leading-none text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] shrink-0"
+                className={`inline-flex items-center justify-center rounded leading-none text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] shrink-0 ${
+                  compact ? 'h-6 w-6' : 'h-8 w-8'
+                }`}
               >
                 <X className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               </button>
@@ -206,25 +228,27 @@ export function RupeeInput({
         )}
       </div>
 
-      {/* Live Indian words or subtle hint */}
-      <div className="flex min-h-[15px] flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-        {words ? (
-          <span className="font-display text-[10px] font-bold uppercase tracking-[0.09em] leading-snug break-words text-[var(--accent)]">
-            {words}
-            <span className="ml-1.5 text-[var(--text-secondary)]">
-              · {formatINRCompact(value)}
+      {/* Live Indian words or subtle hint (omitted in compact repeater mode to preserve baseline alignment) */}
+      {!compact && (
+        <div className="flex min-h-[15px] flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+          {words ? (
+            <span className="font-display text-[10px] font-bold uppercase tracking-[0.09em] leading-snug break-words text-[var(--accent)]">
+              {words}
+              <span className="ml-1.5 text-[var(--text-secondary)]">
+                · {formatINRCompact(value)}
+              </span>
             </span>
-          </span>
-        ) : hint ? (
-          <span className="text-[11px] leading-snug text-[var(--text-secondary)]">{hint}</span>
-        ) : null}
+          ) : hint ? (
+            <span className="text-[11px] leading-snug text-[var(--text-secondary)]">{hint}</span>
+          ) : null}
 
-        {exceedsCap && cap !== null && (
-          <span className="shrink-0 font-display text-[10px] font-bold uppercase tracking-wider text-[var(--warning)]">
-            CAP {formatINR(cap)}
-          </span>
-        )}
-      </div>
+          {exceedsCap && cap !== null && (
+            <span className="shrink-0 font-display text-[10px] font-bold uppercase tracking-wider text-[var(--warning)]">
+              CAP {formatINR(cap)}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

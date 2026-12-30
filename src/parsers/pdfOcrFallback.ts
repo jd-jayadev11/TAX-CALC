@@ -38,6 +38,52 @@ export function shouldUseOcrFallback(items: Pick<PdfTextItem, 'str'>[]): boolean
 }
 
 /**
+ * Repairs common OCR confusions inside numeric/currency tokens only
+ * (e.g. `1.25.OOO` -> `1,25,000`, `₹l2,5O0.OO` -> `₹12,500.00`) while leaving words untouched.
+ */
+export function repairOcrNumericToken(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+
+  // Strip optional wrapping parentheses first (accounting negatives)
+  let hasParens = false;
+  let inner = trimmed;
+  if (inner.startsWith('(') && inner.endsWith(')') && inner.length >= 2) {
+    hasParens = true;
+    inner = inner.slice(1, -1).trim();
+  }
+
+  // Strip optional leading currency prefix (₹, Rs., INR)
+  const prefixMatch = inner.match(/^(?:₹|Rs\.?|INR)\s*/i);
+  const prefix = prefixMatch ? prefixMatch[0] : '';
+  const body = prefix ? inner.slice(prefix.length) : inner;
+
+  // Trigger repair only when body has >= 2 digits and contains only numeric/OCR-confusion chars
+  if (!/(\d.*\d)/.test(body)) return trimmed;
+  if (!/^[0-9,.\sOoIl|SsB-]+$/.test(body)) return trimmed;
+
+  let repaired = body
+    .replace(/[Oo]/g, '0')
+    .replace(/[Il|]/g, '1')
+    .replace(/[Ss]/g, '5')
+    .replace(/B/g, '8');
+
+  const dotCount = (repaired.match(/\./g) || []).length;
+  if (dotCount >= 2) {
+    const decMatch = repaired.match(/(\.\d{1,2})$/);
+    if (decMatch) {
+      const intPart = repaired.slice(0, -decMatch[1].length).replace(/\./g, ',');
+      repaired = `${intPart}${decMatch[1]}`;
+    } else {
+      repaired = repaired.replace(/\./g, ',');
+    }
+  }
+
+  const combined = `${prefix}${repaired}`;
+  return hasParens ? `(${combined})` : combined;
+}
+
+/**
  * Converts Tesseract.js OCR output coordinates (origin top-left, scaled by `scale`)
  * into unscaled PDF coordinate space (origin bottom-left, higher Y = higher on page)
  * expected by `reconstructLinesFromPdfItems`.
@@ -62,7 +108,7 @@ export function convertOcrPageToPdfItems(
 
       if (Array.isArray(line?.words) && line.words.length > 0) {
         for (const word of line.words) {
-          const text = (word?.text || '').replace(/\s+/g, ' ').trim();
+          const text = repairOcrNumericToken((word?.text || '').replace(/\s+/g, ' ').trim());
           if (!text || !word?.bbox) continue;
           const x = toPdfX(word.bbox.x0);
           // Use the line baseline Y so slightly skewed scan words remain grouped together
@@ -70,7 +116,7 @@ export function convertOcrPageToPdfItems(
           items.push({ str: text, x, y, page: pageNum });
         }
       } else {
-        const text = (line?.text || '').replace(/\s+/g, ' ').trim();
+        const text = repairOcrNumericToken((line?.text || '').replace(/\s+/g, ' ').trim());
         if (!text || !line?.bbox) continue;
         items.push({
           str: text,
@@ -85,7 +131,7 @@ export function convertOcrPageToPdfItems(
 
   if (Array.isArray(data.words) && data.words.length > 0) {
     for (const word of data.words) {
-      const text = (word?.text || '').replace(/\s+/g, ' ').trim();
+      const text = repairOcrNumericToken((word?.text || '').replace(/\s+/g, ' ').trim());
       if (!text || !word?.bbox) continue;
       items.push({
         str: text,
