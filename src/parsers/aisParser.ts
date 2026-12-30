@@ -14,6 +14,7 @@ export type ItdCategoryBucket =
   | 'epf-192a'
   | 'winnings-194b'
   | 'vda-393-194s'
+  | 'property-194ia-sft012'
   | 'rent-393-194i'
   | 'freelance-393-194j-h'
   | 'mf-income-393-194k'
@@ -34,9 +35,44 @@ export interface ItdCodeClassification {
   isShortTerm?: boolean;
 }
 
+export interface AisChildDetailRow {
+  rawText: string;
+  status: 'active' | 'inactive' | 'duplicate' | 'modified' | 'deleted' | 'unknown';
+  grossAmount: number;
+  tdsOrTcsAmount: number;
+  hasExplicitTaxCol: boolean;
+}
+
+export interface AssembledAisBlock {
+  page: number;
+  code: string;
+  normalizedCodeKey: string;
+  description: string;
+  summaryCount: number;
+  summaryGrossAmount: number;
+  childRows: AisChildDetailRow[];
+  /** Effective gross income/transaction amount (summary preferred over child sum to prevent double-counting) */
+  grossAmount: number;
+  /** Effective TDS/TCS summed across Active/Modified child rows (or Form 26AS row value) */
+  tdsOrTcsAmount: number;
+  sawChildTaxCol: boolean;
+  isForm26AsRow: boolean;
+  form26AsPart: 'unknown' | 'part1' | 'part3' | 'part4';
+}
+
+export interface AssembledAisDocument {
+  blocks: AssembledAisBlock[];
+  challanRows: ChallanRow[];
+  challanTotal: number;
+  assessmentYear?: string;
+  totalLines: number;
+}
+
 interface UnmappedAisEntry {
   codeKey: string;
+  displayCode: string;
   amount: number;
+  meta: string;
 }
 
 interface AisAccumulator {
@@ -55,6 +91,9 @@ interface AisAccumulator {
   challanRows: ChallanRow[];
   hasVda194S: boolean;
   hasRent194I: boolean;
+  rent194IAmount: number;
+  hasProperty194IA: boolean;
+  property194IAAmount: number;
   hasWinnings194B: boolean;
   hasEpf192A: boolean;
   sft004Count: number;
@@ -82,6 +121,9 @@ function createAisAccumulator(): AisAccumulator {
     challanRows: [],
     hasVda194S: false,
     hasRent194I: false,
+    rent194IAmount: 0,
+    hasProperty194IA: false,
+    property194IAAmount: 0,
     hasWinnings194B: false,
     hasEpf192A: false,
     sft004Count: 0,
@@ -95,7 +137,9 @@ function createAisAccumulator(): AisAccumulator {
 function toNum(v: unknown): number {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
   if (typeof v === 'string') {
-    const cleaned = v.replace(/(?:\u20B9|\u00E2\u201A\u00B9|[,\s])+/g, '').replace(/^\((.+)\)$/, '-$1');
+    const cleaned = v
+      .replace(/(?:\u20B9|\u00E2\u201A\u00B9|rs\.?|inr|[,\s])+/gi, '')
+      .replace(/^\((.+)\)$/, '-$1');
     const n = Number(cleaned);
     return Number.isFinite(n) ? n : 0;
   }
@@ -112,6 +156,22 @@ function pickAmount(obj: Record<string, unknown>, keys: string[]): number {
   return 0;
 }
 
+function formatInrShort(amount: number): string {
+  return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+}
+
+/**
+ * Normalizes any ITD code string into a compact, zero-PII rule key:
+ * e.g. "TDS-393(1) [Table: S.No. 7]" -> "TDS-393(1)[TABLE:S.NO.7]"
+ */
+export function normalizeCodeKey(raw: string): string {
+  return String(raw || '')
+    .toUpperCase()
+    .replace(/\s+/g, '')
+    .replace(/[–—]/g, '-')
+    .trim();
+}
+
 function extractTable393SNo(text: string): string | null {
   const m =
     text.match(/393\s*\(\s*1\s*\)\s*\[?\s*TABLE\s*[:\s-]*S\.?\s*NO\.?\s*([0-9]+(?:\s*\(\s*[IVX]+\s*\))?)/i) ||
@@ -124,11 +184,11 @@ function extractTable393SNo(text: string): string | null {
  * Unified Dual-Act Classifier supporting BOTH:
  * - Income Tax Act, 2025 (TY 2026-27): TDS-392, TDS-393(1)[Table: S.No. 1..9], TCS-394
  * - Income Tax Act, 1961 (Legacy AYs): TDS-192, TDS-192A, TDS-193, TDS-194*, TCS-206C
- * - SFT codes (SFT-004, SFT-005, SFT-015, SFT-016, SFT-017, SFT-018) & descriptions
+ * - SFT codes (SFT-004, SFT-005, SFT-012, SFT-015, SFT-016, SFT-017, SFT-018) & descriptions
  */
 export function classifyItdCodeOrDescription(codeRaw: string, descRaw: string): ItdCodeClassification {
   const code = String(codeRaw || '').toUpperCase().replace(/\s+/g, ' ').trim();
-  const codeCompact = code.replace(/\s+/g, '');
+  const codeCompact = normalizeCodeKey(code);
   const desc = String(descRaw || '').toLowerCase().replace(/\s+/g, ' ').trim();
   const combinedUpper = `${code} ${desc.toUpperCase()}`;
 
@@ -136,7 +196,7 @@ export function classifyItdCodeOrDescription(codeRaw: string, descRaw: string): 
   const tableBase = tableSNo ? tableSNo.replace(/\(.*\)$/, '') : null;
   const has393Context = /\b393\s*\(\s*1\s*\)/.test(combinedUpper) || /\bTABLE\s*[:\s-]*S\.?\s*NO\.?/.test(combinedUpper);
 
-  // 1. SFT-004 / High-value purchase alert (must stay before capital gains)
+  // 1. SFT-004 / High-value mutual fund purchase alert (MUST stay before MF income & capital gains)
   if (
     codeCompact.includes('SFT-004') ||
     codeCompact === 'SFT004' ||
@@ -178,6 +238,7 @@ export function classifyItdCodeOrDescription(codeRaw: string, descRaw: string): 
   if (
     /\b(?:TDS[-\s]*)?194(?:BA|BB|B)\b/.test(combinedUpper) ||
     (has393Context && tableBase === '9') ||
+    desc.includes('winnings from lottery') ||
     desc.includes('lottery') ||
     desc.includes('crossword puzzle') ||
     desc.includes('online game') ||
@@ -204,11 +265,29 @@ export function classifyItdCodeOrDescription(codeRaw: string, descRaw: string): 
     };
   }
 
-  // 6. Rent Received (194I excluding 194IB / 393(1)[Table: S.No. 2])
+  // 6. Property Sale / Purchase (TDS-194IA / SFT-012)
+  if (
+    /\b(?:TDS[-\s]*)?194[-\s]*IA\b/.test(combinedUpper) ||
+    codeCompact.includes('SFT-012') ||
+    codeCompact === 'SFT012' ||
+    desc.includes('transfer of certain immovable property') ||
+    desc.includes('purchase of immovable property') ||
+    desc.includes('sale of immovable property')
+  ) {
+    return {
+      bucket: 'property-194ia-sft012',
+      tag: 'AIS · TDS-194IA / SFT-012',
+      normalizedCode: code || 'TDS-194IA',
+    };
+  }
+
+  // 7. Rent Received (194I excluding 194IB / 393(1)[Table: S.No. 2])
   const is194IB = /\b194[-\s]*IB\b/.test(combinedUpper);
   if (
     !is194IB &&
-    (/\b(?:TDS[-\s]*)?194[-\s]*I\b/.test(combinedUpper) || (has393Context && tableBase === '2'))
+    (/\b(?:TDS[-\s]*)?194[-\s]*I\b/.test(combinedUpper) ||
+      (has393Context && tableBase === '2') ||
+      desc.includes('rent received'))
   ) {
     return {
       bucket: 'rent-393-194i',
@@ -217,17 +296,19 @@ export function classifyItdCodeOrDescription(codeRaw: string, descRaw: string): 
     };
   }
 
-  // 7. Professional / Technical / Commission / Brokerage Fees
-  // (194J, 194H, 393(1)[Table: S.No. 1], 393(1)[Table: S.No. 6(iii)])
+  // 8. Professional / Technical / Commission / Brokerage / Contractor / E-Commerce Receipts
+  // (194J, 194H, 194C, 194O, 393(1)[Table: S.No. 1], 393(1)[Table: S.No. 6(iii)])
   // Check Table S.No. 6(iii) BEFORE base Table S.No. 6 (interest)!
   if (
-    /\b(?:TDS[-\s]*)?194(?:J|H)\b/.test(combinedUpper) ||
+    /\b(?:TDS[-\s]*)?194(?:J|H|C|O)\b/.test(combinedUpper) ||
     (has393Context && (tableBase === '1' || tableSNo === '6(III)')) ||
     desc.includes('commission or brokerage') ||
     desc.includes('fees for professional') ||
     desc.includes('professional or technical') ||
     desc.includes('technical services') ||
-    desc.includes('freelance')
+    desc.includes('freelance') ||
+    desc.includes('payment to contractor') ||
+    desc.includes('e-commerce operator')
   ) {
     return {
       bucket: 'freelance-393-194j-h',
@@ -236,14 +317,43 @@ export function classifyItdCodeOrDescription(codeRaw: string, descRaw: string): 
     };
   }
 
-  // 8. Mutual Fund Income Distribution (194K / 393(1)[Table: S.No. 4])
-  // Check BEFORE capital gains because description contains "units of mutual funds"
+  // 9. Capital Gains Securities / Mutual Funds under SFT (SFT-017 / SFT-018)
+  // Check BEFORE general "units of mutual fund" dividend bucket when clearly SFT-017/018 or sale of securities
+  const isSftCapGains =
+    codeCompact.includes('SFT-017') ||
+    codeCompact === 'SFT017' ||
+    codeCompact.includes('SFT-018') ||
+    codeCompact === 'SFT018' ||
+    desc.includes('capital gain') ||
+    desc.includes('sale of securities') ||
+    (codeCompact.startsWith('SFT') && desc.includes('units of mutual fund'));
+
+  if (isSftCapGains) {
+    const isLongTerm =
+      desc.includes('long term') ||
+      desc.includes('ltcg') ||
+      codeCompact.includes('112A') ||
+      codeCompact.includes('SFT-018') ||
+      codeCompact === 'SFT018';
+    const isShortTerm =
+      desc.includes('short term') || desc.includes('stcg') || codeCompact.includes('111A');
+    return {
+      bucket: 'capital-gains-sft',
+      tag: isLongTerm && !isShortTerm ? 'AIS · SFT-018' : 'AIS · SFT-017',
+      normalizedCode: code || (isLongTerm && !isShortTerm ? 'SFT-018' : 'SFT-017'),
+      isLongTerm,
+      isShortTerm,
+    };
+  }
+
+  // 10. Mutual Fund Income Distribution (194K / 393(1)[Table: S.No. 4])
   if (
     /\b(?:TDS[-\s]*)?194K\b/.test(combinedUpper) ||
     (has393Context && tableBase === '4') ||
     desc.includes('income received in respect of units of mutual fund') ||
     desc.includes('income in respect of units of mutual fund') ||
-    desc.includes('income from units of mutual fund')
+    desc.includes('income from units of mutual fund') ||
+    desc.includes('units of mutual fund')
   ) {
     return {
       bucket: 'mf-income-393-194k',
@@ -252,7 +362,7 @@ export function classifyItdCodeOrDescription(codeRaw: string, descRaw: string): 
     };
   }
 
-  // 9. Dividends (TDS-393(1)[Table: S.No. 7], TDS-194, SFT-015)
+  // 11. Dividends (TDS-393(1)[Table: S.No. 7], TDS-194, SFT-015)
   const isStandalone194 =
     codeCompact === 'TDS-194' ||
     codeCompact === '194' ||
@@ -272,7 +382,7 @@ export function classifyItdCodeOrDescription(codeRaw: string, descRaw: string): 
     };
   }
 
-  // 10. Savings Bank Interest (SFT-016)
+  // 12. Savings Bank Interest (SFT-016)
   if (
     codeCompact.includes('SFT-016') ||
     codeCompact === 'SFT016' ||
@@ -286,7 +396,7 @@ export function classifyItdCodeOrDescription(codeRaw: string, descRaw: string): 
     };
   }
 
-  // 11. Interest on Securities / Bonds / FD / Deposits
+  // 13. Interest on Securities / Bonds / FD / Deposits
   // (TDS-393(1)[Table: S.No. 5], TDS-393(1)[Table: S.No. 6], TDS-193, TDS-194A, SFT-005)
   if (
     codeCompact.includes('SFT-005') ||
@@ -308,34 +418,7 @@ export function classifyItdCodeOrDescription(codeRaw: string, descRaw: string): 
     };
   }
 
-  // 12. Capital Gains (SFT-017 / SFT-018)
-  if (
-    codeCompact.includes('SFT-017') ||
-    codeCompact === 'SFT017' ||
-    codeCompact.includes('SFT-018') ||
-    codeCompact === 'SFT018' ||
-    desc.includes('capital gain') ||
-    desc.includes('sale of securities') ||
-    desc.includes('units of mutual fund')
-  ) {
-    const isLongTerm =
-      desc.includes('long term') ||
-      desc.includes('ltcg') ||
-      codeCompact.includes('112A') ||
-      codeCompact.includes('SFT-018') ||
-      codeCompact === 'SFT018';
-    const isShortTerm =
-      desc.includes('short term') || desc.includes('stcg') || codeCompact.includes('111A');
-    return {
-      bucket: 'capital-gains-sft',
-      tag: isLongTerm && !isShortTerm ? 'AIS · SFT-018' : 'AIS · SFT-017',
-      normalizedCode: code || (isLongTerm && !isShortTerm ? 'SFT-018' : 'SFT-017'),
-      isLongTerm,
-      isShortTerm,
-    };
-  }
-
-  // 13. Salary (TDS-392 / TDS-192)
+  // 14. Salary (TDS-392 / TDS-192)
   if (
     codeCompact.includes('TDS-392') ||
     codeCompact === '392' ||
@@ -354,7 +437,7 @@ export function classifyItdCodeOrDescription(codeRaw: string, descRaw: string): 
     };
   }
 
-  // 14. TCS (TCS-394 / TCS-206C)
+  // 15. TCS (TCS-394 / TCS-206C)
   if (
     codeCompact.includes('TCS-394') ||
     codeCompact === '394' ||
@@ -372,21 +455,16 @@ export function classifyItdCodeOrDescription(codeRaw: string, descRaw: string): 
     };
   }
 
-  // 15. Other TDS Sections (194IB, 194IA, 194C, generic TDS-194*)
-  if (
-    is194IB ||
-    codeCompact.includes('194IA') ||
-    codeCompact.includes('194C') ||
-    codeCompact.startsWith('TDS-194') ||
-    codeCompact.startsWith('194')
-  ) {
+  // 16. Known residual 194* credit sections (e.g., 194IB tenant rent TDS)
+  if (is194IB) {
     return {
       bucket: 'other-tds-194',
-      tag: 'AIS · TDS-194*',
-      normalizedCode: code || 'TDS-194*',
+      tag: 'AIS · TDS-194IB',
+      normalizedCode: code || 'TDS-194IB',
     };
   }
 
+  // 17. Unrecognized / new unseen ITD code -> surfaced for self-learning
   return {
     bucket: 'unrecognized',
     tag: 'UNMAPPED CODE',
@@ -399,6 +477,7 @@ function tryApplyLearnedRule(
   grossAmount: number,
   tdsAmount: number,
   acc: AisAccumulator,
+  isTcsHint = false,
 ): boolean {
   let matchedRule: LearnedJsonCodeRule | undefined;
   for (const k of codeKeys) {
@@ -411,12 +490,14 @@ function tryApplyLearnedRule(
   }
   if (!matchedRule) return false;
 
+  const targetIsTaxPaid = matchedRule.targetField.startsWith('taxesPaid.');
   const val =
-    tdsAmount > 0 && matchedRule.targetField.startsWith('taxesPaid.')
+    targetIsTaxPaid && tdsAmount > 0
       ? tdsAmount
       : grossAmount > 0
         ? grossAmount
         : tdsAmount;
+
   if (val > 0) {
     const bucketKey = `${matchedRule.codeKey}::${matchedRule.targetField}`;
     const existing = acc.learnedBuckets.get(bucketKey);
@@ -427,20 +508,29 @@ function tryApplyLearnedRule(
     });
     acc.matchedCodes.add(matchedRule.codeKey);
   }
+
+  // If the learned rule maps the gross amount to an income field, still capture any accompanying TDS/TCS credit
+  if (!targetIsTaxPaid && tdsAmount > 0) {
+    if (isTcsHint) acc.tcsCollected += tdsAmount;
+    else acc.tdsOther += tdsAmount;
+  }
   return true;
 }
 
 function applyClassificationToAccumulator(
   cls: ItdCodeClassification,
   codeKey: string,
+  displayCode: string,
   descLower: string,
   amount: number,
   tdsAmount: number,
   acc: AisAccumulator,
+  opts?: { isForm26AsRow?: boolean; sawChildTaxCol?: boolean },
 ): void {
   const track = (fallback: string) => {
     if (fallback) acc.matchedCodes.add(fallback);
   };
+  const is26As = opts?.isForm26AsRow === true;
 
   switch (cls.bucket) {
     case 'sft004-info':
@@ -460,39 +550,45 @@ function applyClassificationToAccumulator(
       return;
 
     case 'epf-192a': {
-      const epfTds = tdsAmount > 0 ? tdsAmount : descLower.includes('tax deducted') ? amount : 0;
-      if (epfTds > 0) {
-        acc.tdsSalary += epfTds;
-      }
+      const epfTds = tdsAmount > 0 ? tdsAmount : is26As || descLower.includes('tax deducted') ? amount : 0;
+      if (epfTds > 0) acc.tdsSalary += epfTds;
       acc.hasEpf192A = true;
       track(cls.normalizedCode || 'TDS-192A');
       return;
     }
 
     case 'winnings-194b': {
-      const winTds = tdsAmount > 0 ? tdsAmount : descLower.includes('tax deducted') ? amount : 0;
-      if (winTds > 0) {
-        acc.tdsOther += winTds;
-      }
+      const winTds = tdsAmount > 0 ? tdsAmount : is26As || descLower.includes('tax deducted') ? amount : 0;
+      if (winTds > 0) acc.tdsOther += winTds;
       acc.hasWinnings194B = true;
       track(cls.normalizedCode || 'TDS-194B');
       return;
     }
 
     case 'vda-393-194s': {
-      const vdaTds = tdsAmount > 0 ? tdsAmount : descLower.includes('tax deducted') ? amount : 0;
-      if (vdaTds > 0) {
-        acc.tdsOther += vdaTds;
-      }
+      const vdaTds = tdsAmount > 0 ? tdsAmount : is26As || descLower.includes('tax deducted') ? amount : 0;
+      if (vdaTds > 0) acc.tdsOther += vdaTds;
       acc.hasVda194S = true;
       track(cls.normalizedCode || 'TDS-194S');
       return;
     }
 
+    case 'property-194ia-sft012': {
+      const propTds = tdsAmount > 0 ? tdsAmount : is26As || descLower.includes('tax deducted') ? amount : 0;
+      if (propTds > 0) acc.tdsOther += propTds;
+      if (!is26As && amount > 0 && !descLower.includes('tax deducted')) {
+        acc.property194IAAmount += amount;
+      }
+      acc.hasProperty194IA = true;
+      track(cls.normalizedCode || 'TDS-194IA');
+      return;
+    }
+
     case 'rent-393-194i': {
-      const rentTds = tdsAmount > 0 ? tdsAmount : descLower.includes('tax deducted') ? amount : 0;
-      if (rentTds > 0) {
-        acc.tdsOther += rentTds;
+      const rentTds = tdsAmount > 0 ? tdsAmount : is26As || descLower.includes('tax deducted') ? amount : 0;
+      if (rentTds > 0) acc.tdsOther += rentTds;
+      if (!is26As && amount > 0 && !descLower.includes('tax deducted')) {
+        acc.rent194IAmount += amount;
       }
       acc.hasRent194I = true;
       track(cls.normalizedCode || 'TDS-194I');
@@ -507,37 +603,37 @@ function applyClassificationToAccumulator(
       return;
 
     case 'interest-393-194a':
-      if (amount > 0) {
-        acc.fdInterest += amount;
-        track(cls.normalizedCode || 'TDS-194A');
+      if (is26As) {
+        const credit = tdsAmount > 0 ? tdsAmount : amount;
+        if (credit > 0) acc.tdsOther += credit;
+      } else {
+        if (amount > 0) acc.fdInterest += amount;
+        if (tdsAmount > 0) acc.tdsOther += tdsAmount;
       }
-      if (tdsAmount > 0) {
-        acc.tdsOther += tdsAmount;
-        track(cls.normalizedCode || 'TDS-194A');
-      }
+      track(cls.normalizedCode || 'TDS-194A');
       return;
 
     case 'mf-income-393-194k':
     case 'dividend-393-194':
-      if (amount > 0) {
-        acc.dividends += amount;
-        track(cls.normalizedCode || (cls.bucket === 'mf-income-393-194k' ? 'TDS-194K' : 'SFT-015'));
+      if (is26As) {
+        const credit = tdsAmount > 0 ? tdsAmount : amount;
+        if (credit > 0) acc.tdsOther += credit;
+      } else {
+        if (amount > 0) acc.dividends += amount;
+        if (tdsAmount > 0) acc.tdsOther += tdsAmount;
       }
-      if (tdsAmount > 0) {
-        acc.tdsOther += tdsAmount;
-        track(cls.normalizedCode || (cls.bucket === 'mf-income-393-194k' ? 'TDS-194K' : 'TDS-194'));
-      }
+      track(cls.normalizedCode || (cls.bucket === 'mf-income-393-194k' ? 'TDS-194K' : 'SFT-015'));
       return;
 
     case 'freelance-393-194j-h':
-      if (amount > 0) {
-        acc.freelance44ADA += amount;
-        track(cls.normalizedCode || 'TDS-194J');
+      if (is26As) {
+        const credit = tdsAmount > 0 ? tdsAmount : amount;
+        if (credit > 0) acc.tdsOther += credit;
+      } else {
+        if (amount > 0) acc.freelance44ADA += amount;
+        if (tdsAmount > 0) acc.tdsOther += tdsAmount;
       }
-      if (tdsAmount > 0) {
-        acc.tdsOther += tdsAmount;
-        track(cls.normalizedCode || 'TDS-194J');
-      }
+      track(cls.normalizedCode || 'TDS-194J');
       return;
 
     case 'capital-gains-sft':
@@ -553,12 +649,16 @@ function applyClassificationToAccumulator(
       return;
 
     case 'salary-392-192':
-      if (tdsAmount > 0) {
-        acc.tdsSalary += tdsAmount;
+      if (is26As) {
+        const salTds = tdsAmount > 0 ? tdsAmount : amount;
+        if (salTds > 0) acc.tdsSalary += salTds;
         track(cls.normalizedCode || 'TDS-392 / 192');
+      } else if (tdsAmount > 0) {
+        acc.tdsSalary += tdsAmount;
         if (amount > 0 && amount > tdsAmount) {
           acc.grossSalary += amount;
         }
+        track(cls.normalizedCode || 'TDS-392 / 192');
       } else if (amount > 0 && descLower.includes('tax deducted')) {
         acc.tdsSalary += amount;
         track(cls.normalizedCode || 'TDS-392 / 192');
@@ -569,11 +669,18 @@ function applyClassificationToAccumulator(
       return;
 
     case 'tcs-394-206c': {
-      const tcsVal = tdsAmount > 0 ? tdsAmount : amount;
+      let tcsVal = 0;
+      if (opts?.sawChildTaxCol) {
+        tcsVal = tdsAmount;
+      } else if (tdsAmount > 0) {
+        tcsVal = tdsAmount;
+      } else if (is26As || amount < 50000) {
+        tcsVal = amount;
+      }
       if (tcsVal > 0) {
         acc.tcsCollected += tcsVal;
-        track(cls.normalizedCode || 'TCS-394 / 206C');
       }
+      track(cls.normalizedCode || 'TCS-394 / 206C');
       return;
     }
 
@@ -581,7 +688,7 @@ function applyClassificationToAccumulator(
       if (tdsAmount > 0) {
         acc.tdsOther += tdsAmount;
         track(cls.normalizedCode || 'TDS-194*');
-      } else if (amount > 0 && descLower.includes('tax deducted')) {
+      } else if (amount > 0 && (is26As || descLower.includes('tax deducted'))) {
         acc.tdsOther += amount;
         track(cls.normalizedCode || 'TDS-194*');
       }
@@ -591,13 +698,63 @@ function applyClassificationToAccumulator(
       const unrecognizedAmt = amount > 0 ? amount : tdsAmount;
       if (codeKey && unrecognizedAmt > 0) {
         const prev = acc.unmappedEntries.get(codeKey);
+        const shownCode = displayCode || codeKey;
         acc.unmappedEntries.set(codeKey, {
           codeKey,
+          displayCode: shownCode,
           amount: (prev?.amount ?? 0) + unrecognizedAmt,
+          meta: `New ITD Code (${shownCode}) — pick field to teach parser`,
         });
       }
     }
   }
+}
+
+/**
+ * STAGE 2: Dual-Act Semantic & Learned Brain Classifier for an assembled PDF/Text block.
+ */
+export function classifyAisBlock(
+  block: AssembledAisBlock,
+  acc?: AisAccumulator,
+): { cls: ItdCodeClassification; codeKey: string; learnedTargetField?: ImportTargetField } {
+  const targetAcc = acc ?? createAisAccumulator();
+  const codeKey = block.normalizedCodeKey || normalizeCodeKey(block.code);
+  const rawUpperCode = block.code.replace(/\s+/g, ' ').trim().toUpperCase();
+  const isTcsHint = /\bTCS\b|\b206C\b|\b394\b/i.test(block.code) || block.form26AsPart === 'part3';
+
+  const lookupKeys = [codeKey, rawUpperCode].filter(Boolean);
+  let learnedTargetField: ImportTargetField | undefined;
+  for (const k of lookupKeys) {
+    const rule = targetAcc.learnedJsonCodes[k];
+    if (rule && isParserRuleActive(rule)) {
+      learnedTargetField = rule.targetField as ImportTargetField;
+      break;
+    }
+  }
+
+  const cls = classifyItdCodeOrDescription(block.code, block.description);
+
+  if (acc) {
+    if (
+      !tryApplyLearnedRule(lookupKeys, block.grossAmount, block.tdsOrTcsAmount, acc, isTcsHint)
+    ) {
+      applyClassificationToAccumulator(
+        cls,
+        codeKey,
+        block.code || codeKey,
+        block.description.toLowerCase(),
+        block.grossAmount,
+        block.tdsOrTcsAmount,
+        acc,
+        {
+          isForm26AsRow: block.isForm26AsRow,
+          sawChildTaxCol: block.sawChildTaxCol,
+        },
+      );
+    }
+  }
+
+  return { cls, codeKey, learnedTargetField };
 }
 
 function classifyAndAccumulateEntry(entry: Record<string, unknown>, acc: AisAccumulator): void {
@@ -662,13 +819,16 @@ function classifyAndAccumulateEntry(entry: Record<string, unknown>, acc: AisAccu
       ? `${catRaw}::${subCatRaw}`
       : codeRaw || catRaw || subCatRaw;
 
+  const compactKey = normalizeCodeKey(codeRaw || catRaw);
+  const isTcsHint = /\bTCS\b|\b206C\b|\b394\b/i.test(codeRaw || catRaw);
+
   // Check learned JSON code rules before built-in dual-act classification
-  if (tryApplyLearnedRule([codeKey, codeRaw, catRaw], amount, tdsAmount, acc)) {
+  if (tryApplyLearnedRule([codeKey, codeRaw, compactKey, catRaw], amount, tdsAmount, acc, isTcsHint)) {
     return;
   }
 
   const cls = classifyItdCodeOrDescription(codeRaw || catRaw, descRaw);
-  applyClassificationToAccumulator(cls, codeKey, descRaw, amount, tdsAmount, acc);
+  applyClassificationToAccumulator(cls, codeKey, codeRaw || catRaw, descRaw, amount, tdsAmount, acc);
 }
 
 function walkAndCollectEntries(node: unknown, acc: AisAccumulator): void {
@@ -955,7 +1115,7 @@ function buildRowsAndNotesFromAccumulator(
                 ? 'Deductions'
                 : 'Other Sources',
       label: `Learned ITD Code (${bucket.codeKey})`,
-      sectionTag: `LEARNED · ${bucket.codeKey.slice(0, 24)}`,
+      sectionTag: `LEARNED · ${bucket.codeKey}`,
       targetField: bucket.targetField,
       amount: bucket.amount,
       selected: true,
@@ -968,12 +1128,12 @@ function buildRowsAndNotesFromAccumulator(
       id: `ais-unmapped-${unmapped.codeKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
       source: 'ais',
       category: 'Other Sources',
-      label: `Unrecognized Code (${unmapped.codeKey})`,
+      label: `Unrecognized Code (${unmapped.displayCode})`,
       sectionTag: 'UNMAPPED CODE',
       targetField: 'otherSources.fdRdBondInterest',
       amount: unmapped.amount,
       selected: false,
-      meta: `Unmapped ITD Code: ${unmapped.codeKey}`,
+      meta: unmapped.meta,
       unmappedCodeKey: unmapped.codeKey,
     });
   }
@@ -992,8 +1152,19 @@ function buildRowsAndNotesFromAccumulator(
     );
   }
   if (acc.hasRent194I) {
+    const rentSuffix =
+      acc.rent194IAmount > 0 ? ` (${formatInrShort(acc.rent194IAmount)} gross rent detected)` : '';
     caNotes.push(
-      'Detected Sec 393(1) / 194I Rent Received TDS — verify rental income under House Property (Let-Out) or Business Income.',
+      `Detected Sec 393(1) / 194I Rent Received TDS${rentSuffix} — verify rental income under House Property (Let-Out) with municipal tax & loan interest context.`,
+    );
+  }
+  if (acc.hasProperty194IA) {
+    const propSuffix =
+      acc.property194IAAmount > 0
+        ? ` (${formatInrShort(acc.property194IAAmount)} gross property consideration detected)`
+        : '';
+    caNotes.push(
+      `Detected Sec 194IA / SFT-012 Immovable Property Transaction${propSuffix} — verify Capital Gains (sale) or source of funds (purchase) separately.`,
     );
   }
   if (acc.hasWinnings194B) {
@@ -1137,7 +1308,7 @@ export function createSampleAisPreview(): ParsedImportPreview {
 }
 
 // ============================================================================
-// PDF / TEXT PARSING HELPERS (DYNAMIC X-COLUMNS + SUMMARY-VS-DETAIL GUARD)
+// STAGE 1: 2D SPATIAL BLOCK ASSEMBLER (DYNAMIC X/Y CLUSTERING + MULTI-LINE)
 // ============================================================================
 
 interface SpatialPdfLine {
@@ -1147,9 +1318,9 @@ interface SpatialPdfLine {
   text: string;
 }
 
-interface PageColumnLayout {
-  codeX?: number;
-  descX?: number;
+interface PageColumnBounds {
+  codeMaxX: number;
+  descMaxX: number;
   countX?: number;
   amountX?: number;
   tdsX?: number;
@@ -1163,20 +1334,64 @@ interface NumericToken {
   isFormatted: boolean;
 }
 
-const AIS_CODE_START_RE =
-  /^(?:(?:TDS|TCS)[-\s]*\d{3}(?:[A-Z]{1,2})?(?:\s*\(\s*\d+\s*\)\s*(?:\[\s*Table\s*:\s*S\.?\s*No\.?\s*\d+(?:\s*\(\s*[ivx]+\s*\))?\s*\])?)?|SFT[-\s]*\d{3}(?:\([A-Z]\))?)/i;
+const PREFIXED_ITD_CODE_RE =
+  /\b(?:TDS|TCS|SFT)[-\s]?\d+(?:[A-Z]{0,2})(?:\(\d+\))?(?:\s*\[Table:\s*S\.?No\.?\s*[\w()./-]+\])?/i;
 
-const AIS_CODE_EXACT_RE =
-  /(?:TDS|TCS)[-\s]*\d{3}(?:[A-Z]{1,2})?(?:\s*\(\s*\d+\s*\)\s*(?:\[\s*Table\s*:\s*S\.?\s*No\.?\s*\d+(?:\s*\(\s*[ivx]+\s*\))?\s*\])?)?|SFT[-\s]*\d{3}(?:\([A-Z]\))?/i;
+const STANDALONE_SECTION_RE =
+  /\b(?:192A|192|193|194(?:IA|IB|BA|BB|A|B|C|H|I|J|K|O|S)?|206C(?:\(\w+\))?|392|393\(\d+\)|394)\b/i;
+
+const TABLE_WRAP_FRAGMENT_RE =
+  /^\s*\[\s*Table\s*:\s*S\.?\s*No\.?\s*[\w()./-]+\s*\]/i;
+
+const CHILD_DATE_RE =
+  /\b\d{2}[-/]\d{2}[-/]\d{4}\b|\b\d{2}[-/\s](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-/\s]\d{4}\b/i;
+
+const CHILD_STATUS_RE = /\b(?:active|inactive|duplicate|modified|deleted)\b/i;
+
+const PAGE_FOOTER_HEADER_RE =
+  /^(?:page\s+\d+(?:\s+of\s+\d+)?|generated\s+on|downloaded\s+on|computer\s+generated|disclaimer|note\s*:|annual\s+information\s+statement|taxpayer\s+information\s+summary|part\s+[a-z]\b|tds\/tcs\s+information|sft\s+information|payment\s+of\s+taxes|demand\s+and\s+refund)/i;
+
+function detectTopDownPageOrientation(items: PdfTextItem[]): Map<number, boolean> {
+  const pageStats = new Map<number, { headerY?: number; footerY?: number }>();
+  for (const it of items) {
+    const s = (it.str || '').trim();
+    if (!s) continue;
+    let st = pageStats.get(it.page);
+    if (!st) {
+      st = {};
+      pageStats.set(it.page, st);
+    }
+    if (
+      st.headerY === undefined &&
+      /\b(?:PART[-\s]*[ABIV]|ANNUAL\s+INFORMATION|TAXPAYER\s+INFORMATION|INFORMATION\s+CODE)\b/i.test(s)
+    ) {
+      st.headerY = it.y;
+    }
+    if (st.footerY === undefined && /\bpage\s+\d+(?:\s+of\s+\d+)?\b/i.test(s)) {
+      st.footerY = it.y;
+    }
+  }
+  const topDownByPage = new Map<number, boolean>();
+  for (const [page, st] of pageStats.entries()) {
+    // In top-down coordinate systems (e.g. OCR/canvas), header Y < footer Y
+    topDownByPage.set(page, st.headerY !== undefined && st.footerY !== undefined && st.headerY < st.footerY);
+  }
+  return topDownByPage;
+}
 
 function reconstructSpatialLines(items: PdfTextItem[]): SpatialPdfLine[] {
   const cleaned = items
     .map((it) => ({ ...it, str: (it.str || '').replace(/\s+/g, ' ').trim() }))
     .filter((it) => it.str.length > 0);
 
+  const topDownByPage = detectTopDownPageOrientation(cleaned);
+
   cleaned.sort((a, b) => {
     if (a.page !== b.page) return a.page - b.page;
-    if (Math.abs(a.y - b.y) > 4.5) return b.y - a.y;
+    if (Math.abs(a.y - b.y) > 4.5) {
+      const topDown = topDownByPage.get(a.page) === true;
+      return topDown ? a.y - b.y : b.y - a.y;
+    }
     return a.x - b.x;
   });
 
@@ -1185,10 +1400,14 @@ function reconstructSpatialLines(items: PdfTextItem[]): SpatialPdfLine[] {
     const last = lines[lines.length - 1];
     if (last && last.page === item.page && Math.abs(last.y - item.y) <= 4.5) {
       last.items.push(item);
-      last.text = `${last.text} ${item.str}`;
     } else {
-      lines.push({ page: item.page, y: item.y, items: [item], text: item.str });
+      lines.push({ page: item.page, y: item.y, items: [item], text: '' });
     }
+  }
+
+  for (const line of lines) {
+    line.items.sort((a, b) => a.x - b.x);
+    line.text = line.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
   }
   return lines;
 }
@@ -1202,6 +1421,33 @@ function stripSectionCitations(text: string): string {
     .replace(/\bS\.?\s*No\.?\s*\d+(?:\([ivx]+\))?/gi, ' ');
 }
 
+function isIsolatedYearToken(val: number, raw: string): boolean {
+  return !/[,.\u20B9]|rs|inr/i.test(raw) && val >= 2020 && val <= 2030;
+}
+
+function parseNumericToken(raw: string, contextLine: string): number | null {
+  const cleaned = raw
+    .replace(/(?:\u20B9|\u00E2\u201A\u00B9|rs\.?|inr|\s)+/gi, '')
+    .replace(/^\((.+)\)$/, '-$1');
+  if (!/^\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?$|^\d{1,10}(?:\.\d{1,2})?$/.test(cleaned)) {
+    return null;
+  }
+  const val = Math.round(toNum(cleaned));
+  if (!Number.isFinite(val) || val < 0) return null;
+  if (isIsolatedYearToken(val, raw)) return null;
+  if (/^\d{7}$/.test(cleaned) && new RegExp(`bsr\\D{0,6}${cleaned}`, 'i').test(contextLine)) {
+    return null;
+  }
+  return val;
+}
+
+function parseItemNumericToken(item: PdfTextItem, lineText: string): NumericToken | null {
+  const val = parseNumericToken(item.str, lineText);
+  if (val === null) return null;
+  const isFormatted = /[,.\u20B9]|rs|inr/i.test(item.str);
+  return { val, x: item.x, raw: item.str, isFormatted };
+}
+
 function extractLastPositiveAmount(text: string, allowSmallIntegers = false): number {
   const normalized = stripSectionCitations(text).replace(/,\s+(?=\d)/g, ',');
   const pattern = allowSmallIntegers
@@ -1211,176 +1457,234 @@ function extractLastPositiveAmount(text: string, allowSmallIntegers = false): nu
   if (!matches) return 0;
   for (let i = matches.length - 1; i >= 0; i--) {
     const raw = matches[i];
-    const val = Math.round(toNum(raw.replace(/^(?:rs\.?|inr)\s*/i, '')));
-    if (val <= 0) continue;
-    if (!/(?:\u20B9|[,.]|rs|inr)/i.test(raw) && val >= 2020 && val <= 2030) continue;
-    if (/^\d{7}$/.test(raw.trim()) && new RegExp(`bsr\\D{0,6}${raw.trim()}`, 'i').test(normalized)) continue;
-    return val;
+    const val = parseNumericToken(raw, normalized);
+    if (val !== null && val > 0) return val;
   }
   return 0;
-}
-
-function parseItemNumericToken(item: PdfTextItem, lineText: string): NumericToken | null {
-  const cleaned = item.str
-    .replace(/(?:\u20B9|\u00E2\u201A\u00B9|rs\.?|inr|\s)+/gi, '')
-    .replace(/^\((.+)\)$/, '-$1');
-  if (!/^\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?$|^\d{1,10}(?:\.\d{1,2})?$/.test(cleaned)) {
-    return null;
-  }
-  const val = Math.round(toNum(cleaned));
-  if (!Number.isFinite(val) || val < 0) return null;
-  const isFormatted = /[,.\u20B9]|rs|inr/i.test(item.str);
-  if (!isFormatted && val >= 2020 && val <= 2030) return null;
-  if (/^\d{7}$/.test(cleaned) && new RegExp(`bsr\\D{0,6}${cleaned}`, 'i').test(lineText)) return null;
-  return { val, x: item.x, raw: item.str, isFormatted };
 }
 
 function isNonHeaderDataOrTitleLine(text: string): boolean {
   const trimmed = text.trim();
   if (/^part\s*[-–]?\s*(?:i{1,3}|iv|v|vi|vii|[a-z]|\d)\b/i.test(trimmed)) return true;
-  if (AIS_CODE_START_RE.test(trimmed)) return true;
-  if (/\b\d{2}[-/]\d{2}[-/]\d{4}\b/.test(trimmed)) return true;
+  if (new RegExp(`^${PREFIXED_ITD_CODE_RE.source}`, 'i').test(trimmed)) return true;
+  if (CHILD_DATE_RE.test(trimmed)) return true;
   if (/\d{1,3}(?:,\d{2,3})+|\d+\.\d{2}/.test(trimmed)) return true;
   return false;
 }
 
-function detectSummaryHeaderLayout(line: SpatialPdfLine): PageColumnLayout | null {
+function detectColumnHeaders(line: SpatialPdfLine): Partial<PageColumnBounds> | null {
   if (isNonHeaderDataOrTitleLine(line.text)) return null;
   const lower = line.text.toLowerCase();
+
   const hasCount = /\bcount\b/.test(lower);
   const hasAmount = /\bamount\b/.test(lower);
   const hasCode = /information\s*code|\binfo\s*code\b|\bsr\.?\s*no/.test(lower);
   const hasDesc = /information\s*description|\bdescription\b/.test(lower);
-  if (!(hasCount && hasAmount) && !(hasCode && hasAmount && hasDesc)) return null;
-
-  const layout: PageColumnLayout = {};
-  for (const it of line.items) {
-    const s = it.str.toLowerCase();
-    if (layout.codeX === undefined && /information\s*code|\binfo\s*code\b|^code$/.test(s)) {
-      layout.codeX = it.x;
-    } else if (layout.descX === undefined && /description/.test(s)) {
-      layout.descX = it.x;
-    } else if (layout.countX === undefined && /\bcount\b/.test(s)) {
-      layout.countX = it.x;
-    } else if (layout.amountX === undefined && /\bamount\b/.test(s) && !/deduct|collect/.test(s)) {
-      layout.amountX = it.x;
-    }
-  }
-  return layout.amountX !== undefined || layout.countX !== undefined ? layout : null;
-}
-
-function detectDetailHeaderLayout(line: SpatialPdfLine): PageColumnLayout | null {
-  if (isNonHeaderDataOrTitleLine(line.text)) return null;
-  const lower = line.text.toLowerCase();
   const hasStatus = /\bstatus\b/.test(lower);
   const hasTaxCol = /tax\s*deducted|tax\s*collected|\btds\s*deducted|\btcs\s*collected/.test(lower);
   const hasAmtCol = /amount\s*paid|amount\s*credited|gross\s*amount|transaction\s*amount|\bamount\b/.test(lower);
   const hasContextCol = /\bdate\b|deductor|collector|information\s*source|particulars|quarter|reported/.test(lower);
-  const isValidHeader = (hasTaxCol && (hasAmtCol || hasStatus || hasContextCol)) || (hasStatus && hasAmtCol);
-  if (!isValidHeader) return null;
 
-  const layout: PageColumnLayout = {};
+  const isSummaryHeader = (hasCount && hasAmount) || (hasCode && hasAmount && hasDesc);
+  const isDetailHeader = (hasTaxCol && (hasAmtCol || hasStatus || hasContextCol)) || (hasStatus && hasAmtCol);
+  if (!isSummaryHeader && !isDetailHeader) return null;
+
+  const detected: Partial<PageColumnBounds> = {};
+  let descX: number | undefined;
+
   for (const it of line.items) {
     const s = it.str.toLowerCase();
-    if (layout.statusX === undefined && /\bstatus\b/.test(s)) {
-      layout.statusX = it.x;
+    if (descX === undefined && /description/.test(s)) {
+      descX = it.x;
+    } else if (detected.countX === undefined && /\bcount\b/.test(s)) {
+      detected.countX = it.x;
+    } else if (detected.statusX === undefined && /\bstatus\b/.test(s)) {
+      detected.statusX = it.x;
     } else if (
-      layout.tdsX === undefined &&
+      detected.tdsX === undefined &&
       /tax\s*deduct|tax\s*collect|tds\s*deduct|tcs\s*collect|^tds$|^tcs$/.test(s)
     ) {
-      layout.tdsX = it.x;
+      detected.tdsX = it.x;
     } else if (
-      layout.amountX === undefined &&
-      /amount\s*paid|amount\s*credit|gross\s*amount|transaction\s*amount|^amount$/.test(s) &&
+      detected.amountX === undefined &&
+      /amount\s*paid|amount\s*credit|gross\s*amount|transaction\s*amount|\bamount\b/.test(s) &&
       !/deduct|collect/.test(s)
     ) {
-      layout.amountX = it.x;
+      detected.amountX = it.x;
     }
   }
-  return layout.amountX !== undefined || layout.tdsX !== undefined || layout.statusX !== undefined
-    ? layout
-    : null;
+
+  if (descX !== undefined) {
+    detected.codeMaxX = Math.max(90, descX - 5);
+  }
+  const rightAnchor = detected.countX ?? detected.amountX;
+  if (isSummaryHeader && rightAnchor !== undefined) {
+    detected.descMaxX = Math.max(240, rightAnchor - 5);
+  }
+  return detected;
 }
 
-function pickSummaryAmountFromLine(
+function defaultColumnBounds(): PageColumnBounds {
+  return { codeMaxX: 165, descMaxX: 415 };
+}
+
+function extractSummaryNumbersAndText(
   line: SpatialPdfLine,
-  layout: PageColumnLayout | null,
-  stripCodeText: string,
-): { found: boolean; amount: number; descriptionPart: string } {
-  const tokens: NumericToken[] = [];
-  let descParts: string[] = [];
-  let hitNumericZone = false;
+  bounds: PageColumnBounds,
+  codeTokenToStrip: string,
+): { found: boolean; count: number; amount: number; descriptionPart: string } {
+  const rightThreshold = Math.min(bounds.descMaxX, 380);
+  const countAndAmtTokens: NumericToken[] = [];
+  const textParts: string[] = [];
 
   for (const it of line.items) {
     const tok = parseItemNumericToken(it, line.text);
-    const inCountOrAmtZone =
-      layout !== null &&
-      ((layout.countX !== undefined && Math.abs(it.x - layout.countX) < 55) ||
-        (layout.amountX !== undefined && Math.abs(it.x - layout.amountX) < 55));
+    const inHeaderZone =
+      (bounds.countX !== undefined && Math.abs(it.x - bounds.countX) < 55) ||
+      (bounds.amountX !== undefined && Math.abs(it.x - bounds.amountX) < 55);
 
-    if (tok && inCountOrAmtZone) {
-      tokens.push(tok);
-      hitNumericZone = true;
+    if (tok && (inHeaderZone || (line.items.length > 1 && it.x >= rightThreshold))) {
+      countAndAmtTokens.push(tok);
       continue;
     }
-    if (!hitNumericZone) {
-      descParts.push(it.str);
+    textParts.push(it.str);
+  }
+
+  const descCleaned = textParts
+    .join(' ')
+    .replace(codeTokenToStrip, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Dynamic X-header match first (prevents swapping Count with 1–2 digit Amounts!)
+  if (countAndAmtTokens.length > 0 && (bounds.amountX !== undefined || bounds.countX !== undefined)) {
+    let pickedAmt: NumericToken | undefined;
+    let pickedCount: NumericToken | undefined;
+
+    if (bounds.amountX !== undefined) {
+      const amtCands = countAndAmtTokens.filter((t) => {
+        const dAmt = Math.abs(t.x - bounds.amountX!);
+        const dCnt = bounds.countX !== undefined ? Math.abs(t.x - bounds.countX) : Infinity;
+        return dAmt < 55 && dAmt <= dCnt;
+      });
+      if (amtCands.length > 0) {
+        amtCands.sort((a, b) => Math.abs(a.x - bounds.amountX!) - Math.abs(b.x - bounds.amountX!));
+        pickedAmt = amtCands[0];
+      }
+    }
+    if (bounds.countX !== undefined) {
+      const cntCands = countAndAmtTokens.filter((t) => {
+        if (t === pickedAmt) return false;
+        const dCnt = Math.abs(t.x - bounds.countX!);
+        return dCnt < 55;
+      });
+      if (cntCands.length > 0) {
+        cntCands.sort((a, b) => Math.abs(a.x - bounds.countX!) - Math.abs(b.x - bounds.countX!));
+        pickedCount = cntCands[0];
+      }
+    }
+
+    if (pickedAmt) {
+      return {
+        found: true,
+        count: pickedCount?.val ?? 0,
+        amount: pickedAmt.val,
+        descriptionPart: descCleaned,
+      };
     }
   }
 
-  // Dynamic X-coordinate resolution when summary header coordinates are known
-  if (layout && layout.amountX !== undefined && tokens.length > 0) {
-    const amtCandidates = tokens.filter((t) => {
-      const dAmt = Math.abs(t.x - layout.amountX!);
-      const dCnt = layout.countX !== undefined ? Math.abs(t.x - layout.countX) : Infinity;
-      return dAmt < 55 && dAmt <= dCnt;
-    });
-    if (amtCandidates.length > 0) {
-      amtCandidates.sort((a, b) => Math.abs(a.x - layout.amountX!) - Math.abs(b.x - layout.amountX!));
-      const cleanDesc = descParts.join(' ').replace(stripCodeText, '').trim();
-      return { found: true, amount: amtCandidates[0].val, descriptionPart: cleanDesc };
-    }
+  // Fallback for right-side numeric cluster without explicit summary headers
+  if (countAndAmtTokens.length >= 2) {
+    const last = countAndAmtTokens[countAndAmtTokens.length - 1];
+    const secondLast = countAndAmtTokens[countAndAmtTokens.length - 2];
+    return {
+      found: true,
+      count: secondLast.val,
+      amount: last.val,
+      descriptionPart: descCleaned,
+    };
+  }
+  if (countAndAmtTokens.length === 1 && countAndAmtTokens[0].isFormatted) {
+    return {
+      found: true,
+      count: 0,
+      amount: countAndAmtTokens[0].val,
+      descriptionPart: descCleaned,
+    };
   }
 
-  // Fallback when no header X-coords exist (single-item lines or text exports)
-  const sanitized = stripSectionCitations(stripCodeText ? line.text.replace(stripCodeText, ' ') : line.text)
+  // Fallback for single-item lines (e.g. text-flattened summary rows or continuation lines)
+  const sanitized = stripSectionCitations(
+    codeTokenToStrip ? line.text.replace(codeTokenToStrip, ' ') : line.text,
+  )
     .replace(/,\s+(?=\d)/g, ',')
     .trim();
-  const tailMatch = sanitized.match(
+
+  const pairMatch = sanitized.match(
     /^(.*?)\s+(\d{1,5})\s+(?:(?:\u20B9|rs\.?|inr)\s*)?(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d{1,10}(?:\.\d{1,2})?)\s*$/i,
   );
-  if (tailMatch) {
-    const descBefore = tailMatch[1].trim();
-    const rawAmt = tailMatch[3];
-    const amt = Math.round(toNum(rawAmt));
-    const isIsolatedYear = !/[,.\u20B9]/.test(rawAmt) && amt >= 2020 && amt <= 2030;
-    if (amt >= 0 && !isIsolatedYear) {
-      return { found: true, amount: amt, descriptionPart: descBefore };
+  if (pairMatch) {
+    const countVal = Math.round(toNum(pairMatch[2]));
+    const amtVal = parseNumericToken(pairMatch[3], sanitized);
+    if (amtVal !== null && amtVal >= 0 && !isIsolatedYearToken(countVal, pairMatch[2])) {
+      return {
+        found: true,
+        count: countVal,
+        amount: amtVal,
+        descriptionPart: pairMatch[1].trim(),
+      };
     }
   }
 
-  return { found: false, amount: 0, descriptionPart: stripCodeText ? line.text.replace(stripCodeText, '').trim() : line.text };
+  // Single formatted amount fallback (e.g. "SFT-015 Dividend Income 21,000.00")
+  if (!bounds.countX && /[,.\u20B9]|rs|inr/i.test(sanitized)) {
+    const amt = extractLastPositiveAmount(sanitized);
+    if (amt > 0) {
+      return {
+        found: true,
+        count: 0,
+        amount: amt,
+        descriptionPart: sanitized,
+      };
+    }
+  }
+
+  return { found: false, count: 0, amount: 0, descriptionPart: descCleaned };
 }
 
-function pickDetailAmountsFromLine(
+function extractChildDetailRow(
   line: SpatialPdfLine,
-  layout: PageColumnLayout | null,
-): { grossAmount: number; taxAmount: number; hasExplicitTaxCol: boolean } {
-  // 1. Dynamic X-coordinate matching (never swaps even for 1-digit dividend or 0 TDS)
-  if (layout && (layout.amountX !== undefined || layout.tdsX !== undefined)) {
+  bounds: PageColumnBounds,
+): AisChildDetailRow {
+  const lower = line.text.toLowerCase();
+  let status: AisChildDetailRow['status'] = 'unknown';
+  if (/\b(?:inactive)\b/.test(lower)) status = 'inactive';
+  else if (/\b(?:duplicate)\b/.test(lower)) status = 'duplicate';
+  else if (/\b(?:deleted)\b/.test(lower)) status = 'deleted';
+  else if (/\b(?:modified)\b/.test(lower)) status = 'modified';
+  else if (/\b(?:active)\b/.test(lower)) status = 'active';
+
+  // Skip parsing numbers on excluded rows
+  if (status === 'inactive' || status === 'duplicate' || status === 'deleted') {
+    return { rawText: line.text, status, grossAmount: 0, tdsOrTcsAmount: 0, hasExplicitTaxCol: false };
+  }
+
+  // 1. Dynamic X-coordinate matching ONLY when detail tax column header (tdsX) is known
+  if (bounds.tdsX !== undefined) {
     let grossAmount = 0;
-    let taxAmount = 0;
+    let tdsOrTcsAmount = 0;
     let foundGross = false;
     let foundTax = false;
 
     for (const it of line.items) {
       const tok = parseItemNumericToken(it, line.text);
       if (!tok) continue;
-      const dAmt = layout.amountX !== undefined ? Math.abs(it.x - layout.amountX) : Infinity;
-      const dTds = layout.tdsX !== undefined ? Math.abs(it.x - layout.tdsX) : Infinity;
+      const dAmt = bounds.amountX !== undefined ? Math.abs(it.x - bounds.amountX) : Infinity;
+      const dTds = Math.abs(it.x - bounds.tdsX);
 
       if (dTds < 55 && dTds < dAmt) {
-        taxAmount = tok.val;
+        tdsOrTcsAmount = tok.val;
         foundTax = true;
       } else if (dAmt < 55 && dAmt <= dTds) {
         grossAmount = tok.val;
@@ -1389,14 +1693,46 @@ function pickDetailAmountsFromLine(
     }
 
     if (foundGross || foundTax) {
-      return { grossAmount, taxAmount, hasExplicitTaxCol: foundTax };
+      return {
+        rawText: line.text,
+        status,
+        grossAmount,
+        tdsOrTcsAmount,
+        hasExplicitTaxCol: foundTax,
+      };
     }
   }
 
-  // 2. Fallback: extract trailing numeric columns after status token (Active) or right end of line
-  const statusMatch = line.text.match(/\bactive\b(.*)$/i);
-  const tailSource = (statusMatch ? statusMatch[1] : line.text)
-    .replace(/\b\d{2}[-/]\d{2}[-/]\d{4}\b/g, ' ')
+  // 2. Spatial right-side numeric clustering (x >= 380)
+  const rightTokens: NumericToken[] = [];
+  for (const it of line.items) {
+    if (it.x < 380) continue;
+    const tok = parseItemNumericToken(it, line.text);
+    if (tok) rightTokens.push(tok);
+  }
+  if (rightTokens.length >= 2) {
+    return {
+      rawText: line.text,
+      status,
+      grossAmount: rightTokens[rightTokens.length - 2].val,
+      tdsOrTcsAmount: rightTokens[rightTokens.length - 1].val,
+      hasExplicitTaxCol: true,
+    };
+  }
+  if (rightTokens.length === 1) {
+    return {
+      rawText: line.text,
+      status,
+      grossAmount: rightTokens[0].val,
+      tdsOrTcsAmount: 0,
+      hasExplicitTaxCol: false,
+    };
+  }
+
+  // 3. Fallback for single-item lines: trailing numbers after status keyword
+  const statusSplit = line.text.match(/\b(?:active|modified)\b(.*)$/i);
+  const tailSource = (statusSplit ? statusSplit[1] : line.text)
+    .replace(CHILD_DATE_RE, ' ')
     .replace(/,\s+(?=\d)/g, ',');
 
   const nums: number[] = [];
@@ -1405,112 +1741,134 @@ function pickDetailAmountsFromLine(
   );
   if (matches) {
     for (const raw of matches) {
-      const clean = raw.replace(/^(?:rs\.?|inr)\s*/i, '');
-      const val = Math.round(toNum(clean));
-      if (!/[,.\u20B9]/.test(clean) && val >= 2020 && val <= 2030) continue;
-      nums.push(val);
+      const val = parseNumericToken(raw, tailSource);
+      if (val !== null) nums.push(val);
     }
   }
 
   if (nums.length >= 2) {
     return {
+      rawText: line.text,
+      status,
       grossAmount: nums[nums.length - 2],
-      taxAmount: nums[nums.length - 1],
+      tdsOrTcsAmount: nums[nums.length - 1],
       hasExplicitTaxCol: true,
     };
   }
   if (nums.length === 1) {
-    return { grossAmount: nums[0], taxAmount: 0, hasExplicitTaxCol: false };
+    return {
+      rawText: line.text,
+      status,
+      grossAmount: nums[0],
+      tdsOrTcsAmount: 0,
+      hasExplicitTaxCol: false,
+    };
   }
-  return { grossAmount: 0, taxAmount: 0, hasExplicitTaxCol: false };
+  return { rawText: line.text, status, grossAmount: 0, tdsOrTcsAmount: 0, hasExplicitTaxCol: false };
+}
+
+function detectSummaryBlockStart(
+  line: SpatialPdfLine,
+  currentPart: 'unknown' | 'part1' | 'part3' | 'part4',
+): { code: string; isForm26AsRow: boolean } | null {
+  const text = line.text.trim();
+
+  // Never treat a wrapped "[Table: S.No. X]" continuation line as a new code start
+  if (TABLE_WRAP_FRAGMENT_RE.test(text) || /^\(\s*sec(?:tion)?/i.test(text)) {
+    return null;
+  }
+
+  // 1. Explicit TDS/TCS/SFT code anywhere in the left region (x < 220)
+  const leftItems = line.items.filter((it) => it.x < 220);
+  const leftText = leftItems.map((it) => it.str).join(' ').trim();
+  const prefixedMatch = leftText.match(PREFIXED_ITD_CODE_RE);
+  if (prefixedMatch) {
+    return {
+      code: prefixedMatch[0].replace(/\s+/g, ' ').trim(),
+      isForm26AsRow: currentPart === 'part1' || currentPart === 'part3',
+    };
+  }
+
+  // 2. Standalone section code (192, 192A, 193, 194*, 206C, 392, 393(1), 394)
+  // Avoid false triggers on prose sentences mentioning "(Section 244A)" or "(Section 393(1) ...)"
+  const strippedLeft = stripSectionCitations(leftText);
+  const standaloneInLeft = strippedLeft.match(STANDALONE_SECTION_RE);
+  if (standaloneInLeft && !CHILD_DATE_RE.test(text) && !CHILD_STATUS_RE.test(text)) {
+    // Require either Form 26AS Part I/III context OR the standalone code token is its own short item
+    const rawCode = standaloneInLeft[0].replace(/\s+/g, '').toUpperCase();
+    const looksLike26AsPartRow = currentPart === 'part1' || currentPart === 'part3';
+    const isShortCodeCell = leftItems.some((it) =>
+      new RegExp(`^${STANDALONE_SECTION_RE.source}$`, 'i').test(it.str.trim()),
+    );
+    if (looksLike26AsPartRow || isShortCodeCell) {
+      const prefix = /^206C|^394/.test(rawCode) ? 'TCS-' : 'TDS-';
+      return {
+        code: `${prefix}${rawCode}`,
+        isForm26AsRow: looksLike26AsPartRow,
+      };
+    }
+  }
+
+  return null;
+}
+
+function finalizeAssembledBlock(block: AssembledAisBlock): AssembledAisBlock {
+  let childGrossSum = 0;
+  let childTaxSum = 0;
+  let sawChildTaxCol = false;
+
+  for (const child of block.childRows) {
+    if (child.status === 'inactive' || child.status === 'duplicate' || child.status === 'deleted') {
+      continue;
+    }
+    childGrossSum += child.grossAmount;
+    if (child.hasExplicitTaxCol) {
+      sawChildTaxCol = true;
+      if (child.tdsOrTcsAmount > 0) {
+        childTaxSum += child.tdsOrTcsAmount;
+      }
+    } else if (child.tdsOrTcsAmount > 0) {
+      childTaxSum += child.tdsOrTcsAmount;
+    }
+  }
+
+  // Zero Double-Counting Rule:
+  // Use summaryGrossAmount when present (never add childGrossSum on top);
+  // fallback to childGrossSum only when summaryGrossAmount === 0 (e.g. Form 26AS child-only sections).
+  const grossAmount = block.summaryGrossAmount > 0 ? block.summaryGrossAmount : childGrossSum;
+  const tdsOrTcsAmount = childTaxSum;
+
+  return {
+    ...block,
+    normalizedCodeKey: normalizeCodeKey(block.code),
+    grossAmount,
+    tdsOrTcsAmount,
+    sawChildTaxCol,
+  };
 }
 
 /**
- * Pure spatial & reading-order parser for AIS PDF, TIS PDF, and Form 26AS PDF text items.
- * Supports BOTH Income Tax Act, 2025 (TY 2026-27) and Income Tax Act, 1961 (Legacy AYs)
- * with dynamic X-column headers, wrapped descriptions, and zero summary/detail double-counting.
+ * STAGE 1: 2D Spatial Block Assembler over PDF text items.
+ * Dynamically detects page orientation and column X-bounds, stitches multi-line wrapped
+ * summaries (including TDS-393(1) + [Table: S.No. X]), attaches Active child detail rows,
+ * skips Inactive/Duplicate/Deleted rows, and prevents gross-vs-TDS swapping & double-counting.
  */
-export function extractAisOr26AsFromTextItems(
-  items: PdfTextItem[],
-  fileName = 'AIS_26AS.pdf',
-): ParsedImportPreview {
+export function assembleAisDocumentBlocks(items: PdfTextItem[]): AssembledAisDocument {
   const lines = reconstructSpatialLines(items);
-  const acc = createAisAccumulator();
+  const blocks: AssembledAisBlock[] = [];
+  const challanRows: ChallanRow[] = [];
+  let challanTotal = 0;
+  let assessmentYear: string | undefined;
 
   let currentPart: 'unknown' | 'part1' | 'part3' | 'part4' = 'unknown';
-  let summaryLayout: PageColumnLayout | null = null;
-  let detailLayout: PageColumnLayout | null = null;
+  let pageBounds: PageColumnBounds = defaultColumnBounds();
   let lastPage = -1;
+  let activeBlock: AssembledAisBlock | null = null;
 
-  interface ActiveAisSection {
-    codeKey: string;
-    code: string;
-    cls: ItdCodeClassification;
-    hasSummaryAmount: boolean;
-  }
-
-  let pendingSummary: { code: string; descParts: string[]; page: number } | null = null;
-  const sectionState: { active: ActiveAisSection | null } = { active: null };
-
-  const summaryHandledCodes = new Set<string>();
-  const tcsSectionStates = new Map<
-    string,
-    { summaryGross: number; childTaxSum: number; sawChildTax: boolean; fromPart3: boolean }
-  >();
-
-  const finalizeSummary = (code: string, desc: string, amount: number): void => {
-    const cleanCode = code.replace(/\s+/g, ' ').trim().toUpperCase();
-    const cleanDesc = desc.replace(/\s+/g, ' ').trim();
-    const codeKey = cleanCode || cleanDesc.slice(0, 48).toUpperCase();
-
-    // Check learned JSON code rules first
-    const learnedApplied = tryApplyLearnedRule([codeKey, cleanCode], amount, 0, acc);
-    const cls = classifyItdCodeOrDescription(cleanCode, cleanDesc);
-
-    sectionState.active = {
-      codeKey,
-      code: cleanCode,
-      cls,
-      hasSummaryAmount: amount > 0,
-    };
-    summaryHandledCodes.add(codeKey);
-
-    if (learnedApplied) return;
-
-    if (cls.bucket === 'tcs-394-206c') {
-      // Hold TCS summary amount separately: in AIS PDFs, summary shows gross transaction value,
-      // while child Active rows carry the actual TAX COLLECTED column.
-      const prev = tcsSectionStates.get(codeKey) ?? {
-        summaryGross: 0,
-        childTaxSum: 0,
-        sawChildTax: false,
-        fromPart3: false,
-      };
-      prev.summaryGross += amount;
-      if (currentPart === 'part3') prev.fromPart3 = true;
-      tcsSectionStates.set(codeKey, prev);
-      acc.matchedCodes.add(cls.normalizedCode || 'TCS-394 / 206C');
-      return;
-    }
-
-    if (amount > 0) {
-      applyClassificationToAccumulator(cls, codeKey, cleanDesc.toLowerCase(), amount, 0, acc);
-    } else if (cls.bucket === 'vda-393-194s') {
-      acc.hasVda194S = true;
-      acc.matchedCodes.add(cls.normalizedCode || 'TDS-194S');
-    } else if (cls.bucket === 'rent-393-194i') {
-      acc.hasRent194I = true;
-      acc.matchedCodes.add(cls.normalizedCode || 'TDS-194I');
-    } else if (cls.bucket === 'winnings-194b') {
-      acc.hasWinnings194B = true;
-      acc.matchedCodes.add(cls.normalizedCode || 'TDS-194B');
-    } else if (cls.bucket === 'epf-192a') {
-      acc.hasEpf192A = true;
-      acc.matchedCodes.add(cls.normalizedCode || 'TDS-192A');
-    } else if (cls.bucket === 'sft004-info') {
-      acc.sft004Count += 1;
-      acc.matchedCodes.add('SFT-004');
-    }
+  const flushActiveBlock = (): void => {
+    if (!activeBlock) return;
+    blocks.push(finalizeAssembledBlock(activeBlock));
+    activeBlock = null;
   };
 
   for (const line of lines) {
@@ -1519,289 +1877,213 @@ export function extractAisOr26AsFromTextItems(
     const lower = text.toLowerCase();
 
     if (line.page !== lastPage) {
-      summaryLayout = null;
-      detailLayout = null;
+      pageBounds = defaultColumnBounds();
       lastPage = line.page;
     }
 
-    if (!acc.assessmentYear) {
+    if (!assessmentYear) {
       const ayMatch = text.match(/assessment\s*year[^\d]{0,10}(\d{4}\s*[-–]\s*\d{2,4})/i);
       if (ayMatch) {
-        acc.assessmentYear = `AY ${ayMatch[1].replace(/\s+/g, '')}`;
+        assessmentYear = `AY ${ayMatch[1].replace(/\s+/g, '')}`;
       } else {
         const tyMatch = text.match(/(?:tax|financial)\s*year[^\d]{0,10}(\d{4})\s*[-–]\s*(\d{2,4})/i);
         if (tyMatch) {
           const startYr = Number(tyMatch[1]);
           if (Number.isFinite(startYr) && startYr >= 2015 && startYr <= 2040) {
-            acc.assessmentYear = `AY ${startYr + 1}-${String((startYr + 2) % 100).padStart(2, '0')}`;
+            assessmentYear = `AY ${startYr + 1}-${String((startYr + 2) % 100).padStart(2, '0')}`;
           }
         }
       }
     }
 
-    // Form 26AS Part boundaries (check BEFORE dynamic table header detection)
+    // 1. Form 26AS Part boundaries (checked BEFORE column headers and block starts)
     if (/\bpart\s*[-–]?\s*i\b(?!\s*i)/i.test(text) && /tds|tax\s*deducted/i.test(text)) {
+      flushActiveBlock();
       currentPart = 'part1';
-      sectionState.active = null;
-      pendingSummary = null;
       continue;
     }
     if (/\bpart\s*[-–]?\s*iii\b/i.test(text) || /part\s*[-–]?\s*6\b.*tcs/i.test(text)) {
+      flushActiveBlock();
       currentPart = 'part3';
-      sectionState.active = null;
-      pendingSummary = null;
       continue;
     }
     if (/\bpart\s*[-–]?\s*iv\b/i.test(text) || /part\s*[-–]?\s*3\b.*advance|tax\s*paid/i.test(text)) {
+      flushActiveBlock();
       currentPart = 'part4';
-      sectionState.active = null;
-      pendingSummary = null;
       continue;
     }
     if (/\bpart\s*[-–]?\s*v\b/i.test(text) || /\bpart\s*[-–]?\s*ii\b/i.test(text)) {
+      flushActiveBlock();
       currentPart = 'unknown';
-      sectionState.active = null;
-      pendingSummary = null;
       continue;
     }
 
-    // Dynamic table column-header detection per page
-    const maybeSummaryHeader = detectSummaryHeaderLayout(line);
-    if (maybeSummaryHeader) {
-      summaryLayout = maybeSummaryHeader;
-      pendingSummary = null;
-      continue;
-    }
-    const maybeDetailHeader = detectDetailHeaderLayout(line);
-    if (maybeDetailHeader) {
-      detailLayout = maybeDetailHeader;
-      pendingSummary = null;
+    // 2. Dynamic column header detection per page
+    const detectedHeaders = detectColumnHeaders(line);
+    if (detectedHeaders) {
+      pageBounds = {
+        ...pageBounds,
+        ...detectedHeaders,
+      };
       continue;
     }
 
-    // Ignore major AIS section divider titles
-    if (/^(?:part\s+[a-z]\b|tds\/tcs\s+information|sft\s+information|payment\s+of\s+taxes|demand\s+and\s+refund)/i.test(lower) && !AIS_CODE_START_RE.test(text)) {
-      pendingSummary = null;
+    // 3. Skip page headers, footers, and section dividers
+    if (
+      PAGE_FOOTER_HEADER_RE.test(lower) &&
+      !PREFIXED_ITD_CODE_RE.test(text) &&
+      !/interest\s+(?:from|on)\s+/i.test(lower)
+    ) {
       continue;
     }
 
-    // A. Detect AIS Summary Header Row starting with TDS-* / TCS-* / SFT-* code
-    const codeStartMatch = text.match(AIS_CODE_START_RE);
-    if (codeStartMatch) {
-      pendingSummary = null;
-      const codeToken = codeStartMatch[0].trim();
-      const restOfLine = text.slice(codeStartMatch[0].length).trim();
-
-      // If this line has an explicit "Active"/"Inactive"/"Duplicate" status, treat as detail row rather than summary
-      if (/\b(?:active|inactive|duplicate)\b/i.test(restOfLine) && /\b\d{2}[-/]\d{2}[-/]\d{4}\b/.test(restOfLine)) {
-        // Fall through to detail row handling below
-      } else {
-        const picked = pickSummaryAmountFromLine(line, summaryLayout, codeToken);
-        if (picked.found) {
-          finalizeSummary(codeToken, picked.descriptionPart || restOfLine, picked.amount);
-          continue;
-        }
-        // Special single-value line (e.g. "SFT-015 Dividend Income 21,000.00" with no COUNT column)
-        const singleAmt = !summaryLayout?.countX ? extractLastPositiveAmount(restOfLine) : 0;
-        if (singleAmt > 0 && /[,.\u20B9]|rs|inr/i.test(restOfLine)) {
-          finalizeSummary(codeToken, restOfLine, singleAmt);
-          continue;
-        }
-        // Otherwise buffer wrapped multi-line description until numeric summary columns arrive
-        pendingSummary = {
-          code: codeToken,
-          descParts: restOfLine ? [restOfLine] : [],
-          page: line.page,
-        };
-        continue;
-      }
-    }
-
-    // B. Handle continuation lines for a wrapped AIS summary description
-    if (pendingSummary) {
-      const looksLikeChildDetail =
-        /\b\d{2}[-/]\d{2}[-/]\d{4}\b/.test(text) || /\b(?:active|inactive|duplicate)\b/i.test(text);
-      if (looksLikeChildDetail) {
-        finalizeSummary(pendingSummary.code, pendingSummary.descParts.join(' '), 0);
-        pendingSummary = null;
-      } else {
-        const picked = pickSummaryAmountFromLine(line, summaryLayout, '');
-        if (picked.found) {
-          const fullDesc = [...pendingSummary.descParts, picked.descriptionPart].filter(Boolean).join(' ');
-          finalizeSummary(pendingSummary.code, fullDesc, picked.amount);
-          pendingSummary = null;
-          continue;
-        }
-        if (pendingSummary.descParts.length < 4) {
-          pendingSummary.descParts.push(text);
-          continue;
-        }
-        pendingSummary = null;
-      }
-    }
-
-    // C. Handle AIS child transaction detail rows under an active summary section
-    const currentSection = sectionState.active;
-    const isDetailCandidate =
-      currentSection !== null &&
-      summaryHandledCodes.has(currentSection.codeKey) &&
-      (/\b(?:active|inactive|duplicate|under\s*feedback)\b/i.test(text) ||
-        /\b\d{2}[-/]\d{2}[-/]\d{4}\b/.test(text));
-
-    if (isDetailCandidate && currentSection) {
-      // Skip excluded AIS rows completely
-      if (/\b(?:inactive|duplicate)\b/i.test(text)) {
-        continue;
-      }
-      const { grossAmount, taxAmount, hasExplicitTaxCol } = pickDetailAmountsFromLine(line, detailLayout);
-      const { cls, codeKey, hasSummaryAmount } = currentSection;
-
-      if (cls.bucket === 'tcs-394-206c') {
-        const st = tcsSectionStates.get(codeKey) ?? {
-          summaryGross: 0,
-          childTaxSum: 0,
-          sawChildTax: false,
-          fromPart3: currentPart === 'part3',
-        };
-        if (hasExplicitTaxCol) {
-          st.sawChildTax = true;
-          if (taxAmount > 0) st.childTaxSum += taxAmount;
-        }
-        tcsSectionStates.set(codeKey, st);
-        continue;
-      }
-
-      // Prevent double-counting gross income when summary header already supplied it;
-      // ALWAYS scan Active child rows for non-zero TDS deducted!
-      if (!hasSummaryAmount && grossAmount > 0) {
-        applyClassificationToAccumulator(cls, codeKey, lower, grossAmount, 0, acc);
-      }
-      if (taxAmount > 0) {
-        if (cls.bucket === 'salary-392-192' || cls.bucket === 'epf-192a') {
-          acc.tdsSalary += taxAmount;
-        } else {
-          acc.tdsOther += taxAmount;
-        }
-        acc.matchedCodes.add(cls.normalizedCode || codeKey);
-      }
-      continue;
-    }
-
-    // D. Standalone description-based lines (TIS PDFs & Form 26AS PDFs)
-    if (AIS_CODE_EXACT_RE.test(text) && /\b\d{2}[-/]\d{2}[-/]\d{4}\b/.test(text)) {
-      if (/\b(?:inactive|duplicate)\b/i.test(text)) continue;
-    }
-
-    // Interest on Income Tax Refund (Section 244A)
-    if (/interest\s+(?:from|on)\s+income\s+tax\s+refund|section\s*244a/i.test(text)) {
-      const amt = extractLastPositiveAmount(text, true);
-      if (amt > 0) {
-        acc.itRefundInterest += amt;
-        acc.matchedCodes.add('SEC-244A');
-      }
-      continue;
-    }
-
-    // SFT Interest & Dividends (AIS / TIS PDFs without leading code token)
-    if (/interest\s+from\s+savings\s+bank|sft[-\s]*016/i.test(text)) {
-      const amt = extractLastPositiveAmount(text);
-      if (amt > 0) {
-        acc.savingsInterest += amt;
-        acc.matchedCodes.add('SFT-016');
-      }
-      continue;
-    }
-    if (/interest\s+from\s+deposit|fixed\s+deposit\s+interest|sft[-\s]*005/i.test(text)) {
-      const amt = extractLastPositiveAmount(text);
-      if (amt > 0) {
-        acc.fdInterest += amt;
-        acc.matchedCodes.add('SFT-005');
-      }
-      continue;
-    }
-    if ((/\bdividend\b/i.test(text) || /sft[-\s]*015/i.test(text)) && !/\b194\b|tds|tax\s*deducted/i.test(text)) {
-      const amt = extractLastPositiveAmount(text);
-      if (amt > 0) {
-        acc.dividends += amt;
-        acc.matchedCodes.add('SFT-015');
-      }
-      continue;
-    }
-
-    // Form 26AS Part III TCS (206C / 394)
-    if (/\b(?:206c|394)\b/i.test(text) || (currentPart === 'part3' && /tcs|tax\s*collected|total/i.test(text))) {
-      if (/^(?:sr\.?|s\.?\s*no)/i.test(lower)) continue;
-      const amt = extractLastPositiveAmount(text);
-      if (amt > 0) {
-        acc.tcsCollected += amt;
-        acc.matchedCodes.add(/\b394\b/.test(text) ? 'TCS-394' : 'TCS-206C');
-      }
-      continue;
-    }
-
-    // Form 26AS Part IV / Challan 280 Advance or Self-Assessment Tax
+    // 4. Form 26AS Part IV Challan 280 rows
     const isChallanLine =
       /challan\s*280|minor\s*head\s*(?:100|300)|\b(?:100|300)\b.*\d{7}/i.test(text) ||
-      (currentPart === 'part4' && (/\b\d{7}\b/.test(text) || /advance\s*tax|self[\s-]*assessment/i.test(text)));
+      (currentPart === 'part4' &&
+        (/\b\d{7}\b/.test(text) || /advance\s*tax|self[\s-]*assessment/i.test(text)));
     if (isChallanLine) {
+      flushActiveBlock();
       const amt = extractLastPositiveAmount(text);
       if (amt > 0) {
         const bsrMatch = text.match(/\b(\d{7})\b/);
         const dateMatch = text.match(/\b(\d{2})[-/](\d{2})[-/](\d{4})\b/);
-        acc.challanTotal += amt;
-        acc.challanRows.push({
+        challanTotal += amt;
+        challanRows.push({
           bsrCode: bsrMatch ? bsrMatch[1] : '',
           depositDate: dateMatch ? `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}` : '',
           serialNo: '',
           amount: amt,
         });
-        acc.matchedCodes.add('CHALLAN-280');
       }
       continue;
     }
 
-    // Form 26AS Part I TDS Section 192 / 392 (Salary) and 192A (EPF)
-    if (/\b192a\b/i.test(text)) {
-      const amt = extractLastPositiveAmount(text);
-      if (amt > 0) {
-        acc.tdsSalary += amt;
-        acc.hasEpf192A = true;
-        acc.matchedCodes.add('TDS-192A');
-      }
+    // 5. Child detail row check (date or Active/Inactive/Duplicate/Modified/Deleted status)
+    const isChildRow = CHILD_DATE_RE.test(text) || CHILD_STATUS_RE.test(text);
+    if (isChildRow && activeBlock) {
+      const child = extractChildDetailRow(line, pageBounds);
+      activeBlock.childRows.push(child);
       continue;
     }
-    if (/\b(?:192|392)\b/.test(text)) {
-      const amt = extractLastPositiveAmount(text);
-      if (amt > 0) {
-        acc.tdsSalary += amt;
-        acc.matchedCodes.add(/\b392\b/.test(text) ? 'TDS-392' : 'TDS-192');
+
+    // 6. Summary Block Start check (TDS-* / TCS-* / SFT-* or standalone section codes)
+    const blockStart = detectSummaryBlockStart(line, currentPart);
+    if (blockStart && !isChildRow) {
+      flushActiveBlock();
+      const summary = extractSummaryNumbersAndText(line, pageBounds, blockStart.code);
+      activeBlock = {
+        page: line.page,
+        code: blockStart.code,
+        normalizedCodeKey: normalizeCodeKey(blockStart.code),
+        description: summary.descriptionPart,
+        summaryCount: summary.count,
+        summaryGrossAmount: summary.found ? summary.amount : 0,
+        childRows: [],
+        grossAmount: 0,
+        tdsOrTcsAmount: 0,
+        sawChildTaxCol: false,
+        isForm26AsRow: blockStart.isForm26AsRow,
+        form26AsPart: currentPart,
+      };
+      // For single-line Form 26AS rows with amount already captured, flush immediately
+      if (blockStart.isForm26AsRow && summary.found) {
+        flushActiveBlock();
       }
       continue;
     }
 
-    // Form 26AS Part I Non-Salary TDS sections
-    const tdsSectionMatch = text.toUpperCase().match(/\b(194(?:IA|IB|BA|BB|A|B|C|H|I|J|K|S)?|193)\b/);
-    if (tdsSectionMatch) {
-      const sec = tdsSectionMatch[1];
-      const amt = extractLastPositiveAmount(text);
+    // 7. Standalone TIS / description-only lines (no code token, e.g. SFT-016, 244A, FD interest, Dividend)
+    const isStandaloneDescLine =
+      /interest\s+(?:from|on)\s+income\s+tax\s+refund|section\s*244a/i.test(text) ||
+      /interest\s+from\s+savings\s+bank/i.test(text) ||
+      /interest\s+from\s+deposit|fixed\s+deposit\s+interest/i.test(text) ||
+      (/\bdividend\b/i.test(text) &&
+        !activeBlock &&
+        !/\b194\b|tds|tax\s*deducted/i.test(text));
+    if (isStandaloneDescLine && !isChildRow) {
+      flushActiveBlock();
+      const allowSmall = /244a|income\s+tax\s+refund/i.test(text);
+      const amt = extractLastPositiveAmount(text, allowSmall);
       if (amt > 0) {
-        acc.tdsOther += amt;
-        acc.matchedCodes.add(`TDS-${sec}`);
-        if (sec === '194S') acc.hasVda194S = true;
-        if (sec === '194I') acc.hasRent194I = true;
-        if (sec === '194B' || sec === '194BA' || sec === '194BB') acc.hasWinnings194B = true;
+        blocks.push(
+          finalizeAssembledBlock({
+            page: line.page,
+            code: '',
+            normalizedCodeKey: '',
+            description: text,
+            summaryCount: 0,
+            summaryGrossAmount: amt,
+            childRows: [],
+            grossAmount: amt,
+            tdsOrTcsAmount: 0,
+            sawChildTaxCol: false,
+            isForm26AsRow: false,
+            form26AsPart: currentPart,
+          }),
+        );
       }
+      continue;
+    }
+
+    // 8. Wrapped summary continuation line (stitch onto activeBlock!)
+    if (activeBlock && activeBlock.childRows.length === 0) {
+      // Stitch wrapped "[Table: S.No. X]" directly onto activeBlock.code (e.g. "TDS-393(1)" + "[Table: S.No. 7]")
+      const tableWrap = text.match(/\[\s*Table\s*:\s*S\.?\s*No\.?\s*[\w()./-]+\s*\]/i);
+      if (tableWrap && !/\[Table:/i.test(activeBlock.code) && /\b393\s*\(\s*1\s*\)/i.test(activeBlock.code)) {
+        activeBlock.code = `${activeBlock.code}${tableWrap[0].replace(/\s+/g, ' ').trim()}`;
+        activeBlock.normalizedCodeKey = normalizeCodeKey(activeBlock.code);
+      }
+
+      const contSummary = extractSummaryNumbersAndText(line, pageBounds, tableWrap?.[0] ?? '');
+      if (contSummary.descriptionPart) {
+        activeBlock.description = `${activeBlock.description} ${contSummary.descriptionPart}`
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+      if (contSummary.found && activeBlock.summaryGrossAmount === 0) {
+        activeBlock.summaryCount = contSummary.count;
+        activeBlock.summaryGrossAmount = contSummary.amount;
+      }
+      continue;
+    }
+
+    // 9. Stray child row outside explicit block with excluded status
+    if (isChildRow) {
+      continue;
     }
   }
 
-  // Finalize TCS sections collected during AIS summary-vs-detail scanning
-  for (const st of tcsSectionStates.values()) {
-    if (st.sawChildTax) {
-      acc.tcsCollected += st.childTaxSum;
-    } else if (st.summaryGross > 0 && (st.fromPart3 || st.summaryGross < 50000)) {
-      // Only fallback if no child Active detail rows existed at all
-      acc.tcsCollected += st.summaryGross;
-    }
+  flushActiveBlock();
+
+  return {
+    blocks,
+    challanRows,
+    challanTotal,
+    assessmentYear,
+    totalLines: lines.length,
+  };
+}
+
+/**
+ * Pure 3-Stage parser for AIS PDF, TIS PDF, and Form 26AS PDF text items.
+ * Supports BOTH Income Tax Act, 2025 (TY 2026-27) and Income Tax Act, 1961 (Legacy AYs).
+ */
+export function extractAisOr26AsFromTextItems(
+  items: PdfTextItem[],
+  fileName = 'AIS_26AS.pdf',
+): ParsedImportPreview {
+  const assembled = assembleAisDocumentBlocks(items);
+  const acc = createAisAccumulator();
+  acc.assessmentYear = assembled.assessmentYear;
+  acc.challanRows = assembled.challanRows;
+  acc.challanTotal = assembled.challanTotal;
+  if (assembled.challanTotal > 0) {
+    acc.matchedCodes.add('CHALLAN-280');
+  }
+
+  for (const block of assembled.blocks) {
+    classifyAisBlock(block, acc);
   }
 
   return buildRowsAndNotesFromAccumulator(
@@ -1809,7 +2091,7 @@ export function extractAisOr26AsFromTextItems(
     fileName,
     'AIS / TIS / Form 26AS (.PDF)',
     [
-      `Extracted ${acc.matchedCodes.size} statutory section(s) from ${lines.length} spatial PDF line(s).`,
+      `Assembled ${assembled.blocks.length} spatial block(s) across ${assembled.totalLines} PDF line(s) (${acc.matchedCodes.size} statutory section(s) matched).`,
       'Cross-source overlap protection automatically unchecks duplicate Form 16 / Broker entries.',
     ],
     'No recognized AIS/TIS or Form 26AS TDS/TCS/SFT/Challan sections were detected in this document.',
@@ -1977,7 +2259,7 @@ export function parseForm26AsText(
       continue;
     }
 
-    if (currentPart === 'part1' || /\b(?:192A?|392|393|193|194(?:IA|IB|BA|BB|A|B|C|H|I|J|K|S)?)\b/.test(joinedUpper)) {
+    if (currentPart === 'part1' || /\b(?:192A?|392|393|193|194(?:IA|IB|BA|BB|A|B|C|H|I|J|K|O|S)?)\b/.test(joinedUpper)) {
       if (/\b192A\b/.test(joinedUpper)) {
         acc.tdsSalary += lastAmt;
         acc.hasEpf192A = true;
@@ -1986,7 +2268,7 @@ export function parseForm26AsText(
         acc.tdsSalary += lastAmt;
         acc.matchedCodes.add(/\b392\b/.test(joinedUpper) ? 'TDS-392' : 'TDS-192');
       } else {
-        const secMatch = joinedUpper.match(/\b(194(?:IA|IB|BA|BB|A|B|C|H|I|J|K|S)?|193|393)\b/);
+        const secMatch = joinedUpper.match(/\b(194(?:IA|IB|BA|BB|A|B|C|H|I|J|K|O|S)?|193|393)\b/);
         acc.tdsOther += lastAmt;
         acc.matchedCodes.add(secMatch ? `TDS-${secMatch[1]}` : 'TDS-194*');
       }

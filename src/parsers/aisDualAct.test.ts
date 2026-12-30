@@ -238,3 +238,137 @@ describe('Dual-Act TRACES Form 26AS Text Parser', () => {
     assert.equal(res.preview.rows.find((r) => r.targetField === 'taxesPaid.tcsCollected')?.amount, 12_000);
   });
 });
+
+describe('3-Stage Living Brain Engine (Block Stitching, Y-Axis, Property/Rent & PDF Self-Learning)', () => {
+  it('stitches TDS-393(1) wrapped across Y-lines with [Table: S.No. 7], handles DD-MMM-YYYY & Modified/Deleted rows', () => {
+    const items = [
+      { page: 1, x: 40, y: 780, str: 'Information Code' },
+      { page: 1, x: 170, y: 780, str: 'Description' },
+      { page: 1, x: 395, y: 780, str: 'Count' },
+      { page: 1, x: 475, y: 780, str: 'Amount' },
+
+      // Wrapped code token TDS-393(1) on line 1, [Table: S.No. 7] + count + amount on line 2
+      { page: 1, x: 40, y: 740, str: 'TDS-393(1)' },
+      { page: 1, x: 170, y: 740, str: 'Dividend received from' },
+      { page: 1, x: 40, y: 724, str: '[Table: S.No. 7]' },
+      { page: 1, x: 170, y: 724, str: 'domestic companies' },
+      { page: 1, x: 395, y: 724, str: '3' },
+      { page: 1, x: 475, y: 724, str: '12,400' },
+
+      // Child detail header
+      { page: 1, x: 40, y: 695, str: 'Date' },
+      { page: 1, x: 150, y: 695, str: 'Source' },
+      { page: 1, x: 300, y: 695, str: 'Status' },
+      { page: 1, x: 400, y: 695, str: 'Amount Paid' },
+      { page: 1, x: 500, y: 695, str: 'Tax Deducted' },
+
+      // Active & Modified included; Deleted/Inactive skipped
+      { page: 1, x: 40, y: 675, str: '15-Aug-2026' },
+      { page: 1, x: 150, y: 675, str: 'TCS LTD' },
+      { page: 1, x: 300, y: 675, str: 'Active' },
+      { page: 1, x: 400, y: 675, str: '8,000' },
+      { page: 1, x: 500, y: 675, str: '800' },
+
+      { page: 1, x: 40, y: 655, str: '20-Sep-2026' },
+      { page: 1, x: 150, y: 655, str: 'INFY LTD' },
+      { page: 1, x: 300, y: 655, str: 'Modified' },
+      { page: 1, x: 400, y: 655, str: '4,400' },
+      { page: 1, x: 500, y: 655, str: '440' },
+
+      { page: 1, x: 40, y: 635, str: '22-Sep-2026' },
+      { page: 1, x: 150, y: 635, str: 'DUP LTD' },
+      { page: 1, x: 300, y: 635, str: 'Deleted' },
+      { page: 1, x: 400, y: 635, str: '9,000' },
+      { page: 1, x: 500, y: 635, str: '900' },
+
+      { page: 1, x: 40, y: 50, str: 'Page 1 of 1' },
+    ];
+
+    const preview = extractAisOr26AsFromTextItems(items, 'Wrapped_393.pdf');
+    assert.equal(preview.rows.find((r) => r.targetField === 'otherSources.dividends')?.amount, 12_400);
+    assert.equal(preview.rows.find((r) => r.targetField === 'taxesPaid.tdsOther')?.amount, 1_240);
+  });
+
+  it('detects top-down Y-axis orientation (headerY < footerY) correctly', () => {
+    const items = [
+      { page: 1, x: 40, y: 20, str: 'ANNUAL INFORMATION STATEMENT' },
+      { page: 1, x: 40, y: 60, str: 'Information Code' },
+      { page: 1, x: 170, y: 60, str: 'Description' },
+      { page: 1, x: 395, y: 60, str: 'Count' },
+      { page: 1, x: 475, y: 60, str: 'Amount' },
+
+      { page: 1, x: 40, y: 100, str: 'SFT-016' },
+      { page: 1, x: 170, y: 100, str: 'Interest from savings bank' },
+      { page: 1, x: 395, y: 100, str: '2' },
+      { page: 1, x: 475, y: 100, str: '6,850' },
+
+      { page: 1, x: 40, y: 140, str: 'TDS-194C' },
+      { page: 1, x: 170, y: 140, str: 'Payment to contractor' },
+      { page: 1, x: 395, y: 140, str: '1' },
+      { page: 1, x: 475, y: 140, str: '1,20,000' },
+
+      { page: 1, x: 40, y: 780, str: 'Page 1 of 1' },
+    ];
+
+    const preview = extractAisOr26AsFromTextItems(items, 'TopDown_OCR.pdf');
+    assert.equal(preview.rows.find((r) => r.targetField === 'otherSources.savingsInterest')?.amount, 6_850);
+    assert.equal(preview.rows.find((r) => r.targetField === 'business.grossReceipts44ADA')?.amount, 1_20_000);
+  });
+
+  it('captures 194I Rent and 194IA Property amounts in CA notes and learns unseen PDF codes', () => {
+    __resetLearnedParsersMemoryForTests();
+
+    const items = [
+      { page: 1, x: 40, y: 760, str: 'Information Code' },
+      { page: 1, x: 170, y: 760, str: 'Description' },
+      { page: 1, x: 395, y: 760, str: 'Count' },
+      { page: 1, x: 475, y: 760, str: 'Amount' },
+
+      { page: 1, x: 40, y: 720, str: 'TDS-194I' },
+      { page: 1, x: 170, y: 720, str: 'Rent received' },
+      { page: 1, x: 395, y: 720, str: '1' },
+      { page: 1, x: 475, y: 720, str: '3,60,000' },
+      { page: 1, x: 40, y: 700, str: '01/05/2026' },
+      { page: 1, x: 160, y: 700, str: 'TENANT CORP' },
+      { page: 1, x: 300, y: 700, str: 'Active' },
+      { page: 1, x: 400, y: 700, str: '3,60,000' },
+      { page: 1, x: 500, y: 700, str: '36,000' },
+
+      { page: 1, x: 40, y: 660, str: 'TDS-194IA' },
+      { page: 1, x: 170, y: 660, str: 'Transfer of certain immovable property' },
+      { page: 1, x: 395, y: 660, str: '1' },
+      { page: 1, x: 475, y: 660, str: '75,00,000' },
+      { page: 1, x: 40, y: 640, str: '15/06/2026' },
+      { page: 1, x: 160, y: 640, str: 'BUYER NAME' },
+      { page: 1, x: 300, y: 640, str: 'Active' },
+      { page: 1, x: 400, y: 640, str: '75,00,000' },
+      { page: 1, x: 500, y: 640, str: '75,000' },
+
+      // Unseen future 2025 Act code
+      { page: 1, x: 40, y: 600, str: 'TDS-393(1)[Table: S.No. 14]' },
+      { page: 1, x: 170, y: 600, str: 'New future category' },
+      { page: 1, x: 395, y: 600, str: '1' },
+      { page: 1, x: 475, y: 600, str: '22,000' },
+    ];
+
+    const first = extractAisOr26AsFromTextItems(items, 'Learn_PDF.pdf');
+    assert.equal(first.rows.find((r) => r.targetField === 'taxesPaid.tdsOther')?.amount, 1_11_000);
+    assert.ok(first.caNotes?.some((n) => n.includes('3,60,000')));
+    assert.ok(first.caNotes?.some((n) => n.includes('75,00,000')));
+
+    const unmapped = first.rows.find((r) => r.unmappedCodeKey === 'TDS-393(1)[TABLE:S.NO.14]');
+    assert.ok(unmapped);
+    assert.equal(unmapped?.selected, false);
+    assert.equal(unmapped?.amount, 22_000);
+    assert.ok(unmapped?.meta?.includes('pick field to teach parser'));
+
+    // Teach parser this unseen PDF code
+    recordLearnedJsonCode('TDS-393(1)[TABLE:S.NO.14]', 'otherSources.fdRdBondInterest');
+    const second = extractAisOr26AsFromTextItems(items, 'Learn_PDF.pdf');
+    assert.equal(second.rows.find((r) => r.unmappedCodeKey === 'TDS-393(1)[TABLE:S.NO.14]'), undefined);
+    const learned = second.rows.find((r) => r.sectionTag === 'LEARNED · TDS-393(1)[TABLE:S.NO.14]');
+    assert.ok(learned);
+    assert.equal(learned?.selected, true);
+    assert.equal(learned?.amount, 22_000);
+  });
+});

@@ -1651,6 +1651,7 @@ export function ImportHubModule({
                                 className="h-7 rounded-[var(--radius-control)] border border-[var(--accent)]/50 bg-[var(--bg-canvas)] px-2 text-[11px] text-[var(--text-primary)]"
                               >
                                 <option value="">Choose field to learn &amp; import...</option>
+                                <option value="salary.basicDa">Gross Salary (17(1))</option>
                                 <option value="otherSources.savingsInterest">Savings Bank Interest</option>
                                 <option value="otherSources.fdRdBondInterest">FD / Bond Interest</option>
                                 <option value="otherSources.dividends">Dividends</option>
@@ -1658,9 +1659,9 @@ export function ImportHubModule({
                                 <option value="business.grossReceipts44ADA">Professional Receipts (44ADA)</option>
                                 <option value="capitalGains.stcg111A">Equity STCG (111A)</option>
                                 <option value="capitalGains.ltcg112A">Equity LTCG (112A)</option>
-                                <option value="taxesPaid.tdsSalary">Salary TDS (192)</option>
+                                <option value="taxesPaid.tdsSalary">Salary TDS (392 / 192)</option>
                                 <option value="taxesPaid.tdsOther">Other TDS Credit</option>
-                                <option value="taxesPaid.tcsCollected">TCS Collected (206C)</option>
+                                <option value="taxesPaid.tcsCollected">TCS Collected (394 / 206C)</option>
                               </select>
                             </div>
                           )}

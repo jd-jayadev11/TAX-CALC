@@ -335,13 +335,16 @@ export function getSampleItr1StructuredPayload(): StructuredItr1Payload {
 // ----------------------------------------------------------------------------
 // 3. MAP WEB APP TAX STATE -> STRUCTURED ITR-1 + GENERIC ENTRIES (ITR-1..4)
 // ----------------------------------------------------------------------------
+// TEMPORARY PORTAL TESTING FLAG: Set to false when the new AY portal opens for original 139(1) filings.
+export const TEST_FORCE_REVISED_139_5 = true;
+
 export function createEmptyStructuredItr1Payload(): StructuredItr1Payload {
   return {
     personalInfo: {
       employerCategory: 'Others',
-      filingSectionRadioId: '139_1',
-      receiptNo: '',
-      origRetFiledDate: '',
+      filingSectionRadioId: TEST_FORCE_REVISED_139_5 ? '139_5' : '139_1',
+      receiptNo: TEST_FORCE_REVISED_139_5 ? '741937980180726' : '',
+      origRetFiledDate: TEST_FORCE_REVISED_139_5 ? '18-Jul-2026' : '',
       optOutNewTaxRegime: 'N',
       asseseeRepFlg: 'N',
       useFirstBankForRefund: true,
