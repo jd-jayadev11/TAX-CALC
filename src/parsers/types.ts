@@ -13,6 +13,7 @@ import {
   Tds2Row,
 } from '../engine/types';
 import type { PdfSpatialProfile } from './pdfSpatialFingerprint';
+import { deduplicatePreviewRowsAgainstExisting } from './reconciliationGraph';
 
 export type ImportSourceType =
   | 'form16'
@@ -211,18 +212,19 @@ export function applySmartCrossSourceDeduplication(
     return r;
   });
 
-  if (dedupNotes.length === 0) {
-    return {
-      ...preview,
-      rows: nextRows,
-    };
-  }
+  const baseResult: ParsedImportPreview =
+    dedupNotes.length === 0
+      ? {
+          ...preview,
+          rows: nextRows,
+        }
+      : {
+          ...preview,
+          rows: nextRows,
+          caNotes: Array.from(new Set([...(preview.caNotes ?? []), ...dedupNotes])),
+        };
 
-  return {
-    ...preview,
-    rows: nextRows,
-    caNotes: Array.from(new Set([...(preview.caNotes ?? []), ...dedupNotes])),
-  };
+  return deduplicatePreviewRowsAgainstExisting(baseResult, currentState);
 }
 
 function addTuples(a: FivePeriodTuple, b: FivePeriodTuple): FivePeriodTuple {

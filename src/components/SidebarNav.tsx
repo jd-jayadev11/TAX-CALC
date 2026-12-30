@@ -271,20 +271,22 @@ export function DesktopSidebarNav({
     <aside
       aria-label="Tax modules navigation"
       data-collapsed={collapsed ? 'true' : 'false'}
-      className={`no-print hidden lg:flex shrink-0 flex-col lg:h-full lg:py-5 overflow-hidden transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-        collapsed ? 'w-[64px]' : 'w-[248px]'
-      }`}
+      className="no-print hidden lg:flex lg:w-[248px] lg:shrink-0 lg:justify-end lg:h-full lg:py-5 overflow-hidden"
     >
-      <div className="theme-surface flex max-h-full flex-col overflow-y-auto overflow-x-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] p-2">
+      <div
+        className={`theme-surface sticky top-0 self-start ml-auto flex max-h-full flex-col overflow-y-auto overflow-x-hidden rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--bg-surface)] px-2 pb-2 pt-0 transition-[width,background-color,border-color,color]! duration-300! ease-[cubic-bezier(0.22,1,0.36,1)]! will-change-[width] ${
+          collapsed ? 'w-[64px]' : 'w-[248px]'
+        }`}
+      >
         <div
-          className={`mb-2 flex h-11 shrink-0 items-center border-b border-[var(--border)]/60 px-1.5 ${
-            collapsed ? 'justify-center' : 'justify-between gap-2'
+          className={`flex h-9 shrink-0 items-center border-b border-[var(--border)]/60 px-2.5 py-1.5 ${
+            collapsed ? 'justify-center' : 'justify-between'
           }`}
         >
           <span
             aria-hidden={collapsed}
-            className={`micro-label text-[9.5px] tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap overflow-hidden transition-opacity duration-150 ${
-              collapsed ? 'opacity-0 w-0 pointer-events-none' : 'opacity-100'
+            className={`micro-label text-[9.5px] tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap overflow-hidden transition-[opacity,transform] duration-200 ease-out ${
+              collapsed ? 'opacity-0 w-0 -translate-x-1 pointer-events-none' : 'opacity-100 translate-x-0'
             }`}
           >
             MODULES
@@ -296,36 +298,38 @@ export function DesktopSidebarNav({
             aria-expanded={!collapsed}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             data-testid="sidebar-collapse-toggle"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-secondary)] transition-colors duration-200 hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
           >
             {collapsed ? (
-              <PanelLeftOpen className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <PanelLeftOpen className="h-4 w-4 shrink-0 transition-transform duration-200" strokeWidth={1.75} />
             ) : (
-              <PanelLeftClose className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <PanelLeftClose className="h-4 w-4 shrink-0 transition-transform duration-200" strokeWidth={1.75} />
             )}
           </button>
         </div>
 
-        <nav className="flex flex-col gap-3">
-          {groups.map((group, groupIdx) => (
-            <div
-              key={group.heading}
-              className={
-                groupIdx > 0
-                  ? 'border-t border-[var(--border)]/60 pt-2.5 flex flex-col gap-0.5'
-                  : 'flex flex-col gap-0.5'
-              }
-            >
+        <nav className="flex flex-col">
+          {groups.map((group) => (
+            <div key={group.heading} className="mt-2 first:mt-0.5">
               <div
                 aria-hidden={collapsed}
-                className={`px-2.5 micro-label text-[9.5px] tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap overflow-hidden transition-opacity duration-150 ${
-                  collapsed ? 'h-0 pb-0 opacity-0 w-0 pointer-events-none' : 'pb-1 opacity-100'
-                }`}
+                className="relative flex h-5 shrink-0 items-center px-2.5 overflow-hidden"
               >
-                {group.heading}
+                <div
+                  className={`border-t border-[var(--border)] transition-opacity duration-200 ease-out ${
+                    collapsed ? 'mx-auto w-5 opacity-100' : 'w-0 opacity-0 pointer-events-none'
+                  }`}
+                />
+                <span
+                  className={`micro-label text-[9.5px] tracking-[0.12em] text-[var(--text-secondary)] whitespace-nowrap overflow-hidden truncate transition-[opacity,transform] duration-200 ease-out ${
+                    collapsed ? 'opacity-0 w-0 -translate-x-1 pointer-events-none' : 'opacity-100 translate-x-0 flex-1'
+                  }`}
+                >
+                  {group.heading}
+                </span>
               </div>
-              {group.items
-                .map((item) => {
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
                   const Icon = item.icon;
                   const active = activeTab === item.id;
                   const badge = item.getBadge(ctx);
@@ -339,10 +343,8 @@ export function DesktopSidebarNav({
                       aria-current={active ? 'page' : undefined}
                       aria-label={collapsed ? item.shortLabel : undefined}
                       title={collapsed ? `${item.shortLabel} · ${badge.text}` : undefined}
-                      className={`group relative flex w-full items-center overflow-hidden rounded-[var(--radius-control)] transition-colors ${
-                        collapsed
-                          ? 'justify-center px-1.5 py-2'
-                          : 'justify-between gap-2 px-2.5 py-2 text-left'
+                      className={`group relative flex h-8 w-full shrink-0 items-center overflow-hidden rounded-[var(--radius-control)] px-2.5 transition-colors duration-200 ${
+                        collapsed ? 'justify-center' : 'justify-between text-left'
                       } ${
                         active
                           ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
@@ -352,10 +354,10 @@ export function DesktopSidebarNav({
                       {active && (
                         <span
                           aria-hidden="true"
-                          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[var(--accent)]"
+                          className="absolute left-0 top-1 bottom-1 w-[3px] rounded-r bg-[var(--accent)]"
                         />
                       )}
-                      <span className={`flex items-center min-w-0 ${collapsed ? 'justify-center' : 'flex-1 gap-2'}`}>
+                      <span className={`flex min-w-0 items-center ${collapsed ? 'justify-center' : 'flex-1'}`}>
                         <Icon
                           className={`h-4 w-4 shrink-0 ${
                             active
@@ -366,8 +368,8 @@ export function DesktopSidebarNav({
                         />
                         <span
                           aria-hidden={collapsed}
-                          className={`font-display text-[10.5px] font-bold tracking-[0.04em] leading-tight whitespace-nowrap overflow-hidden transition-opacity duration-150 ${
-                            collapsed ? 'opacity-0 w-0 pointer-events-none' : 'min-w-0 flex-1 truncate opacity-100'
+                          className={`font-display text-[10.5px] font-bold tracking-[0.04em] leading-tight whitespace-nowrap overflow-hidden transition-[opacity,transform] duration-200 ease-out ${
+                            collapsed ? 'opacity-0 w-0 -translate-x-1 pointer-events-none' : 'ml-2 min-w-0 flex-1 truncate opacity-100 translate-x-0'
                           }`}
                         >
                           {item.label}
@@ -375,8 +377,8 @@ export function DesktopSidebarNav({
                       </span>
                       <span
                         aria-hidden={collapsed}
-                        className={`shrink-0 tabular-nums whitespace-nowrap overflow-hidden transition-opacity duration-150 ${
-                          collapsed ? 'opacity-0 w-0 pointer-events-none' : 'opacity-100'
+                        className={`shrink-0 tabular-nums whitespace-nowrap overflow-hidden transition-[opacity,transform] duration-200 ease-out ${
+                          collapsed ? 'opacity-0 w-0 translate-x-1 pointer-events-none' : 'ml-2 opacity-100 translate-x-0'
                         } ${
                           badge.accent
                             ? 'font-display text-[10px] font-bold tracking-wider text-[var(--accent)]'
@@ -392,6 +394,7 @@ export function DesktopSidebarNav({
                     </button>
                   );
                 })}
+              </div>
             </div>
           ))}
         </nav>

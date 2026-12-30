@@ -314,6 +314,145 @@ export function computeLossHarvestingPreview(
 }
 
 /**
+ * Multi-Variable Cliff & Counterfactual Tax Optimizer (100% pure deterministic):
+ * 1. New Regime ₹12,00,000 Sec 87A Cliff Solver using available Employer NPS headroom.
+ * 2. Old Regime Break-Even Deduction Solver via binary search over 0..₹5,00,000.
+ */
+export function computeCliffAndCounterfactualMoves(
+  state: TaxInputState,
+  baseResult: TaxComparisonResult,
+): AdvisoryCard[] {
+  const discoveries: AdvisoryCard[] = [];
+  const isHuf = state.profile.entityType === 'huf';
+  const isResident = state.profile.residentialStatus === 'resident';
+  const newRegime = baseResult.newRegime;
+  const oldRegime = baseResult.oldRegime;
+
+  // 1. New Regime ₹12,00,000 Sec 87A Cliff Solver (12L < taxableIncome <= 13.5L)
+  if (
+    !isHuf &&
+    isResident &&
+    newRegime.normalTaxableIncome > 12_00_000 &&
+    newRegime.normalTaxableIncome <= 13_50_000
+  ) {
+    const gapToCliff = Math.round(newRegime.normalTaxableIncome - 12_00_000);
+    const basicAndDa = state.employers.reduce((sum, e) => sum + Math.max(0, e.basicDa), 0);
+    const employerNps80CCD2 = state.employers.reduce(
+      (sum, e) => sum + Math.max(0, e.employerNps),
+      0,
+    );
+    const maxNps80CCD2 = Math.round(
+      basicAndDa * (state.deductions.isGovtEmployeeForNps ? 0.14 : 0.10),
+    );
+    const remainingNpsHeadroom = Math.max(0, maxNps80CCD2 - employerNps80CCD2);
+
+    if (remainingNpsHeadroom >= gapToCliff && gapToCliff > 0 && state.employers[0]) {
+      const simState = structuredClone(state);
+      let remToShift = gapToCliff;
+      const shiftFrom = (
+        field:
+          | 'specialAllowances'
+          | 'perquisites'
+          | 'hraReceived'
+          | 'profitsInLieu'
+          | 'basicDa',
+      ) => {
+        for (const emp of simState.employers) {
+          if (remToShift <= 0) break;
+          const avail = Math.max(0, emp[field] || 0);
+          const cut = Math.min(avail, remToShift);
+          if (cut > 0) {
+            emp[field] = avail - cut;
+            remToShift -= cut;
+          }
+        }
+      };
+      shiftFrom('specialAllowances');
+      shiftFrom('perquisites');
+      shiftFrom('hraReceived');
+      shiftFrom('profitsInLieu');
+      shiftFrom('basicDa');
+      if (remToShift === 0) {
+        simState.employers[0].employerNps =
+          (simState.employers[0].employerNps || 0) + gapToCliff;
+        const simRes = calculateTaxes(simState);
+        const potentialSaving = Math.max(
+          0,
+          newRegime.totalTaxLiability - simRes.newRegime.totalTaxLiability,
+        );
+        if (potentialSaving > 0) {
+          discoveries.push({
+            id: 'adv-cliff-nps-counterfactual',
+            priority: 'high',
+            category: 'Marginal Relief Cliff',
+            sectionTag: 'SEC 156 (87A) · COUNTERFACTUAL CLIFF SOLVER',
+            title: `Shift +${formatINR(gapToCliff)} to Employer NPS to Hit ₹12L & Save ${formatINR(potentialSaving)}`,
+            potentialSaving,
+            savingLabel: `EXACT MOVE: +${formatINR(gapToCliff)} → SAVE ${formatINR(potentialSaving)}`,
+            summary: `Your New Regime taxable income (${formatINR(newRegime.normalTaxableIncome)}) sits ${formatINR(gapToCliff)} above the ₹12,00,000 Section 87A cliff. You have ${formatINR(remainingNpsHeadroom)} of Employer NPS headroom left to restructure salary and drop cleanly to ₹12,00,000.`,
+            actionSteps: [
+              `Shift ${formatINR(gapToCliff)} from taxable salary/allowances into Employer NPS (80CCD(2)) (within your ${formatINR(maxNps80CCD2)} cap) to keep CTC unchanged.`,
+              `Triggers full Section 87A rebate in New Regime and cuts tax by ${formatINR(potentialSaving)}.`,
+            ],
+            ctaLabel: 'Open Salary & NPS',
+            jumpTab: 'salary',
+          });
+        }
+      }
+    }
+  }
+
+  // 2. Old Regime Break-Even Deduction Solver (binary search 0..5,00,000)
+  if (
+    baseResult.recommendedRegime === 'new' &&
+    oldRegime.totalTaxLiability > newRegime.totalTaxLiability
+  ) {
+    const evalExtra = (extra: number): number => {
+      const sim = structuredClone(state);
+      sim.deductions.educationLoan80E = (sim.deductions.educationLoan80E || 0) + extra;
+      const res = calculateTaxes(sim);
+      return res.oldRegime.totalTaxLiability - res.newRegime.totalTaxLiability;
+    };
+
+    const maxSearch = 5_00_000;
+    if (evalExtra(maxSearch) <= 0) {
+      let lo = 0;
+      let hi = maxSearch;
+      for (let i = 0; i < 20; i++) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (evalExtra(mid) <= 0) {
+          hi = mid;
+        } else {
+          lo = mid + 1;
+        }
+      }
+      const breakevenExtra = Math.max(0, hi);
+      if (breakevenExtra > 0 && breakevenExtra <= maxSearch) {
+        const gapTax = Math.max(0, oldRegime.totalTaxLiability - newRegime.totalTaxLiability);
+        discoveries.push({
+          id: 'adv-old-breakeven-solver',
+          priority: breakevenExtra <= 1_00_000 ? 'medium' : 'info',
+          category: 'Regime Optimization',
+          sectionTag: 'COUNTERFACTUAL BREAK-EVEN SOLVER',
+          title: `Need +${formatINR(breakevenExtra)} Old-Regime Deductions to Beat New`,
+          potentialSaving: gapTax,
+          savingLabel: `BREAK-EVEN TARGET: +${formatINR(breakevenExtra)}`,
+          summary: `New Regime currently saves ${formatINR(gapTax)}. Adding at least ${formatINR(breakevenExtra)} in extra Old-Regime deductions (80C, 80D, 80CCD(1B), 80E, or 80G) makes Old Regime cheaper.`,
+          actionSteps: [
+            `Compare your remaining unused deduction limits against the ${formatINR(breakevenExtra)} break-even target.`,
+            'If you cannot reach this target, stay on the default New Regime.',
+          ],
+          ctaLabel: 'Compare Deductions',
+          jumpTab: 'deductions',
+        });
+      }
+    }
+  }
+
+  return discoveries;
+}
+
+/**
  * Deterministic Smart CA Advisory Engine (100% Zero-AI, <1ms synchronous).
  * Evaluates 10+ statutory conditions and returns ranked, rupee-quantified Action Cards.
  */
@@ -708,6 +847,16 @@ export function generateSmartAdvisory(
       ctaLabel: 'View Tax Summary',
       jumpTab: 'computation',
     });
+  }
+
+  // Merge top discoveries from the Multi-Variable Cliff & Counterfactual Optimizer
+  const counterfactualCards = computeCliffAndCounterfactualMoves(state, comparison);
+  const existingIds = new Set(cards.map((c) => c.id));
+  for (const cfCard of counterfactualCards) {
+    if (!existingIds.has(cfCard.id)) {
+      cards.push(cfCard);
+      existingIds.add(cfCard.id);
+    }
   }
 
   // Sort cards: high priority first, then by potentialSaving descending
