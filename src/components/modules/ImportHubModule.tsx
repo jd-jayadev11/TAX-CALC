@@ -949,7 +949,7 @@ export function ImportHubModule({
               type="button"
               disabled={busySource === 'form16'}
               onClick={() => form16InputRef.current?.click()}
-              className="btn-adaptive flex w-full min-h-[42px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
+              className="btn-adaptive flex w-full min-h-[54px] items-center justify-center gap-2.5 rounded-[var(--radius-control)] border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
             >
               <UploadCloud className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               <span>
@@ -957,7 +957,7 @@ export function ImportHubModule({
                   ? ocrProgress !== null
                     ? `Reading scanned PDF on device (${ocrProgress}%)...`
                     : 'Reading PDF...'
-                  : 'Upload Form 16 (.PDF)'}
+                  : 'Upload Form 16 PDF'}
               </span>
             </button>
             <input
@@ -1006,7 +1006,7 @@ export function ImportHubModule({
               type="button"
               disabled={busySource === 'broker'}
               onClick={() => brokerInputRef.current?.click()}
-              className="btn-adaptive flex w-full min-h-[42px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
+              className="btn-adaptive flex w-full min-h-[54px] items-center justify-center gap-2.5 rounded-[var(--radius-control)] border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
             >
               <UploadCloud className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               <span>
@@ -1014,7 +1014,7 @@ export function ImportHubModule({
                   ? ocrProgress !== null
                     ? `Reading scanned PDF on device (${ocrProgress}%)...`
                     : 'Reading Statement...'
-                  : 'Upload Statement (.XLSX / .CSV / .PDF)'}
+                  : 'Upload Broker / MF File'}
               </span>
             </button>
             <input
@@ -1082,7 +1082,7 @@ export function ImportHubModule({
               type="button"
               disabled={busySource === 'itd'}
               onClick={() => itdInputRef.current?.click()}
-              className="btn-adaptive flex w-full min-h-[42px] items-center justify-center gap-2 rounded-[var(--radius-control)] border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-3 py-2.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
+              className="btn-adaptive flex w-full min-h-[54px] items-center justify-center gap-2.5 rounded-[var(--radius-control)] border border-dashed border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-contrast)] transition-colors"
             >
               <UploadCloud className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               <span>
@@ -1090,7 +1090,7 @@ export function ImportHubModule({
                   ? ocrProgress !== null
                     ? `Reading scanned PDF on device (${ocrProgress}%)...`
                     : 'Reading File...'
-                  : 'Upload AIS / 26AS / Prefill (.JSON / .PDF)'}
+                  : 'Upload AIS / 26AS / Prefill'}
               </span>
             </button>
             <input

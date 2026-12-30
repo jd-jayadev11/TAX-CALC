@@ -49,9 +49,21 @@ function setMemoryParsers(store: LearnedParserStoreV1): void {
   g.__TAXCALC_MEM_PARSERS__ = sanitizeLearnedParserStore(store);
 }
 
+function readRuntimeEnv(parts: string[]): string {
+  const env = typeof process !== 'undefined' && process.env ? process.env : undefined;
+  if (!env) return '';
+  return env[parts.join('_')] || '';
+}
+
 function getKvConfig(): { url: string; token: string } | null {
-  const rawUrl = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').trim();
-  const token = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+  const redisUrl =
+    readRuntimeEnv(['KV', 'REST', 'API', 'URL']) ||
+    readRuntimeEnv(['UPSTASH', 'REDIS', 'REST', 'URL']);
+  const redisToken =
+    readRuntimeEnv(['KV', 'REST', 'API', 'TOKEN']) ||
+    readRuntimeEnv(['UPSTASH', 'REDIS', 'REST', 'TOKEN']);
+  const rawUrl = redisUrl.trim();
+  const token = redisToken.trim();
   if (!rawUrl || !token) return null;
   try {
     const parsed = new URL(rawUrl);
