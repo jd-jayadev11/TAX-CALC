@@ -408,7 +408,7 @@ export interface TaxesPaidInput {
 }
 
 export interface Form10IEAInput {
-  filedEarlierAY: 'Y' | 'N';
+  filedEarlierAY: 'Y' | 'N' | 'NA';
   earlierAY: string;
   earlierAckNo: string;
   filedCurrAY: 'Y' | 'N';

@@ -71,12 +71,33 @@ export const ITD_SCHEDULE_SPECS: Record<string, ItdScheduleSpec> = {
       'bp',
       'schedulebp',
       'incomefrombp',
+      'p44adobject',
+      'p44adaobject',
+      'p44aeobject',
+      'natofbus44ad',
+      'natofbus44ada',
+      'natofbus44ae',
+      'goodsdtlsus44ae',
       'vda',
       'schedulevda',
       'si',
       'schedulesi',
     ],
     saveButtonId: 'Gross_Total_Income_save',
+  },
+  disclosureexemptincome: {
+    canonicalToken: 'disclosureexemptincome',
+    displayLabel: 'Disclosure Exempt Income',
+    summaryPrefixes: ['DEI', 'Disclosure Exempt Income', 'Disclosure & Exempt Income'],
+    compatibleChildTokens: [
+      'disclosureexemptincome',
+      'dei',
+      'financlpartclrofbusiness',
+      'turnovergrsrcptforgstin',
+      'exemptus10dtls',
+      'exemptincome',
+    ],
+    saveButtonId: 'Disclosure_Exempt_Income_save',
   },
   totaldeductions: {
     canonicalToken: 'totaldeductions',
@@ -99,7 +120,7 @@ export const ITD_SCHEDULE_SPECS: Record<string, ItdScheduleSpec> = {
   taxpaid: {
     canonicalToken: 'taxpaid',
     displayLabel: 'Tax Paid',
-    summaryPrefixes: ['TP', 'Tax Paid', 'Taxes Paid'],
+    summaryPrefixes: ['TP', 'TDS', 'Tax Paid', 'Taxes Paid'],
     compatibleChildTokens: [
       'taxpaid',
       'tds1',
@@ -108,10 +129,12 @@ export const ITD_SCHEDULE_SPECS: Record<string, ItdScheduleSpec> = {
       'tds',
       'tdsonsalaries',
       'tdsonoththansals',
+      'tdsonoththansaldtls',
       'scheduletds3dtls',
       'tcs',
       'scheduletcs',
       'it',
+      'scheduleit',
       'taxpayments',
     ],
     saveButtonId: 'Tax_Paid_save',
@@ -131,10 +154,11 @@ export function normalizeScheduleToken(raw: string): string {
   if (cleaned === 'schedules' || cleaned.includes('incomefromsalary') || cleaned === 'salary') return 's';
   if (cleaned.includes('incomefromhp') || cleaned === 'schedulehp' || cleaned === 'houseproperty') return 'hp';
   if (cleaned.includes('incomefromos') || cleaned === 'scheduleos' || cleaned === 'othersources') return 'os';
+  if (cleaned === 'dei' || cleaned.includes('disclosureexemptincome')) return 'disclosureexemptincome';
   if (cleaned.includes('exemptinc')) return 'exemptincome';
   if (cleaned.includes('ltcg112a')) return 'ltcg112a';
   if (cleaned.includes('schedulevia') || cleaned.includes('80ccd')) return 'via';
-  if (cleaned.includes('tds') || cleaned.includes('tcs') || cleaned.includes('taxpayment')) return 'taxpaid';
+  if (cleaned === 'tds' || cleaned.includes('tds') || cleaned.includes('tcs') || cleaned.includes('taxpayment')) return 'taxpaid';
   return cleaned;
 }
 

@@ -1,12 +1,14 @@
-const CACHE_VERSION = 'taxcalc-pwa-v3';
+const CACHE_VERSION = 'taxcalc-pwa-v4';
 const APP_SHELL_URLS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
   '/icon.svg',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
-  '/pwa-maskable-512x512.png',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/icon-1024.png',
+  '/maskable-512.png',
+  '/maskable-1024.png',
   '/apple-touch-icon.png',
 ];
 

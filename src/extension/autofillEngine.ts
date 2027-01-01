@@ -140,6 +140,139 @@ export interface StructuredItr1Payload {
   };
 }
 
+export interface StructuredItr4Payload {
+  personalInfo: {
+    employerCategory: string;
+    filingSectionRadioId: string;
+    receiptNo: string;
+    origRetFiledDate: string;
+    form10IEAEarlierAY: 'Y' | 'N' | 'NA';
+    form10IEACurrAY: 'Y' | 'N';
+    form10IEADate: string;
+    form10IEAAckNo: string;
+    asseseeRepFlg: 'Y' | 'N';
+    useFirstBankForRefund: boolean;
+  };
+  grossTotalIncome: {
+    business: {
+      enabled: boolean;
+      sec44AD?: {
+        nameOfBusiness: string;
+        codeAD: string;
+        description: string;
+        turnoverBank: string;
+        turnoverCash: string;
+        turnoverOther: string;
+        income6Per: string;
+        income8Per: string;
+      };
+      sec44ADA?: {
+        nameOfBusiness: string;
+        codeADA: string;
+        description: string;
+        receiptsBank: string;
+        receiptsCash: string;
+        receiptsOther: string;
+        presumptiveIncome: string;
+      };
+      sec44AE?: {
+        nameOfBusiness: string;
+        codeAE: string;
+        description: string;
+        carriages: Array<{
+          regNumber: string;
+          ownedLeasedHired: string;
+          tonnageMt: string;
+          holdingMonths: string;
+          presumptiveIncome: string;
+        }>;
+      };
+    };
+    salary: {
+      enabled: boolean;
+      natureOfSalary17_1: string;
+      perquisites17_2: string;
+      profits17_3: string;
+      exemptAllowances: Array<{ natureText: string; amount: string }>;
+    };
+    houseProperty: StructuredItr1Payload['grossTotalIncome']['houseProperty'];
+    otherSources: Array<{ natureText: string; amount: string }>;
+  };
+  disclosureExemptIncome: {
+    enabled: boolean;
+    particulars?: {
+      ownCapital: string;
+      securedLoans: string;
+      unsecuredLoans: string;
+      advances: string;
+      sundryCreditors: string;
+      otherLiabilities: string;
+      fixedAssets: string;
+      investments: string;
+      inventories: string;
+      sundryDebtors: string;
+      bankBalance: string;
+      cashInHand: string;
+      loansAndAdvances: string;
+      otherAssets: string;
+    };
+    gstTurnovers: Array<{ gstinNo: string; turnover: string }>;
+    exemptIncome: Array<{ categoryText: string; subCategoryText: string; amount: string }>;
+  };
+  ltcg112A: {
+    enabled: boolean;
+    totSaleConsideration: string;
+    totCostOfAcquisition: string;
+  };
+  totalDeductions: {
+    sec80CCD2: string;
+  };
+  taxPaid: {
+    tds1Salary: Array<{
+      tan: string;
+      deductorName: string;
+      incomeChargeable: string;
+      taxDeducted: string;
+    }>;
+    tds2OtherThanSalary: Array<{
+      tan: string;
+      sectionText: string;
+      deductedYearText: string;
+      broughtFwdTds: string;
+      taxDeducted: string;
+      taxClaimed: string;
+      grossReceipt: string;
+      headOfIncomeText: string;
+    }>;
+    tds3Tenant: Array<{
+      tenantPan: string;
+      sectionText: string;
+      deductedYearText: string;
+      broughtFwdTds: string;
+      taxDeducted: string;
+      taxClaimed: string;
+      grossReceipt: string;
+      headOfIncomeText: string;
+    }>;
+    tcs: Array<{
+      tan: string;
+      collectorName: string;
+      amtFrom26AS: string;
+      taxCollected: string;
+      tcsClaimed: string;
+    }>;
+    challanPayments: Array<{
+      bsrCode: string;
+      dateOfDeposit: string;
+      challanSerialNo: string;
+      amount: string;
+    }>;
+  };
+  taxLiability: {
+    reliefSection89: string;
+  };
+}
+
 export interface TaxCalcPayloadV5 {
   schemaVersion: '5.2.0';
   generatedAt: string;
@@ -149,6 +282,7 @@ export interface TaxCalcPayloadV5 {
   taxpayerPan?: string;
   entries: AutofillEntryV5[];
   structuredItr1?: StructuredItr1Payload;
+  structuredItr4?: StructuredItr4Payload;
   scheduleTotals?: Record<string, number>;
   signature: {
     algorithm: 'FNV1A-DJB2-XOR-V5';
@@ -747,6 +881,259 @@ base.taxLiability.reliefSection89 = sec89;
 }
 return base;
 }
+
+export function mapAppStateToStructuredItr4(state?: Record<string, any>): StructuredItr4Payload {
+  const safeState = state && typeof state === 'object' ? state : {};
+  const itr1Base = mapAppStateToStructuredItr1(safeState);
+  const profile = safeState.profile || safeState.personalInfo || {};
+  const form10IEA = profile.form10IEA || {};
+  const biz = safeState.business || safeState.income?.business || {};
+  const tax = safeState.taxesPaid || safeState.taxPaid || {};
+
+  const earlierRaw = form10IEA.filedEarlierAY;
+  const form10IEAEarlierAY: 'Y' | 'N' | 'NA' =
+    earlierRaw === 'Y' || earlierRaw === 'N' || earlierRaw === 'NA' ? earlierRaw : 'N';
+  const form10IEACurrAY: 'Y' | 'N' =
+    safeState.regime === 'OLD' || form10IEA.filedCurrAY === 'Y' ? 'Y' : 'N';
+
+  const toNum = (v: unknown): number => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+  const toAmtStr = (v: unknown): string => String(Math.round(toNum(v)));
+
+  // 44AD Presumptive Business
+  const dig44AD = toNum(biz.digitalReceipts44AD);
+  const cash44AD = toNum(biz.cashReceipts44AD);
+  const other44AD = toNum(biz.otherModeReceipts44AD);
+  const meta44AD = biz.meta44AD || {};
+  const has44AD =
+    dig44AD > 0 ||
+    cash44AD > 0 ||
+    other44AD > 0 ||
+    Boolean(meta44AD.codeAD || meta44AD.nameOfBusiness || meta44AD.description);
+  const sec44AD = has44AD
+    ? {
+        nameOfBusiness: String(meta44AD.nameOfBusiness || biz.tradeName || ''),
+        codeAD: String(meta44AD.codeAD || biz.businessCode || ''),
+        description: String(meta44AD.description || biz.businessDescription || ''),
+        turnoverBank: String(Math.round(dig44AD)),
+        turnoverCash: String(Math.round(cash44AD)),
+        turnoverOther: String(Math.round(other44AD)),
+        income6Per: String(Math.round(dig44AD * 0.06)),
+        income8Per: String(Math.round((cash44AD + other44AD) * 0.08)),
+      }
+    : undefined;
+
+  // 44ADA Presumptive Profession
+  const gross44ADA = toNum(biz.grossReceipts44ADA);
+  const cash44ADA = toNum(biz.cashReceipts44ADA);
+  const other44ADA = toNum(biz.otherModeReceipts44ADA);
+  const pct44ADA = Math.max(50, toNum(biz.profitPercent44ADA) || 50);
+  const meta44ADA = biz.meta44ADA || {};
+  const has44ADA =
+    gross44ADA > 0 ||
+    cash44ADA > 0 ||
+    other44ADA > 0 ||
+    Boolean(meta44ADA.codeADA || meta44ADA.nameOfBusiness || meta44ADA.description);
+  const sec44ADA = has44ADA
+    ? {
+        nameOfBusiness: String(meta44ADA.nameOfBusiness || biz.tradeName || ''),
+        codeADA: String(meta44ADA.codeADA || biz.businessCode || ''),
+        description: String(meta44ADA.description || biz.businessDescription || ''),
+        receiptsBank: String(Math.round(Math.max(0, gross44ADA - cash44ADA - other44ADA))),
+        receiptsCash: String(Math.round(cash44ADA)),
+        receiptsOther: String(Math.round(other44ADA)),
+        presumptiveIncome: String(Math.round((gross44ADA * pct44ADA) / 100)),
+      }
+    : undefined;
+
+  // 44AE Goods Carriages
+  const carriagesArr = Array.isArray(biz.goodsCarriages44AE) ? biz.goodsCarriages44AE : [];
+  const meta44AE = biz.meta44AE || {};
+  const has44AE =
+    carriagesArr.length > 0 ||
+    Boolean(meta44AE.codeAE || meta44AE.nameOfBusiness || meta44AE.description);
+  const sec44AE = has44AE
+    ? {
+        nameOfBusiness: String(meta44AE.nameOfBusiness || biz.tradeName || ''),
+        codeAE: String(meta44AE.codeAE || ''),
+        description: String(meta44AE.description || biz.businessDescription || ''),
+        carriages: carriagesArr.map((c: any) => ({
+          regNumber: String(c?.regNumber || ''),
+          ownedLeasedHired: String(c?.ownedLeasedHired || 'Owned'),
+          tonnageMt: String(c?.tonnageMt || ''),
+          holdingMonths: String(c?.holdingPeriodMonths ?? c?.holdingMonths ?? '12'),
+          presumptiveIncome: toAmtStr(c?.presumptiveIncome),
+        })),
+      }
+    : undefined;
+
+  // DEI: Financial Particulars (E11–E24b), GST Turnovers, Exempt Income
+  const bp = biz.businessParticulars;
+  const hasParticulars =
+    bp &&
+    typeof bp === 'object' &&
+    [
+      bp.ownCapital,
+      bp.securedLoans,
+      bp.unsecuredLoans,
+      bp.advances,
+      bp.sundryCreditors,
+      bp.otherLiabilities,
+      bp.fixedAssets,
+      bp.investments,
+      bp.inventories,
+      bp.sundryDebtors,
+      bp.bankBalance,
+      bp.cashInHand,
+      bp.loansAndAdvances,
+      bp.otherAssets,
+    ].some((v) => toNum(v) > 0);
+  const particulars = hasParticulars
+    ? {
+        ownCapital: toAmtStr(bp.ownCapital),
+        securedLoans: toAmtStr(bp.securedLoans),
+        unsecuredLoans: toAmtStr(bp.unsecuredLoans),
+        advances: toAmtStr(bp.advances),
+        sundryCreditors: toAmtStr(bp.sundryCreditors),
+        otherLiabilities: toAmtStr(bp.otherLiabilities),
+        fixedAssets: toAmtStr(bp.fixedAssets),
+        investments: toAmtStr(bp.investments),
+        inventories: toAmtStr(bp.inventories),
+        sundryDebtors: toAmtStr(bp.sundryDebtors),
+        bankBalance: toAmtStr(bp.bankBalance),
+        cashInHand: toAmtStr(bp.cashInHand),
+        loansAndAdvances: toAmtStr(bp.loansAndAdvances),
+        otherAssets: toAmtStr(bp.otherAssets),
+      }
+    : undefined;
+
+  const gstTurnovers = (Array.isArray(biz.gstTurnovers) ? biz.gstTurnovers : [])
+    .filter((g: any) => Boolean(g?.gstinNo) || toNum(g?.turnover) > 0)
+    .map((g: any) => ({
+      gstinNo: String(g?.gstinNo || ''),
+      turnover: toAmtStr(g?.turnover),
+    }));
+
+  const exemptIncome = itr1Base.grossTotalIncome.exemptIncome;
+
+  // Tax Paid (with broughtFwdTds, headOfIncomeText, amtFrom26AS)
+  const tds2OtherThanSalary =
+    Array.isArray(tax.tds2Rows) && tax.tds2Rows.length > 0
+      ? tax.tds2Rows.map((r: any) => ({
+          tan: String(r?.tan || ''),
+          sectionText: String(r?.tdsSection || '194A'),
+          deductedYearText: String(r?.deductedYr || '2025-26'),
+          broughtFwdTds: toAmtStr(r?.broughtFwdTds),
+          taxDeducted: toAmtStr(r?.tdsDeducted),
+          taxClaimed: toAmtStr(r?.tdsClaimed),
+          grossReceipt: toAmtStr(r?.grossReceipt),
+          headOfIncomeText: String(r?.headOfIncome || 'Other Sources'),
+        }))
+      : itr1Base.taxPaid.tds2OtherThanSalary.map((r) => ({
+          tan: r.tan,
+          sectionText: r.sectionText,
+          deductedYearText: r.deductedYearText,
+          broughtFwdTds: '0',
+          taxDeducted: r.taxDeducted,
+          taxClaimed: r.taxClaimed,
+          grossReceipt: r.grossReceipt,
+          headOfIncomeText: 'Other Sources',
+        }));
+
+  const tds3Tenant =
+    Array.isArray(tax.tds3Rows) && tax.tds3Rows.length > 0
+      ? tax.tds3Rows.map((r: any) => ({
+          tenantPan: String(r?.panOfTenant || ''),
+          sectionText: String(r?.tdsSection || '194IB'),
+          deductedYearText: String(r?.deductedYr || '2025-26'),
+          broughtFwdTds: toAmtStr(r?.broughtFwdTds),
+          taxDeducted: toAmtStr(r?.tdsDeducted),
+          taxClaimed: toAmtStr(r?.tdsClaimed),
+          grossReceipt: toAmtStr(r?.grossReceipt),
+          headOfIncomeText: String(r?.headOfIncome || 'House Property'),
+        }))
+      : itr1Base.taxPaid.tds3Tenant.map((r) => ({
+          tenantPan: r.tenantPan,
+          sectionText: r.sectionText,
+          deductedYearText: r.deductedYearText,
+          broughtFwdTds: '0',
+          taxDeducted: r.taxDeducted,
+          taxClaimed: r.taxClaimed,
+          grossReceipt: r.grossReceipt,
+          headOfIncomeText: 'House Property',
+        }));
+
+  const tcs =
+    Array.isArray(tax.tcsRows) && tax.tcsRows.length > 0
+      ? tax.tcsRows.map((r: any) => ({
+          tan: String(r?.tan || ''),
+          collectorName: String(r?.collectorName || ''),
+          amtFrom26AS: toAmtStr(r?.grossAmt),
+          taxCollected: toAmtStr(r?.totalTcs),
+          tcsClaimed: toAmtStr(r?.tcsClaimed),
+        }))
+      : itr1Base.taxPaid.tcs.map((r) => ({
+          tan: r.tan,
+          collectorName: r.collectorName,
+          amtFrom26AS: r.grossPayment,
+          taxCollected: r.taxCollected,
+          tcsClaimed: r.tcsClaimed,
+        }));
+
+  return {
+    personalInfo: {
+      employerCategory: itr1Base.personalInfo.employerCategory,
+      filingSectionRadioId: itr1Base.personalInfo.filingSectionRadioId,
+      receiptNo: itr1Base.personalInfo.receiptNo,
+      origRetFiledDate: itr1Base.personalInfo.origRetFiledDate,
+      form10IEAEarlierAY,
+      form10IEACurrAY,
+      form10IEADate: String(form10IEA.currAYDate || ''),
+      form10IEAAckNo: String(form10IEA.currAYAckNo || ''),
+      asseseeRepFlg: itr1Base.personalInfo.asseseeRepFlg,
+      useFirstBankForRefund: itr1Base.personalInfo.useFirstBankForRefund,
+    },
+    grossTotalIncome: {
+      business: {
+        enabled: Boolean(sec44AD || sec44ADA || sec44AE),
+        ...(sec44AD ? { sec44AD } : {}),
+        ...(sec44ADA ? { sec44ADA } : {}),
+        ...(sec44AE ? { sec44AE } : {}),
+      },
+      salary: {
+        enabled: itr1Base.grossTotalIncome.salary.enabled,
+        natureOfSalary17_1: itr1Base.grossTotalIncome.salary.salary17_1,
+        perquisites17_2: itr1Base.grossTotalIncome.salary.perquisites17_2,
+        profits17_3: itr1Base.grossTotalIncome.salary.profits17_3,
+        exemptAllowances: itr1Base.grossTotalIncome.salary.exemptAllowances,
+      },
+      houseProperty: itr1Base.grossTotalIncome.houseProperty,
+      otherSources: itr1Base.grossTotalIncome.otherSources,
+    },
+    disclosureExemptIncome: {
+      enabled: Boolean(particulars || gstTurnovers.length > 0 || exemptIncome.length > 0),
+      ...(particulars ? { particulars } : {}),
+      gstTurnovers,
+      exemptIncome,
+    },
+    ltcg112A: itr1Base.grossTotalIncome.ltcg112A,
+    totalDeductions: {
+      sec80CCD2: itr1Base.totalDeductions.sec80CCD2,
+    },
+    taxPaid: {
+      tds1Salary: itr1Base.taxPaid.tds1Salary,
+      tds2OtherThanSalary,
+      tds3Tenant,
+      tcs,
+      challanPayments: itr1Base.taxPaid.challanPayments,
+    },
+    taxLiability: {
+      reliefSection89: itr1Base.taxLiability.reliefSection89,
+    },
+  };
+}
 // ----------------------------------------------------------------------------
 // 4. BUILD FLAT + STRUCTURED SIGNED PAYLOAD (FOR ITR-1, ITR-2, ITR-3, ITR-4)
 // ----------------------------------------------------------------------------
@@ -803,7 +1190,8 @@ value: structured.personalInfo.origRetFiledDate,
 labelHints: ['Date of filing of original return'],
 });
 }
-// Salary entries
+// Salary & LTCG 112A ITR-1 flat entries (skipped for ITR-4 where structuredItr4 drives the extension runner)
+if (itrType !== 'ITR4') {
 if (structured.grossTotalIncome.salary.enabled) {
 pushSafe({
 id: 'Gross_Total_Income.ITR1_IncomeDeductions.Income_From_Salary.Salary',
@@ -898,6 +1286,7 @@ value: structured.grossTotalIncome.ltcg112A.totCostOfAcquisition,
 labelHints: ['Total Cost of Acquisition'],
 });
 }
+}
 // Deductions entries (New Regime 80CCD(2) + Old Regime Chapter VI-A for self-learning discovery)
 if (Number(structured.totalDeductions.sec80CCD2) > 0) {
 pushSafe({
@@ -964,6 +1353,7 @@ const mergedScheduleTotals: Record<string, number> = {
   ...defaultScheduleTotals,
   ...(input.scheduleTotals && typeof input.scheduleTotals === 'object' ? input.scheduleTotals : {}),
 };
+const structuredItr4 = itrType === 'ITR4' ? mapAppStateToStructuredItr4(appState) : undefined;
 const checksum = computePayloadChecksum(entries, itrType, assessmentYear);
 return {
 schemaVersion: '5.2.0',
@@ -974,6 +1364,7 @@ regime,
 taxpayerPan: input.taxpayerPan,
 entries,
 structuredItr1: structured,
+...(structuredItr4 ? { structuredItr4 } : {}),
 scheduleTotals: mergedScheduleTotals,
 signature: {
 algorithm: 'FNV1A-DJB2-XOR-V5',

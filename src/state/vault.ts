@@ -83,7 +83,12 @@ export function sanitizeTaxState(raw: unknown, fallbackEntityType: EntityType = 
         ...empty.profile.form10IEA!,
         ...(src.profile?.form10IEA && typeof src.profile.form10IEA === 'object'
           ? {
-              filedEarlierAY: src.profile.form10IEA.filedEarlierAY === 'Y' ? 'Y' : 'N',
+              filedEarlierAY:
+                src.profile.form10IEA.filedEarlierAY === 'Y'
+                  ? 'Y'
+                  : src.profile.form10IEA.filedEarlierAY === 'NA'
+                    ? 'NA'
+                    : 'N',
               earlierAY: String(src.profile.form10IEA.earlierAY ?? ''),
               earlierAckNo: String(src.profile.form10IEA.earlierAckNo ?? ''),
               filedCurrAY: src.profile.form10IEA.filedCurrAY === 'Y' ? 'Y' : 'N',

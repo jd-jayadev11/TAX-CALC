@@ -672,7 +672,12 @@ export function FilingCopilotModule({
                                 onUpdateProfile({
                                   form10IEA: {
                                     ...safeForm10IEA,
-                                    filedEarlierAY: e.target.value === 'Y' ? 'Y' : 'N',
+                                    filedEarlierAY:
+                                      e.target.value === 'Y'
+                                        ? 'Y'
+                                        : e.target.value === 'NA'
+                                          ? 'NA'
+                                          : 'N',
                                   },
                                 })
                               }
@@ -680,6 +685,7 @@ export function FilingCopilotModule({
                             >
                               <option value="N">No</option>
                               <option value="Y">Yes</option>
+                              <option value="NA">NA</option>
                             </select>
                           </div>
                           <div className="flex flex-col gap-1">
