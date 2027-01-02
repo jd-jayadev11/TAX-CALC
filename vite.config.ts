@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+import healthHandler from './api/health';
 import schemaSyncHandler from './api/schema-sync';
 
 export default defineConfig(() => {
@@ -12,8 +13,11 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       {
-        name: 'schema-sync-dev-middleware',
+        name: 'api-dev-middleware',
         configureServer(server): void {
+          server.middlewares.use('/api/health', (req, res) => {
+            healthHandler(req, res);
+          });
           server.middlewares.use('/api/schema-sync', (req, res) => {
             void schemaSyncHandler(req, res);
           });
